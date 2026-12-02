@@ -8,6 +8,22 @@ import type { FileEntryDto, TransferEvent } from '@infra/shared'
 import { establishChain, type ChainEndpoint } from '../connection/establish'
 import type { HostKeyVerifier } from '../connection/types'
 import { openSftpOverExec } from './sftpOverExec'
+import { SESSION_CLOSED_CODE } from './transferQueue'
+
+export const SESSION_CLOSED_MESSAGE = 'Phiên SFTP đã đóng'
+
+/** Số ký tự cuối của stdout/stderr giữ lại từ một lệnh `exec`. */
+const EXEC_OUTPUT_KEEP = 16_384
+
+/** Một file đã quét xong, sẵn sàng vào hàng đợi truyền. */
+export interface PlannedTransfer {
+  /** Đường dẫn nguồn (remote nếu download, local nếu upload). */
+  source: string
+  /** Đường dẫn đích đầy đủ của file. */
+  target: string
+  label: string
+  total: number
+}
 
 export interface SftpServiceEvents {
   transfer: [TransferEvent]
@@ -144,57 +160,93 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
     })
   }
 
-  /** Tải file/thư mục remote → thư mục local. Phát TransferEvent theo tiến độ. */
-  async download(sessionId: string, remotePath: string, localDir: string): Promise<void> {
+  /**
+   * Quét một file/thư mục remote thành danh sách FILE cần tải về `localDir`, gọi `add` cho từng
+   * file ngay khi thấy (hàng đợi bắt đầu truyền trong lúc còn đang quét). Thư mục local được
+   * tạo luôn ở bước này, nên thư mục rỗng vẫn hiện ra ở đích dù không có file nào để truyền.
+   */
+  async planDownload(
+    sessionId: string,
+    remotePath: string,
+    localDir: string,
+    add: (file: PlannedTransfer) => void
+  ): Promise<void> {
+    const stat = await this.stat(sessionId, remotePath)
+    await this.planDownloadEntry(sessionId, remotePath, stat.kind, stat.size, localDir, add)
+  }
+
+  private async planDownloadEntry(
+    sessionId: string,
+    remotePath: string,
+    kind: FileEntryDto['kind'],
+    size: number,
+    localDir: string,
+    add: (file: PlannedTransfer) => void
+  ): Promise<void> {
     // Tên file Linux hợp lệ có thể chứa "\" — trên Windows path.join coi đó là separator
     // → server độc có thể ghi file RA NGOÀI thư mục download. Phải chặn trước khi ghi.
     const entryName = safeLocalName(baseName(remotePath))
-    const stat = await this.stat(sessionId, remotePath)
-    if (stat.kind === 'dir') {
+    if (kind === 'symlink') {
+      // readdir trả lstat: phải stat theo link mới biết nó trỏ tới file hay thư mục
+      const target = await this.stat(sessionId, remotePath)
+      return this.planDownloadEntry(sessionId, remotePath, target.kind, target.size, localDir, add)
+    }
+    if (kind === 'dir') {
       const localTarget = path.join(localDir, entryName)
       await fsp.mkdir(localTarget, { recursive: true })
-      const entries = await this.list(sessionId, remotePath)
-      for (const entry of entries) {
-        await this.download(sessionId, joinRemote(remotePath, entry.name), localTarget)
+      for (const entry of await this.list(sessionId, remotePath)) {
+        await this.planDownloadEntry(sessionId, joinRemote(remotePath, entry.name), entry.kind, entry.size, localTarget, add)
       }
       return
     }
-    const { sftp } = this.require(sessionId)
-    const transferId = randomUUID()
-    const label = `${entryName} ← ${remotePath}`
-    await this.trackTransfer(transferId, 'download', label, stat.size, (progress) => {
-      return new Promise<void>((resolve, reject) => {
-        sftp.fastGet(
-          remotePath,
-          path.join(localDir, entryName),
-          { step: (transferred) => progress(transferred) },
-          (error) => (error ? reject(error) : resolve())
-        )
-      })
+    // socket, fifo, thiết bị: không phải thứ tải về được
+    if (kind !== 'file') return
+    add({
+      source: remotePath,
+      target: path.join(localDir, entryName),
+      label: `${entryName} ← ${remotePath}`,
+      total: size
     })
   }
 
-  /** Đẩy file/thư mục local → thư mục remote. */
-  async upload(sessionId: string, localPath: string, remoteDir: string): Promise<void> {
+  /** Như `planDownload` nhưng theo chiều local → remote; thư mục remote được tạo ở bước này. */
+  async planUpload(
+    sessionId: string,
+    localPath: string,
+    remoteDir: string,
+    add: (file: PlannedTransfer) => void
+  ): Promise<void> {
     const entryName = path.basename(localPath)
     const stat = await fsp.stat(localPath)
     const remoteTarget = joinRemote(remoteDir, entryName)
     if (stat.isDirectory()) {
       await this.mkdirIgnoreExists(sessionId, remoteTarget)
       for (const child of await fsp.readdir(localPath)) {
-        await this.upload(sessionId, path.join(localPath, child), remoteTarget)
+        await this.planUpload(sessionId, path.join(localPath, child), remoteTarget, add)
       }
       return
     }
+    if (!stat.isFile()) return
+    add({ source: localPath, target: remoteTarget, label: `${entryName} → ${remoteDir}`, total: stat.size })
+  }
+
+  /**
+   * Truyền ĐÚNG MỘT file tới đường dẫn đích đầy đủ — đơn vị công việc của hàng đợi. Không tự
+   * phát sự kiện: tiến độ đi qua `onProgress`, lỗi đi qua reject, hàng đợi lo phần còn lại.
+   */
+  transferFile(
+    sessionId: string,
+    direction: 'download' | 'upload',
+    source: string,
+    target: string,
+    onProgress: (transferred: number) => void
+  ): Promise<void> {
     const { sftp } = this.require(sessionId)
-    const transferId = randomUUID()
-    const label = `${entryName} → ${remoteDir}`
-    await this.trackTransfer(transferId, 'upload', label, stat.size, (progress) => {
-      return new Promise<void>((resolve, reject) => {
-        sftp.fastPut(localPath, remoteTarget, { step: (transferred) => progress(transferred) }, (error) =>
-          error ? reject(error) : resolve()
-        )
-      })
+    return new Promise<void>((resolve, reject) => {
+      const done = (error?: Error | null): void => (error ? reject(error) : resolve())
+      const options = { step: (transferred: number) => onProgress(transferred) }
+      if (direction === 'download') sftp.fastGet(source, target, options, done)
+      else sftp.fastPut(source, target, options, done)
     })
   }
 
@@ -218,6 +270,54 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
     await fsp.mkdir(path.dirname(localFile), { recursive: true })
     await new Promise<void>((resolve, reject) => {
       sftp.fastGet(remoteFile, localFile, (error) => (error ? reject(error) : resolve()))
+    })
+  }
+
+  /**
+   * Chạy MỘT lệnh trên kết nối SSH của phiên (không mở kết nối mới, không hỏi lại mật khẩu) và
+   * thu stdout/stderr/mã thoát. Với host vào bằng login script, kết nối này dừng ở gate — nơi
+   * gọi phải bọc lệnh bằng `deriveExecAsLoginUser` trước.
+   *
+   * Quá `timeoutMs` thì đóng kênh và reject; lệnh trên server CÓ THỂ còn chạy tiếp (sshd không
+   * luôn giết tiến trình con khi kênh đóng) — thông báo lỗi nói rõ điều đó.
+   */
+  exec(
+    sessionId: string,
+    command: string,
+    timeoutMs: number
+  ): Promise<{ code: number | null; stdout: string; stderr: string }> {
+    const { client } = this.require(sessionId)
+    return new Promise((resolve, reject) => {
+      client.exec(command, (error, stream) => {
+        if (error) return reject(error)
+        let stdout = ''
+        let stderr = ''
+        let code: number | null = null
+        let settled = false
+        const timer = setTimeout(() => {
+          if (settled) return
+          settled = true
+          stream.close()
+          reject(new Error(`Quá ${Math.round(timeoutMs / 60_000)} phút chưa xong — đã ngừng chờ. Lệnh có thể vẫn đang chạy trên server.`))
+        }, timeoutMs)
+        // Giới hạn phần giữ lại: tar -v hay unzip không -q có thể in hàng trăm MB
+        const keep = (current: string, chunk: Buffer): string => (current + chunk.toString('utf8')).slice(-EXEC_OUTPUT_KEEP)
+        stream.on('data', (chunk: Buffer) => {
+          stdout = keep(stdout, chunk)
+        })
+        stream.stderr.on('data', (chunk: Buffer) => {
+          stderr = keep(stderr, chunk)
+        })
+        stream.on('exit', (exitCode: number | null) => {
+          code = exitCode
+        })
+        stream.on('close', () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          resolve({ code, stdout, stderr })
+        })
+      })
     })
   }
 
@@ -275,7 +375,8 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
 
   private require(sessionId: string): SftpSession {
     const session = this.sessions.get(sessionId)
-    if (!session) throw new Error('Phiên SFTP đã đóng')
+    // gắn mã để hàng đợi truyền biết thử lại trên phiên này là vô ích
+    if (!session) throw Object.assign(new Error(SESSION_CLOSED_MESSAGE), { code: SESSION_CLOSED_CODE })
     return session
   }
 }

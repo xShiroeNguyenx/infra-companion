@@ -276,6 +276,44 @@ export function deriveExecFromLoginSteps(steps: LoginStepLike[], command: string
 }
 
 /**
+ * Chạy `command` ở ĐÚNG chỗ và dưới ĐÚNG user mà phiên SFTP của host này đang đứng — tức cùng
+ * cấu trúc với `deriveSftpExecFromLoginSteps`, chỉ thay "mở sftp" bằng lệnh.
+ *
+ * Khác `deriveExecFromLoginSteps` ở su/sudo đứng SAU hop ssh cuối (hoặc login script chỉ có
+ * su/sudo): hàm kia bỏ qua chúng và chạy dưới user ssh; ở đây chúng được giữ. Cần cho thao tác
+ * file (nén/giải nén): thứ tạo ra phải thuộc về đúng user mà pane Remote đang duyệt, nếu không
+ * user thấy file trong SFTP mà không sửa/xoá được nó.
+ *
+ * Trả về null khi login script không có ssh/su/sudo nào → chạy `command` thẳng trên endpoint.
+ */
+export function deriveExecAsLoginUser(steps: LoginStepLike[], command: string): string | null {
+  if (steps.length === 0) return null
+  const actions = parseLoginActions(steps)
+  if (actions.length === 0) return null
+
+  let lastSshIdx = -1
+  for (let i = actions.length - 1; i >= 0; i--) {
+    if (actions[i].kind === 'ssh') { lastSshIdx = i; break }
+  }
+
+  // Trong cùng: lệnh, bọc bởi su/sudo đứng sau hop ssh cuối (theo thứ tự ngược)
+  let cmd = command
+  for (let i = actions.length - 1; i > lastSshIdx; i--) {
+    const action = actions[i]
+    if (action.kind === 'su') cmd = wrapSu(action.user, action.password, cmd, feedOneShot)
+    else if (action.kind === 'sudo') cmd = wrapSudo(action.user, action.password, cmd, feedOneShot)
+  }
+  // Rồi hop ssh cuối và mọi thứ đứng trước nó
+  for (let i = lastSshIdx; i >= 0; i--) {
+    const action = actions[i]
+    if (action.kind === 'su') cmd = wrapSu(action.user, action.password, cmd, feedOneShot)
+    else if (action.kind === 'sudo') cmd = wrapSudo(action.user, action.password, cmd, feedOneShot)
+    else cmd = buildSshHopCmd(action.target, action.password, cmd)
+  }
+  return cmd
+}
+
+/**
  * Như deriveExecFromLoginSteps nhưng dùng feedKeepStdin (`{ echo PASS; cat; } | …`) — GIỮ luồng
  * stdin chảy tiếp sau khi nạp password su/sudo. BẮT BUỘC cho tunnel/luồng 2 CHIỀU (vd `nc` bắc
  * cầu DB): feedOneShot (`echo PASS |`) cắt stdin sau mật khẩu → byte client gửi lên không tới

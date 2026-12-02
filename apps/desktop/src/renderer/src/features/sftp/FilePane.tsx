@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FileEntryDto } from '@infra/shared'
+import { archiveFormatOf, type FileEntryDto } from '@infra/shared'
 import { formatSize, formatTime, joinPath, parentPath } from '../../lib/paths'
 import { errorMessage, useToastsStore } from '../../stores/toasts'
 import { ConfirmModal } from '../../components/ui'
@@ -15,6 +15,10 @@ export interface PaneAdapter {
   chmod?(path: string, mode: string): Promise<void>
   /** Mở file bằng editor local, auto-upload khi đổi (chỉ SFTP). */
   edit?(path: string): Promise<void>
+  /** Nén một mục trong `dir` thành .tar.gz ngay trên server; trả tên file vừa tạo (chỉ SFTP). */
+  compress?(dir: string, name: string): Promise<string>
+  /** Giải một file nén trong `dir` vào thư mục mới; trả tên thư mục vừa tạo (chỉ SFTP). */
+  extract?(dir: string, name: string): Promise<string>
 }
 
 export interface PaneState {
@@ -75,6 +79,30 @@ export function FilePane({
   const [prompt, setPrompt] = useState<PromptMode | null>(null)
   const [promptValue, setPromptValue] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<FileEntryDto | null>(null)
+
+  /** Câu "Đang nén…/Đang giải nén…" khi một lệnh đang chạy trên server; null = rảnh. */
+  const [archiveBusy, setArchiveBusy] = useState<string | null>(null)
+
+  /**
+   * Nén / giải nén chạy trên server nên có thể lâu: khoá hai nút trong lúc chờ và hiện đang làm
+   * gì, xong thì refresh + báo tên vừa tạo (tên có thể mang đuôi -2 nếu trùng, nên phải nói ra).
+   */
+  const runArchive = (kind: 'compress' | 'extract', entry: FileEntryDto): void => {
+    const action = kind === 'compress' ? adapter.compress : adapter.extract
+    if (!action || archiveBusy) return
+    setArchiveBusy(t(kind === 'compress' ? 'sftp.compressing' : 'sftp.extracting', { name: entry.name }))
+    void action(pane.path, entry.name)
+      .then((created) => {
+        useToastsStore.getState().push(t('sftp.archiveCreated', { name: created }))
+        return pane.refresh()
+      })
+      .catch((error) => {
+        useToastsStore.getState().push(errorMessage(error))
+        // giải nén hỏng giữa chừng vẫn để lại thư mục dở — refresh để user thấy và tự dọn
+        return pane.refresh()
+      })
+      .finally(() => setArchiveBusy(null))
+  }
 
   const doDelete = (entry: FileEntryDto): void => {
     void adapter
@@ -258,6 +286,34 @@ export function FilePane({
             {t('sftp.edit')}
           </PaneButton>
         )}
+        {adapter.compress && (
+          <PaneButton
+            title={t('sftp.compressTip')}
+            disabled={!pane.selected || archiveBusy !== null}
+            onClick={() => {
+              if (pane.selected) runArchive('compress', pane.selected)
+            }}
+          >
+            {t('sftp.compress')}
+          </PaneButton>
+        )}
+        {adapter.extract && (
+          <PaneButton
+            title={t('sftp.extractTip')}
+            disabled={
+              !pane.selected ||
+              pane.selected.kind === 'dir' ||
+              archiveFormatOf(pane.selected.name) === null ||
+              archiveBusy !== null
+            }
+            onClick={() => {
+              if (pane.selected) runArchive('extract', pane.selected)
+            }}
+          >
+            {t('sftp.extract')}
+          </PaneButton>
+        )}
+        {archiveBusy && <span className="text-warning ml-1 min-w-0 truncate text-[11px]">{archiveBusy}</span>}
       </div>
     </div>
   )

@@ -655,6 +655,73 @@ export interface TransferEvent {
   error?: string
 }
 
+/**
+ * Trạng thái một file trong hàng đợi truyền SFTP.
+ *  · `queued`  — đang chờ tới lượt;
+ *  · `running` — đang truyền;
+ *  · `waiting` — vừa lỗi, đang chờ tới giờ tự thử lại (`retryAt`);
+ *  · `done` / `error` — đã kết thúc (error = hết lượt thử hoặc lỗi không đáng thử lại).
+ */
+export type TransferJobStatus = 'queued' | 'running' | 'waiting' | 'done' | 'error'
+
+export interface TransferJobDto {
+  id: string
+  sessionId: string
+  kind: TransferEvent['kind']
+  /** Tên hiển thị, vd "nginx.conf → /etc/nginx". */
+  label: string
+  transferred: number
+  total: number
+  status: TransferJobStatus
+  /** Lượt đang chạy / vừa chạy, đếm từ 1 (0 = chưa chạy lần nào). */
+  attempt: number
+  maxAttempts: number
+  error?: string
+  /** Mốc thời gian (ms) sẽ tự thử lại — chỉ có khi `status === 'waiting'`. */
+  retryAt?: number
+}
+
+export interface TransferQueueSummaryDto {
+  queued: number
+  running: number
+  waiting: number
+  done: number
+  failed: number
+  /** Byte đã truyền / tổng byte của các mục đang có trong hàng đợi. */
+  bytesDone: number
+  bytesTotal: number
+  /** Tốc độ gộp của phiên (byte/giây), trung bình trượt vài giây gần nhất. */
+  bytesPerSec: number
+  /** Thời gian còn lại ước tính (ms); null khi chưa đo được tốc độ hoặc không còn gì để truyền. */
+  etaMs: number | null
+  /**
+   * Bộ đếm CỘNG DỒN số file đã xong theo chiều, không giảm khi dọn danh sách — renderer so với
+   * lần trước để biết pane nào cần refresh.
+   */
+  completedDownloads: number
+  completedUploads: number
+}
+
+export interface TransferQueueSessionDto {
+  summary: TransferQueueSummaryDto
+  /** Các mục đáng hiện (đang chạy → chờ thử lại → đang chờ → đã xong), đã cắt bớt. */
+  jobs: TransferJobDto[]
+  /** Số mục có trong hàng đợi nhưng không nằm trong `jobs` vì danh sách bị cắt. */
+  hidden: number
+}
+
+export interface TransferQueueSnapshotDto {
+  sessions: Record<string, TransferQueueSessionDto>
+}
+
+/** Kết quả xếp một file/thư mục vào hàng đợi. */
+export interface TransferEnqueueResult {
+  /** Số file mới vào hàng đợi. */
+  queued: number
+  /** Số file bị bỏ qua vì đã nằm trong hàng đợi (cùng nguồn, cùng đích, chưa xong). */
+  duplicates: number
+}
+
 // ---------------------------------------------------------------------------
 // Bulk execution (chạy 1 lệnh trên nhiều host)
 // ---------------------------------------------------------------------------
@@ -2320,12 +2387,33 @@ export interface InfraApi {
     delete(sessionId: string, path: string, isDir: boolean): Promise<void>
     chmod(sessionId: string, path: string, mode: string): Promise<void>
     /** Tải file/thư mục remote về thư mục local. */
-    download(sessionId: string, remotePath: string, localDir: string): Promise<void>
-    /** Đẩy file/thư mục local lên thư mục remote. */
-    upload(sessionId: string, localPath: string, remoteDir: string): Promise<void>
+    /**
+     * Xếp file/thư mục remote vào hàng đợi tải về thư mục local. Trả về khi đã quét xong cây
+     * thư mục (các file bắt đầu truyền ngay trong lúc quét), KHÔNG đợi truyền xong.
+     */
+    download(sessionId: string, remotePath: string, localDir: string): Promise<TransferEnqueueResult>
+    /** Xếp file/thư mục local vào hàng đợi đẩy lên thư mục remote. */
+    upload(sessionId: string, localPath: string, remoteDir: string): Promise<TransferEnqueueResult>
     /** Mở file remote bằng editor local; tự upload lại khi file thay đổi. */
     edit(sessionId: string, remotePath: string): Promise<void>
-    onTransfer(cb: (e: TransferEvent) => void): () => void
+    /**
+     * Nén một file/thư mục trong `dir` thành `<tên>.tar.gz` ngay trên server. Trả về tên file
+     * vừa tạo (tự thêm `-2`, `-3`… nếu trùng — không bao giờ ghi đè).
+     */
+    compress(sessionId: string, dir: string, name: string): Promise<string>
+    /** Giải một file nén trong `dir` vào thư mục MỚI cạnh nó. Trả về tên thư mục vừa tạo. */
+    extract(sessionId: string, dir: string, name: string): Promise<string>
+    /** Ảnh chụp hàng đợi hiện tại (dùng lúc màn hình vừa mở). */
+    queueGet(): Promise<TransferQueueSnapshotDto>
+    /** Thử lại một mục đã lỗi. */
+    queueRetry(jobId: string): Promise<void>
+    /** Thử lại mọi mục đã lỗi của một phiên. */
+    queueRetryFailed(sessionId: string): Promise<void>
+    /** Bỏ một mục khỏi hàng đợi — mục đang truyền thì không bỏ được (ssh2 không huỷ giữa chừng). */
+    queueRemove(jobId: string): Promise<void>
+    /** Dọn các mục đã kết thúc (xong + lỗi) của một phiên. */
+    queueClearFinished(sessionId: string): Promise<void>
+    onQueue(cb: (snapshot: TransferQueueSnapshotDto) => void): () => void
   }
   vnc: {
     /** Mở phiên VNC: main dựng cầu ws↔tcp (qua jump host), trả wsPort+token cho noVNC. */

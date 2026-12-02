@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { joinPath } from '../../lib/paths'
 import { useSftpHomeStore, type SftpHomeSession } from '../../stores/sftpHome'
-import { errorMessage, useToastsStore } from '../../stores/toasts'
 import { Button } from '../../components/ui'
 import { FilePane, usePane, type PaneState } from './FilePane'
 import { SftpHostPicker } from './SftpHostPicker'
-import { LOCAL_ADAPTER, TransferArrows, TransferList, remoteAdapter, useTransfers } from './sftpShared'
+import {
+  LOCAL_ADAPTER,
+  TransferArrows,
+  TransferList,
+  remoteAdapter,
+  requestTransfer,
+  useTransferQueue
+} from './sftpShared'
 import { useT } from '../../i18n'
 
 /**
@@ -31,7 +37,7 @@ export function SftpHome({ active }: { active: boolean }) {
   // Pane remote sống trong `RemoteSide` (mount theo phiên); nó gửi hàm refresh lên qua ref để
   // hàng đợi transfer ở đây refresh được pane đích sau khi upload xong
   const remoteRefresh = useRef<(() => Promise<void>) | null>(null)
-  const transfers = useTransfers((kind) => {
+  const queue = useTransferQueue(session?.sessionId ?? null, (kind) => {
     if (kind === 'download') void local.refresh()
     else void remoteRefresh.current?.()
   })
@@ -85,7 +91,7 @@ export function SftpHome({ active }: { active: boolean }) {
         )}
       </div>
 
-      <TransferList transfers={transfers} />
+      <TransferList sessionId={session?.sessionId ?? null} queue={queue} />
 
       {picking && (
         <SftpHostPicker
@@ -121,22 +127,27 @@ function RemoteSide({
     }
   }, [refreshRef, remote.refresh])
 
-  const upload = async (): Promise<void> => {
-    if (!local.selected) return
-    try {
-      await window.infra.sftp.upload(session.sessionId, joinPath(local.path, local.selected.name), remote.path)
-    } catch (error) {
-      useToastsStore.getState().push(errorMessage(error))
-    }
+  const t = useT()
+  const messages = { duplicate: t('sftp.qDuplicate'), empty: t('sftp.qNothing') }
+
+  const upload = (): void => {
+    const entry = local.selected
+    if (!entry) return
+    void requestTransfer(
+      () => window.infra.sftp.upload(session.sessionId, joinPath(local.path, entry.name), remote.path),
+      messages,
+      () => void remote.refresh()
+    )
   }
 
-  const download = async (): Promise<void> => {
-    if (!remote.selected) return
-    try {
-      await window.infra.sftp.download(session.sessionId, joinPath(remote.path, remote.selected.name), local.path)
-    } catch (error) {
-      useToastsStore.getState().push(errorMessage(error))
-    }
+  const download = (): void => {
+    const entry = remote.selected
+    if (!entry) return
+    void requestTransfer(
+      () => window.infra.sftp.download(session.sessionId, joinPath(remote.path, entry.name), local.path),
+      messages,
+      () => void local.refresh()
+    )
   }
 
   return (
@@ -144,8 +155,8 @@ function RemoteSide({
       <TransferArrows
         canUpload={!!local.selected}
         canDownload={!!remote.selected}
-        onUpload={() => void upload()}
-        onDownload={() => void download()}
+        onUpload={upload}
+        onDownload={download}
       />
       <FilePane title="Remote" adapter={adapter} pane={remote} />
     </>

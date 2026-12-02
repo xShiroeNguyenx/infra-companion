@@ -510,25 +510,34 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
    * Xoá model ĐANG hiện thì `activeId` do main tự đặt về `null`; đọc lại settings rồi tự chọn
    * model còn lại đầu danh sách — để `null` thì nhân vật biến mất và user tưởng app hỏng.
    */
-  const removeModel = useCallback(
-    async (id: string) => {
-      const target = models.find((m) => m.id === id)
-      if (!target) return
-      const ok = window.confirm(
-        `Bỏ "${target.label}" khỏi danh sách?\n\nFile .vrm gốc trong máy KHÔNG bị xoá. Các bộ trang phục đã lưu cho trợ lý ảo này sẽ mất.`
-      )
-      if (!ok) return
+  /**
+   * Model đang chờ user xác nhận bỏ; `null` = không hỏi gì.
+   *
+   * ⚠️ KHÔNG dùng `window.confirm()`. Trên Windows, hộp thoại gốc của Electron làm cửa sổ mất focus
+   * ở tầng hệ điều hành: đóng hộp xong thì `<select>` không xổ ra nữa và ô nhập không gõ được, cho
+   * tới khi user chuyển sang cửa sổ khác rồi quay lại. User gặp đúng vậy: bỏ một model xong, ô chọn
+   * nhân vật trong bảng cài đặt chết hẳn. Hộp hỏi vẽ bằng React thì không đụng tới focus của cửa sổ.
+   */
+  const [removeAsk, setRemoveAsk] = useState<VrmModelDto | null>(null)
 
-      await window.infra.vrm.remove(id)
-      const list = await window.infra.vrm.list()
-      setModels(list)
-      const s = await window.infra.vrm.getSettings()
-      // Vừa xoá đúng model đang hiện → nhảy sang model còn lại, đừng để trống
-      if (!s.activeId && list.length > 0) setSettings(await window.infra.vrm.setSettings({ activeId: list[0]!.id }))
-      else setSettings(s)
+  const removeModel = useCallback(
+    (id: string) => {
+      const target = models.find((m) => m.id === id)
+      if (target) setRemoveAsk(target)
     },
     [models]
   )
+
+  const confirmRemove = useCallback(async (id: string) => {
+    setRemoveAsk(null)
+    await window.infra.vrm.remove(id)
+    const list = await window.infra.vrm.list()
+    setModels(list)
+    const s = await window.infra.vrm.getSettings()
+    // Vừa xoá đúng model đang hiện → nhảy sang model còn lại, đừng để trống
+    if (!s.activeId && list.length > 0) setSettings(await window.infra.vrm.setSettings({ activeId: list[0]!.id }))
+    else setSettings(s)
+  }, [])
 
   /**
    * Gán đè vai trò cho một clip CC0 — hoặc bỏ gán để về mặc định của danh mục.
@@ -548,6 +557,15 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
 
   return (
     <VrmStageShell
+      dialog={
+        removeAsk && (
+          <RemoveModelConfirm
+            model={removeAsk}
+            onConfirm={() => void confirmRemove(removeAsk.id)}
+            onCancel={() => setRemoveAsk(null)}
+          />
+        )
+      }
       boxRef={boxRef}
       stageAspect={stageAspect}
       stage={stageRef.current}
@@ -567,7 +585,7 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
       models={models}
       activeModelId={settings?.activeId ?? null}
       onPickModel={(id) => void patch({ activeId: id })}
-      onRemoveModel={(id) => void removeModel(id)}
+      onRemoveModel={removeModel}
       onTogglePart={(name, visible) => {
         stageRef.current?.setPartVisible(name, visible)
         setParts((prev) => prev.map((p) => (p.name === name ? { ...p, visible } : p)))
@@ -694,7 +712,7 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
                   onPatch={(p) => void patch(p)}
                   onPick={() => void pick()}
                   onDownloaded={() => void refreshAfterAdd()}
-                  onRemoveModel={(id) => void removeModel(id)}
+                  onRemoveModel={removeModel}
                   onCloseCharacter={onClose}
                   builtinRoles={builtinRoles}
                   onSetBuiltinRole={setBuiltinRole}
@@ -705,6 +723,63 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
           : null
       }
     />
+  )
+}
+
+/**
+ * Hỏi lại trước khi bỏ một model khỏi danh sách — thay cho `window.confirm()`, xem `removeAsk`.
+ *
+ * Portal ra `document.body` + `z-[200]` + `data-vrm-overlay` như `StartScreen`: khung cài đặt là
+ * `fixed z-50` nên hộp vẽ trong lớp modal chung của app có thể nằm DƯỚI nó, và thiếu
+ * `data-vrm-overlay` thì cú bấm "Bỏ" nổi bọt lên khung nhân vật thành một lần chạm vào người.
+ */
+function RemoveModelConfirm({
+  model,
+  onConfirm,
+  onCancel
+}: {
+  readonly model: VrmModelDto
+  readonly onConfirm: () => void
+  readonly onCancel: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
+  return createPortal(
+    <div
+      data-vrm-overlay
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onCancel()
+      }}
+    >
+      <div className="bg-elevated border-edge-strong flex w-full max-w-sm flex-col gap-3 rounded-xl border p-5 shadow-2xl">
+        <h3 className="text-content text-sm font-semibold">Bỏ &ldquo;{model.label}&rdquo; khỏi danh sách?</h3>
+        <p className="text-subtle text-xs leading-relaxed">
+          File .vrm gốc trong máy <b className="text-content">không</b> bị xoá. Các bộ trang phục đã lưu cho nhân vật
+          này sẽ mất.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button autoFocus className="border-edge hover:bg-input rounded border px-3 py-1.5 text-xs" onClick={onCancel}>
+            Huỷ
+          </button>
+          <button
+            className="border-danger text-danger hover:bg-danger/10 rounded border px-3 py-1.5 text-xs"
+            onClick={onConfirm}
+          >
+            Bỏ khỏi danh sách
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   )
 }
 
@@ -769,7 +844,8 @@ function VrmStageShell({
   onTogglePart,
   onApplyOutfit,
   onResetView,
-  onCloseCharacter
+  onCloseCharacter,
+  dialog
 }: {
   readonly boxRef: React.RefObject<HTMLDivElement | null>
   readonly chromeless: boolean
@@ -822,6 +898,8 @@ function VrmStageShell({
    * `null` (chưa có model), đúng trạng thái đã làm user kẹt.
    */
   readonly onCloseCharacter: () => void
+  /** Hộp hỏi của panel cha (xác nhận bỏ model) — tự portal ra `body`, shell chỉ đặt nó vào cây. */
+  readonly dialog?: React.ReactNode
 }) {
   /**
    * Vị trí nhân vật, nhớ qua các lần mở app.
@@ -1279,6 +1357,7 @@ function VrmStageShell({
 
   return (
     <>
+      {dialog}
       <div
         ref={panelRef}
         /**

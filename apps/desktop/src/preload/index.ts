@@ -35,7 +35,7 @@ import {
   type TerminalDataEvent,
   type TerminalExitEvent,
   type TerminalStatusEvent,
-  type TransferEvent,
+  type TransferQueueSnapshotDto,
   type TunnelRuleInput,
   type TunnelStateDto,
   type WatcherStatusDto
@@ -193,7 +193,14 @@ const api: InfraApi = {
     upload: (sessionId, localPath, remoteDir) =>
       ipcRenderer.invoke(IPC.SFTP_UPLOAD, sessionId, localPath, remoteDir),
     edit: (sessionId, remotePath) => ipcRenderer.invoke(IPC.SFTP_EDIT, sessionId, remotePath),
-    onTransfer: (cb) => subscribe<TransferEvent>(IPC.TRANSFER_EVENT, cb)
+    compress: (sessionId, dir, name) => ipcRenderer.invoke(IPC.SFTP_COMPRESS, sessionId, dir, name),
+    extract: (sessionId, dir, name) => ipcRenderer.invoke(IPC.SFTP_EXTRACT, sessionId, dir, name),
+    queueGet: () => ipcRenderer.invoke(IPC.SFTP_QUEUE_GET),
+    queueRetry: (jobId) => ipcRenderer.invoke(IPC.SFTP_QUEUE_RETRY, jobId),
+    queueRetryFailed: (sessionId) => ipcRenderer.invoke(IPC.SFTP_QUEUE_RETRY_FAILED, sessionId),
+    queueRemove: (jobId) => ipcRenderer.invoke(IPC.SFTP_QUEUE_REMOVE, jobId),
+    queueClearFinished: (sessionId) => ipcRenderer.invoke(IPC.SFTP_QUEUE_CLEAR_FINISHED, sessionId),
+    onQueue: (cb) => subscribe<TransferQueueSnapshotDto>(IPC.SFTP_QUEUE_EVENT, cb)
   },
   vnc: {
     open: (hostId) => ipcRenderer.invoke(IPC.VNC_OPEN, hostId),

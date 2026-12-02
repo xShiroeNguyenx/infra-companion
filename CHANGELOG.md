@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.5.4] — 2026-12-02
+
+### Added
+
+- **SFTP transfers now go through a queue.** Send a folder or several items and they line up instead of running one after another with no overview: two files transfer at a time per host, the rest wait their turn, and you can keep browsing and adding more while it works.
+  - **Speed and time left.** The transfer list shows how many files are running, waiting and done, the current speed, and an estimate of the time remaining.
+  - **Automatic retry.** A transfer that fails for a passing reason (a dropped packet, a timeout) is tried again up to two more times, with a short pause in between. Failures that would only repeat, such as a missing file, no permission or a full disk, stop at once with the reason shown on the row.
+  - **Retry and tidy up by hand.** Retry one failed file or all of them, remove a file that is still waiting, and clear finished rows.
+  - Sending the same file to the same place twice while it is still pending no longer transfers it twice.
+  - Not yet: pausing, resuming or cancelling a file that is already being transferred.
+- **Compress and extract on the server, from the SFTP remote pane.** Select a file or folder and press **Compress** to get a `.tar.gz` next to it, or select an archive (`.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.zip`) and press **Extract**. The work runs on the server itself, so a large folder no longer has to travel through your machine to be packed.
+  - Nothing is ever overwritten: an archive or folder whose name is taken gets `-2`, `-3`… instead, and extracting always goes into a new folder.
+  - Works on hosts reached through a login script, under the same user the SFTP pane is browsing as.
+  - If the server lacks `tar` or `unzip`, or a file cannot be read, the message says so.
+
+### Fixed
+
+- **After removing a character, the character list in the settings could no longer be opened** until you switched to another window and back. Removing now asks inside the app instead of through a system dialog.
+
+---
+
 ## [0.5.3] — 2026-11-20
 
 ### Added

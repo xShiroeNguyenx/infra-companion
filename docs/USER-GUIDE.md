@@ -218,8 +218,19 @@ Type `user@host` or `user@host:port` directly into the sidebar search → Enter 
 **Open**: hover a host in the sidebar → click the 📁 icon.
 
 - Two panes: **Local** ↔ **Remote**. Double-click a folder to enter; `↑` goes to parent, `⟳` refreshes, `+📁` makes a new folder.
-- The **→** button uploads, **←** downloads (recursive for folders). A transfer queue + progress sits at the bottom.
+- The **→** button uploads, **←** downloads (recursive for folders). Transfers go into a **queue** shown at the bottom: two files run at a time per host and the rest wait, so you can keep browsing and queue more while it works.
+  - The header line shows how many files are running, waiting and done, the **current speed** and the **time left**.
+  - A transfer that fails for a passing reason is **retried automatically** up to two more times (after 2 s, then 8 s); the row shows the countdown. A missing file, no permission, a full disk or a closed connection is not retried, because it would fail the same way.
+  - On a failed row, **↻** retries it; **↻ Retry failed** retries all of them. **✕** removes a row that is waiting or finished, and **Clear finished** tidies the list.
+  - Queuing the same file to the same destination again while it is still pending is ignored.
+  - A file that is already being transferred cannot be paused or cancelled yet. Closing the SFTP tab or disconnecting stops everything still queued for that host.
 - Rename, delete (recursive), **chmod** (octal), and **✏ Edit** — opens the remote file in your default editor, and **saving auto-uploads** it.
+- **Compress** / **Extract** (remote pane only) run on the server itself, so nothing is downloaded to pack it.
+  - **Compress** turns the selected file or folder into `<name>.tar.gz` next to it.
+  - **Extract** unpacks the selected `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`/`.tbz2`, `.tar.xz`/`.txz` or `.zip` into a **new folder** named after the archive.
+  - Neither ever overwrites: if the name is taken you get `site-2.tar.gz` or `site-2/`, and the message tells you the name that was created.
+  - On a host reached through a login script (`ssh` / `su` / `sudo`), the command runs on the inner host as the same user the pane is browsing as.
+  - The server needs `tar` (and `unzip` for zip files); if one is missing, the message names it. The app waits up to 30 minutes; a single `.gz` file that is not a tar is not handled. If extracting fails part-way, the partly filled new folder is left for you to inspect or delete.
 
 ### SFTP over an inner host (nested-ssh) — a standout
 For a host reached via the login script `ssh deploy@web-01`, SFTP **enters web-01 itself** (doesn't stop at the gate) by running `ssh deploy@web-01 -s sftp` on the gate. No extra configuration.

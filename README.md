@@ -90,9 +90,10 @@
 ### SFTP
 - **Start from SFTP, then pick the host** — SFTP is its own entry (Navigator menu · `⋯` menu · Dashboard grid · palette): local files on the left, *Select host* on the right (SSH hosts by group, searchable), remote files appear in place; change host or disconnect from the header. The SFTP button on a host row still opens a per-host tab
 - **Dual-pane file manager** — Local ↔ Remote; double-click to navigate, `↑` for parent, `⟳` refresh
-- Upload / download with recursive directory support and transfer queue
+- Upload / download with recursive directory support, through a **transfer queue**: two files at a time per host, live speed and time left, automatic retry for passing errors, manual retry for the rest
 - **Edit remote file locally** — opens in your default editor; saves trigger auto-upload
 - chmod (octal), rename, delete (with confirmation), create directory
+- **Compress / extract on the server** — `.tar.gz` a file or folder, or unpack tar / tar.gz / tar.bz2 / tar.xz / zip into a new folder, without downloading it first; never overwrites, and works through login-script hosts
 - **SFTP over nested SSH** — for hosts reachable only via a gate (`ssh target -s sftp` runs on the gate); no extra configuration needed
 
 ### Tunnels
