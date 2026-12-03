@@ -41,7 +41,9 @@ const ALWAYS_DENY = new Set([
 ])
 
 /** Wrapper bóc bỏ để kiểm lệnh thật đứng sau (giữ read-only nếu lệnh sau read-only). */
-const WRAPPERS = new Set(['sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nice', 'ionice', 'nohup', 'stdbuf', 'setsid', 'xargs', 'time', 'watch'])
+// 'timeout' PHẢI có ở đây: unwrap() có nhánh bóc tham số thời lượng của nó, nhưng thiếu tên trong
+// tập này thì nhánh đó không bao giờ chạy và `timeout 5 rm -rf x` đi qua như một lệnh tên 'timeout'.
+const WRAPPERS = new Set(['sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nice', 'ionice', 'nohup', 'stdbuf', 'setsid', 'xargs', 'time', 'watch', 'timeout'])
 
 /** Công cụ vừa-đọc-vừa-ghi: CHỈ cho phép subcommand đọc. */
 const SUBCOMMAND_TOOLS: Record<string, Set<string>> = {

@@ -25,6 +25,7 @@ import { ClientImportModal } from './components/ClientImportModal'
 import { InventoryModal } from './components/InventoryModal'
 import { RunbooksModal } from './components/RunbooksModal'
 import { JobsModal } from './components/JobsModal'
+import { McpModal } from './components/McpModal'
 import { SecurityAuditModal } from './components/SecurityAuditModal'
 import { FolderSyncModal } from './components/FolderSyncModal'
 import { useFolderSyncStore } from './stores/folderSync'
@@ -487,6 +488,7 @@ export default function App() {
     { id: 'open-inventory', label: t('menu.inventory'), run: () => useTabsStore.getState().openToolTab('inventory') },
     { id: 'open-runbooks', label: t('menu.runbooks'), run: () => setModal('runbooks') },
     { id: 'open-jobs', label: t('menu.jobs'), run: () => setModal('jobs') },
+    { id: 'open-mcp', label: t('menu.mcp'), run: () => setModal('mcp') },
     { id: 'open-security', label: t('menu.security'), run: () => setModal('security') },
     { id: 'open-folder-sync', label: t('menu.folderSync'), run: () => useTabsStore.getState().openToolTab('folder-sync') },
     { id: 'open-monitor-tab', label: `📊 ${t('monitor.openInTab')}`, run: () => useTabsStore.getState().openMonitorTab() },
@@ -718,6 +720,7 @@ export default function App() {
       {modal === 'inventory' && <InventoryModal onClose={() => setModal(null)} />}
       {modal === 'runbooks' && <RunbooksModal onClose={() => setModal(null)} />}
       {modal === 'jobs' && <JobsModal onClose={() => setModal(null)} />}
+      {modal === 'mcp' && <McpModal onClose={() => setModal(null)} />}
       {modal === 'security' && <SecurityAuditModal onClose={() => setModal(null)} />}
       {modal === 'folder-sync' && <FolderSyncModal onClose={() => setModal(null)} />}
       {modal === 'bulk' && <BulkRunModal onClose={() => setModal(null)} />}

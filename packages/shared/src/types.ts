@@ -2908,9 +2908,23 @@ export interface InfraApi {
     /** Auto-sync vừa kéo về dữ liệu mới. Trả về hàm unsubscribe. */
     onPulled(cb: (pulled: number) => void): () => void
   }
+  mcp: {
+    get(): Promise<import('./mcp').McpStateDto>
+    setEnabled(enabled: boolean): Promise<import('./mcp').McpStateDto>
+    setPort(port: number): Promise<import('./mcp').McpStateDto>
+    /** Đổi mức chia sẻ của một số host (hostId → mức); host không nhắc tới giữ nguyên. */
+    setHostAccess(changes: Record<string, import('./mcp').McpHostAccess>): Promise<import('./mcp').McpStateDto>
+    /** Tạo token mới (token cũ hết hiệu lực ngay). Đây là lần DUY NHẤT giá trị token rời main. */
+    generateToken(): Promise<{ token: string; state: import('./mcp').McpStateDto }>
+    activity(): Promise<import('./mcp').McpActivityDto[]>
+    clearActivity(): Promise<void>
+    onState(cb: (state: import('./mcp').McpStateDto) => void): () => void
+    onActivity(cb: (entry: import('./mcp').McpActivityDto) => void): () => void
+  }
   prompts: {
     onHostKey(cb: (q: HostKeyQuestion) => void): () => void
     onPassword(cb: (q: PasswordQuestion) => void): () => void
+    onMcpApproval(cb: (q: import('./mcp').McpApprovalQuestion) => void): () => void
     answer(requestId: string, answer: unknown): void
   }
   versions: {

@@ -257,6 +257,28 @@ export function deriveSftpExecFromLoginSteps(steps: LoginStepLike[]): string | n
   return cmd
 }
 
+const PASSWORD_PROMPT =
+  /^(?:\[sudo\][^\n]{0,80}?[:：]|(?:[^\n:：]{0,40}\b)?(?:password|passphrase|パスワード|mật khẩu|密码|密碼|contraseña|mot de passe|passwort|пароль|암호)[^\n:：]{0,40}[:：])[ \t]*\r?\n?/i
+
+/**
+ * Bỏ dấu nhắc mật khẩu mà `su` / `sudo` / `ssh` của login script in ra ĐẦU stderr.
+ *
+ * Lệnh bọc qua login script nhận mật khẩu từ stdin, nhưng `su` vẫn in "Password:" (hoặc bản địa
+ * hoá: "パスワード:") ra stderr và không xuống dòng — nên mọi lệnh chạy qua host như vậy đều có
+ * stderr bắt đầu bằng dấu nhắc, dính liền vào dòng lỗi thật đầu tiên. Chỉ bóc ở ĐẦU chuỗi và chỉ
+ * những dấu nhắc nhận ra được, tối đa mỗi hop một cái: dòng lỗi thật kiểu `ls: cannot access`
+ * không bao giờ bị đụng.
+ */
+export function stripPasswordPrompts(stderr: string, maxPrompts = 6): string {
+  let rest = stderr
+  for (let i = 0; i < maxPrompts; i += 1) {
+    const next = rest.replace(PASSWORD_PROMPT, '')
+    if (next === rest) break
+    rest = next
+  }
+  return rest
+}
+
 /**
  * Xây dựng lệnh exec chạy `command` trên máy đích của login script (Bulk exec / Monitoring).
  * Ví dụ steps = [ssh web-01] + command = "uptime" →

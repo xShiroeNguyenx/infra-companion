@@ -54,6 +54,7 @@ export type AppModal =
   | 'inventory'
   | 'runbooks'
   | 'jobs'
+  | 'mcp'
   | 'security'
   | 'folder-sync'
   /**

@@ -567,3 +567,13 @@ export { SECURITY_COMMAND, auditFindings, auditScore, buildScan, parsePublicPort
 // Phần TÓM TẮT (`groupOf`/`summarizeUpdates`/`summarizeFleet`) nằm ở `@infra/shared` vì
 // renderer là nơi vẽ nó, mà renderer không import được `@infra/core` (CLAUDE.md §5).
 export { applySecurityNames, parseSecurityNames, securityListCommand } from './diag/packageUpdates'
+
+// ── MCP server (F50) ────────────────────────────────────────────────────────────────────────
+export { classifyMcpCommand, splitShellCommands } from './mcp/commandPolicy'
+export type { McpCommandLevel, McpCommandVerdict } from './mcp/commandPolicy'
+export { MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, handleMcpMessage } from './mcp/protocol'
+export type { McpReply, McpRequestContext, McpServerDeps, McpToolDef, McpToolResult } from './mcp/protocol'
+export { MCP_INSTRUCTIONS, MCP_TOOLS, createMcpToolRunner, scrubAddresses } from './mcp/tools'
+export type { McpBackend, McpExecResult, McpHostInfo } from './mcp/tools'
+export { McpHttpServer, generateMcpToken, hashMcpToken, verifyMcpToken } from './mcp/httpServer'
+export type { McpHttpServerOptions } from './mcp/httpServer'

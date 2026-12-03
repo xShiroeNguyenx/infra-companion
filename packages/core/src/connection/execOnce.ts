@@ -1,6 +1,6 @@
 import { StringDecoder } from 'node:string_decoder'
 import { establishChain, type ChainEndpoint } from './establish'
-import { deriveExecFromLoginSteps, type LoginStepLike } from './loginScript'
+import { deriveExecFromLoginSteps, stripPasswordPrompts, type LoginStepLike } from './loginScript'
 import type { HostKeyVerifier } from './types'
 
 export interface ExecOnceOptions {
@@ -8,6 +8,13 @@ export interface ExecOnceOptions {
   loginSteps?: LoginStepLike[]
   timeoutMs?: number
   signal?: AbortSignal
+  /**
+   * Trần tổng số byte stdout + stderr. Vượt trần thì DỪNG lệnh (đóng kết nối) và trả phần đã
+   * thu với `truncated: true`. Không đặt = không giới hạn (hành vi cũ) — người gọi nào nhận
+   * lệnh từ nguồn không kiểm soát (MCP) thì phải đặt: `cat /dev/urandom` chạy tới hết giờ sẽ
+   * dồn hàng trăm MB vào bộ nhớ main process.
+   */
+  maxOutputBytes?: number
 }
 
 export interface ExecOnceResult {
@@ -16,6 +23,8 @@ export interface ExecOnceResult {
   stderr: string
   code: number | null
   error?: string
+  /** Output bị cắt vì chạm `maxOutputBytes` (lệnh đã bị dừng giữa chừng). */
+  truncated?: boolean
 }
 
 /**
@@ -54,8 +63,10 @@ export function execOnce(
     opts.signal?.addEventListener('abort', onAbort)
 
     // Host vào bằng login-script → bọc lệnh để chạy trên máy đích bên trong (exec trên gate)
-    const effectiveCommand =
-      (opts.loginSteps?.length ? deriveExecFromLoginSteps(opts.loginSteps, command) : null) ?? command
+    const wrappedCommand = opts.loginSteps?.length ? deriveExecFromLoginSteps(opts.loginSteps, command) : null
+    const effectiveCommand = wrappedCommand ?? command
+    // Lệnh bọc qua login script: su/sudo in dấu nhắc mật khẩu ra stderr — đó không phải output của lệnh
+    const cleanStderr = (text: string): string => (wrappedCommand === null ? text : stripPasswordPrompts(text))
     establishChain(chain, verifyHostKey)
       .then(({ client, closeAll }) => {
         if (settled) {
@@ -73,17 +84,28 @@ export function execOnce(
           let code: number | null = null
           const stdoutDecoder = new StringDecoder('utf8')
           const stderrDecoder = new StringDecoder('utf8')
+          let received = 0
+          /** true = đã chạm trần và đã kết thúc; chunk này (và mọi chunk sau) bị bỏ. */
+          const overLimit = (chunk: Buffer): boolean => {
+            if (opts.maxOutputBytes === undefined) return false
+            received += chunk.length
+            if (received <= opts.maxOutputBytes) return false
+            done({ status: 'done', stdout: stdout + stdoutDecoder.end(), stderr: cleanStderr(stderr + stderrDecoder.end()), code: null, truncated: true })
+            return true
+          }
           stream.on('data', (chunk: Buffer) => {
+            if (settled || overLimit(chunk)) return
             stdout += stdoutDecoder.write(chunk)
           })
           stream.stderr.on('data', (chunk: Buffer) => {
+            if (settled || overLimit(chunk)) return
             stderr += stderrDecoder.write(chunk)
           })
           stream.on('exit', (c: number | null) => {
             code = c
           })
           stream.on('close', () => {
-            done({ status: 'done', stdout: stdout + stdoutDecoder.end(), stderr: stderr + stderrDecoder.end(), code })
+            done({ status: 'done', stdout: stdout + stdoutDecoder.end(), stderr: cleanStderr(stderr + stderrDecoder.end()), code })
           })
         })
       })

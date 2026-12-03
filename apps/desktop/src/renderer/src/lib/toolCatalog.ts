@@ -102,6 +102,7 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'pkg-updates', menuKey: 'menu.pkgUpdates', descKey: 'features.dPkgUpdates', category: 'fleet', modal: 'pkg-updates', common: false },
   { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'fleet', modal: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
+  { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', modal: 'mcp', common: false },
 
   // --- Chẩn đoán ---
   // Sổ tay vận hành ở LẠI menu `⋯`: đây là thứ người ta cần đúng lúc đang ở tab terminal

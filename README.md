@@ -128,6 +128,13 @@
 - **Model and reasoning depth in the chat box** — a throwaway question can run `low`, a refactor `high`; the list comes from the server, since which models exist changes with the CLI version and your plan
 - **The app updates Codex** — `codex update` refuses to run when the CLI came from the Codex desktop app, and a stale CLI eventually makes *every* model fail. One button fetches the current release into the app's own folder, verifies it runs, and prefers it over PATH — without touching the `codex` you use in a terminal
 
+### MCP server — your fleet as context for an external AI
+- **Claude Code, Codex and other MCP clients can ask about your servers** — the app opens a token-protected port on `127.0.0.1` and offers five tools: list hosts, latest monitoring sample, recent alerts, fleet inventory, and run a read-only command.
+- **The AI never gets an address or a credential** — hosts are a label and an ID; the SSH connection, jump hosts, login scripts and passwords stay inside the app.
+- **Hidden by default, shared per host** — *data only*, *commands — always ask*, or *commands — run automatically*.
+- **Read-only, and stricter when nobody is watching** — write commands are refused outright; only well-known read commands run on their own, while interpreters, database clients, shell expansions and files that may hold secrets wait for your approval in the app.
+- **You can see what it did** — every call is listed with its host, command and outcome; secrets in output are masked before they leave the machine.
+
 ### 3D assistant — a companion that notices when something breaks
 - **Your own `.vrm` model, or one click to get one** — load any VRM file from your machine; the app **never downloads a model on its own and keeps no copy**, it remembers the path and shows the author and licence the file itself declares. No model? A CC0 character by pixiv downloads from inside the app, checksum-verified. It is **not bundled into the installer** — 14 MB would ship to everyone including the majority who never turn it on
 - **It reacts to your fleet** — a monitoring threshold, replication falling behind or a failed URL check changes its expression, holds a worried posture, and says what happened in a speech bubble. Minimise to the tray and it still reaches you: the assistant appears on your desktop in a transparent frameless window that **does not steal focus** from whatever you are typing in, and clicking it brings the app back

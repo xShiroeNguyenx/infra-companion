@@ -26,6 +26,9 @@ import {
   type MonitorAlertDto,
   type ReplAlertDto,
   type ReplSnapshotDto,
+  type McpActivityDto,
+  type McpApprovalQuestion,
+  type McpStateDto,
   type PasswordQuestion,
   type PluginNotifyDto,
   type PluginPanelDto,
@@ -472,9 +475,21 @@ const api: InfraApi = {
     importFile: (passphrase) => ipcRenderer.invoke(IPC.SYNC_IMPORT_FILE, passphrase),
     onPulled: (cb) => subscribe<number>(IPC.SYNC_PULLED_EVENT, cb)
   },
+  mcp: {
+    get: () => ipcRenderer.invoke(IPC.MCP_GET),
+    setEnabled: (enabled) => ipcRenderer.invoke(IPC.MCP_SET_ENABLED, enabled),
+    setPort: (port) => ipcRenderer.invoke(IPC.MCP_SET_PORT, port),
+    setHostAccess: (changes) => ipcRenderer.invoke(IPC.MCP_SET_HOST_ACCESS, changes),
+    generateToken: () => ipcRenderer.invoke(IPC.MCP_GENERATE_TOKEN),
+    activity: () => ipcRenderer.invoke(IPC.MCP_ACTIVITY),
+    clearActivity: () => ipcRenderer.invoke(IPC.MCP_CLEAR_ACTIVITY),
+    onState: (cb) => subscribe<McpStateDto>(IPC.MCP_STATE_EVENT, cb),
+    onActivity: (cb) => subscribe<McpActivityDto>(IPC.MCP_ACTIVITY_EVENT, cb)
+  },
   prompts: {
     onHostKey: (cb) => subscribe<HostKeyQuestion>(IPC.PROMPT_HOSTKEY, cb),
     onPassword: (cb) => subscribe<PasswordQuestion>(IPC.PROMPT_PASSWORD, cb),
+    onMcpApproval: (cb) => subscribe<McpApprovalQuestion>(IPC.PROMPT_MCP_APPROVAL, cb),
     answer: (requestId, answer) => ipcRenderer.send(IPC.PROMPT_ANSWER, requestId, answer)
   },
   versions: {

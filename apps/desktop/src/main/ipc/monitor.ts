@@ -1,7 +1,7 @@
 import { app, ipcMain, Notification, BrowserWindow, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { AlertEngine, MetricsStore, MonitorService, buildWebhookRequest, formatAlertText, type AlertRules } from '@infra/core'
-import { IPC, type MonitorAlertDto, type MonitorSettingsDto } from '@infra/shared'
+import { IPC, type MetricSampleDto, type MonitorAlertDto, type MonitorSettingsDto } from '@infra/shared'
 import { touchActivity } from './vault'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { recordEvent } from './events'
@@ -12,6 +12,15 @@ function toRules(s: MonitorSettingsDto): AlertRules {
   return { defaults: s.defaults, perHost: s.perHost, serviceWatch: s.serviceWatch }
 }
 
+// Sample mới nhất mỗi host — replay ngay cho subscriber mới (vd cửa sổ tách rời) để không phải chờ
+// poll kế. Ở module scope để MCP server (ipc/mcp.ts) đọc được mà không phải mở thêm kết nối SSH.
+const lastSamples = new Map<string, MetricSampleDto>()
+
+/** Sample gần nhất của một host đang được theo dõi; undefined = chưa/không theo dõi. */
+export function getLatestSample(hostId: string): MetricSampleDto | undefined {
+  return lastSamples.get(hostId)
+}
+
 /**
  * Theo dõi tài nguyên host (CPU load/mem/disk/uptime) qua SSH. Trả về hàm dispose.
  * F04/F32 cắm tại event 'sample': đánh giá ngưỡng (AlertEngine) + ghi lịch sử (MetricsStore).
@@ -20,8 +29,6 @@ export function registerMonitorIpc(): () => void {
   const service = new MonitorService()
   // Set thay vì 1 biến — biến đơn bị ghi đè khi có 2 cửa sổ/2 nơi cùng start
   const subscribers = new Set<WebContents>()
-  // Sample mới nhất mỗi host — replay ngay cho subscriber mới (vd cửa sổ tách rời) để không phải chờ poll kế
-  const lastSamples = new Map<string, import('@infra/shared').MetricSampleDto>()
   // Label host ghi lúc START (renderer gửi kèm) — dựng thông báo/webhook không cần vault (có thể đang khoá)
   const labels = new Map<string, string>()
 

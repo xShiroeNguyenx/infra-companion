@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { HostKeyQuestion, PasswordQuestion, PluginPromptDto } from '@infra/shared'
+import type { HostKeyQuestion, McpApprovalQuestion, PasswordQuestion, PluginPromptDto } from '@infra/shared'
 import { Button, Field, Modal, TextInput } from './ui'
 import { useT } from '../i18n'
 
@@ -7,8 +7,9 @@ type Question =
   | { type: 'hostkey'; q: HostKeyQuestion }
   | { type: 'password'; q: PasswordQuestion }
   | { type: 'plugin'; q: PluginPromptDto }
+  | { type: 'mcp'; q: McpApprovalQuestion }
 
-/** Hứng câu hỏi từ main (host key TOFU, password Quick Connect, ui.prompt của plugin) và hiện modal lần lượt. */
+/** Hứng câu hỏi từ main (host key TOFU, password Quick Connect, ui.prompt của plugin, duyệt lệnh MCP) và hiện modal lần lượt. */
 export function PromptsHost() {
   const t = useT()
   const [queue, setQueue] = useState<Question[]>([])
@@ -25,10 +26,12 @@ export function PromptsHost() {
     const offPlugin = window.infra.plugins.onPrompt((q) =>
       setQueue((prev) => [...prev, { type: 'plugin', q }])
     )
+    const offMcp = window.infra.prompts.onMcpApproval((q) => setQueue((prev) => [...prev, { type: 'mcp', q }]))
     return () => {
       offHostKey()
       offPassword()
       offPlugin()
+      offMcp()
     }
   }, [])
 
@@ -40,6 +43,31 @@ export function PromptsHost() {
     setQueue((prev) => prev.slice(1))
     setPassword('')
     setText(null)
+  }
+
+  if (current.type === 'mcp') {
+    const { q } = current
+    return (
+      // Không có đường tắt nào để "cho chạy": Esc / ✕ / bấm nhầm ra ngoài đều là TỪ CHỐI, và nút
+      // mặc định (autoFocus) cũng là từ chối — Enter quen tay không được phép chạy lệnh của AI.
+      <Modal title={t('mcp.approveTitle')} onClose={() => finish(q.requestId, false)} closeOnBackdrop={false}>
+        <div className="w-[520px] max-w-full">
+          <p className="text-muted mb-3 text-xs leading-relaxed">{t('mcp.approveDesc', { client: q.client, host: q.hostLabel })}</p>
+          <pre className="border-edge-strong bg-input text-content mb-2 max-h-48 overflow-auto rounded border px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">
+            {q.command}
+          </pre>
+          <p className="text-warning mb-3 text-xs leading-relaxed">{t('mcp.approveReason', { reason: q.reason })}</p>
+          <div className="flex justify-end gap-2">
+            <Button autoFocus onClick={() => finish(q.requestId, false)}>
+              {t('mcp.approveDeny')}
+            </Button>
+            <Button variant="primary" onClick={() => finish(q.requestId, true)}>
+              {t('mcp.approveAllow')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    )
   }
 
   if (current.type === 'plugin') {

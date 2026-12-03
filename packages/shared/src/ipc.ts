@@ -290,6 +290,8 @@ export const IPC = {
   PROMPT_HOSTKEY: 'prompt:hostkey',
   PROMPT_PASSWORD: 'prompt:password',
   PROMPT_ANSWER: 'prompt:answer',
+  /** Main → renderer: AI bên ngoài (MCP) xin chạy một lệnh cần người duyệt. Trả lời true = cho chạy. */
+  PROMPT_MCP_APPROVAL: 'prompt:mcp-approval',
 
   UPDATE_CHECK: 'update:check',
   UPDATE_DOWNLOAD: 'update:download',
@@ -538,6 +540,20 @@ export const IPC = {
   VRM_OVERLAY_OPEN: 'vrm:overlay-open',
   VRM_OVERLAY_HOLD: 'vrm:overlay-hold',
   VRM_OVERLAY_RELEASE: 'vrm:overlay-release',
+  /**
+   * MCP server của app (F50): cổng HTTP loopback cho AI bên ngoài gọi vào. GET trả cấu hình +
+   * trạng thái thật của cổng; mọi lệnh đổi cấu hình trả lại đúng cặp đó. Token chỉ rời main đúng
+   * một lần, trong kết quả của GENERATE_TOKEN.
+   */
+  MCP_GET: 'mcp:get',
+  MCP_SET_ENABLED: 'mcp:set-enabled',
+  MCP_SET_PORT: 'mcp:set-port',
+  MCP_SET_HOST_ACCESS: 'mcp:set-host-access',
+  MCP_GENERATE_TOKEN: 'mcp:generate-token',
+  MCP_ACTIVITY: 'mcp:activity',
+  MCP_CLEAR_ACTIVITY: 'mcp:clear-activity',
+  MCP_STATE_EVENT: 'mcp:state-event',
+  MCP_ACTIVITY_EVENT: 'mcp:activity-event',
   /** Main → renderer: user vừa bấm Ctrl+R / F5. Renderer hỏi lại rồi mới cho nạp lại. */
   RELOAD_REQUESTED: 'app:reload-requested',
   /** Renderer → main: user đã đồng ý, nạp lại thật. Không đi qua phím nên guard không bắt lại. */

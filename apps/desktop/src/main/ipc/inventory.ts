@@ -20,6 +20,11 @@ function getStore(): InventoryStore {
   return store
 }
 
+/** Bản kiểm kê mới nhất của mọi host — cho MCP server đọc (không kết nối tới host). */
+export function latestInventory(): InventoryRowDto[] {
+  return getStore().latestAll()
+}
+
 async function collectOne(sender: WebContents, hostId: string): Promise<InventoryCollectResultDto> {
   try {
     const prepared = await prepareConnection(sender, hostId)

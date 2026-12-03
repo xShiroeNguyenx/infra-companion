@@ -140,7 +140,7 @@
 - **F47 — Sinh lệnh inline** ⚡ — gõ `#` + mô tả tiếng Việt/Anh trong terminal → AI đề xuất lệnh, Enter chấp nhận (kiểu Warp AI).
 - **F48 — AI chẩn đoán sự cố** 🏗️ — mô tả triệu chứng → AI đề xuất chuỗi lệnh chẩn đoán, chạy từng bước **có approval**, đọc output đề xuất bước tiếp (agent mode của F09).
 - **F49 — Tóm tắt phiên** — từ session dài hoặc recording asciicast → AI tóm tắt "đã làm gì trên máy nào" thành note bàn giao (ghép với Notes per host F18).
-- **F50 — MCP server** 🏗️⭐ — expose app làm MCP server để Claude Code/Desktop điều khiển ("mở SSH tới web-01, chạy X") — điểm khác biệt chưa client nào có.
+- **F50 — MCP server** 🏗️⭐ — ✅ **mốc 1 + 2 xong (v0.6.0)**: cổng HTTP loopback có token (`packages/core/src/mcp/` — giao thức hai đời viết tay, không dùng SDK), 5 tool chỉ-đọc (`list_hosts` / `get_monitoring` / `list_events` / `get_inventory` / `run_command`), AI chỉ thấy nhãn + id, chia sẻ theo từng host (ẩn / dữ liệu / luôn hỏi / tự chạy), chính sách lệnh ALLOWLIST riêng (`commandPolicy.ts`: lệnh ghi chặn, lệnh đọc quen tự chạy, còn lại hỏi trong app), nhật ký hoạt động. **Còn lại**: mốc 3 — tool có ghi (lệnh tuỳ ý có duyệt, mở tab, truyền file, tunnel); mốc 4 — AI trong app làm MCP *client*; tự nối vào Codex nhúng.
 
 ### 3G. Plugin ecosystem
 - **F51 — Plugin panel HTML sandbox** — panel iframe sandbox để plugin vẽ đồ thị/bảng đẹp hơn miniMarkdown (thuộc gói Plugin v2).
@@ -162,7 +162,7 @@
 *(F41/F04/F32/F46 trong danh sách cũ đã xong; **F53 tray** xong v0.2.22; **F23/F26/F28/F29/F38/F40** xong v0.2.24; **F24** xong v0.2.25 — cập nhật 2026-09-09; xem thêm mục **Local dev stack — phần CÒN LẠI** ở đầu file, trong đó **M3 deploy local↔server** là hạng mục có giá trị khác biệt nhất)*
 1. **P46 SFTP transfer queue** — mốc 1 (hàng đợi + thử lại + tốc độ/ETA) ✅ v0.5.4; còn **mốc 2 pause/resume** và P45 remote↔remote.
 2. ~~**Nhảy giữa các prompt (Ctrl+↑/↓)**~~ — ✅ Đã làm (v0.4.12, cùng F25): marker xterm ở mỗi mốc OSC 133;A, chọn đích bằng hàm thuần `pickPromptJump` (mốc = prompt vừa nhảy tới nếu còn trên màn hình → kể cả khi `scrollToLine` bị kẹp ở đáy vẫn bấm tiếp được; lần bấm đầu bỏ qua prompt đang gõ, hoặc tới đầu lệnh đang chạy), dòng đích nháy màu vùng chọn. Không có mốc thì phím đi xuống terminal như cũ + nhắc một lần. Phím đổi được ở Cài đặt → Phím tắt.
-3. **MCP servers** — cho AI đọc/chạy trong ngữ cảnh hạ tầng của user (đã bàn, user tạm để sau).
+3. **MCP servers** — mốc 1 + 2 (app làm server, chỉ-đọc) ✅ v0.6.0; còn **mốc 3 tool có ghi** và **mốc 4 app làm MCP client**.
 4. **Mobile connect (hướng web-gateway)** — desktop làm relay, mobile mở PWA xterm.js qua LAN/tailnet; tiền đề (desktop chạy nền 24/7) đã có từ v0.2.22.
 5. **M3 deploy local↔server** — nối Local dev stack với fleet; giờ đã có so lệch thư mục (F28/F29) làm nền.
 

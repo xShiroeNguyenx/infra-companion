@@ -17,6 +17,7 @@ import { registerKnownHostsIpc } from './ipc/knownHosts'
 import { registerDiagIpc } from './ipc/diag'
 import { disposeLogTails, registerLogTailIpc } from './ipc/logTail'
 import { registerMonitorIpc } from './ipc/monitor'
+import { registerMcpIpc } from './ipc/mcp'
 import { registerEventsIpc } from './ipc/events'
 import { registerHttpChecksIpc, startHttpChecks } from './ipc/httpChecks'
 import { registerInventoryIpc } from './ipc/inventory'
@@ -352,6 +353,7 @@ const disposeJobs = registerJobsIpc()
 registerSecurityIpc()
 const disposeFolderSync = registerFolderSyncIpc()
 const disposeMonitor = registerMonitorIpc()
+const disposeMcp = registerMcpIpc()
 const disposeWatcher = registerWatcherIpc()
 registerHostToolsIpc()
 const disposeReplication = registerReplicationIpc()
@@ -454,6 +456,7 @@ app.on('before-quit', (event) => {
   disposeRdp()
   disposeTunnels()
   disposeMonitor()
+  disposeMcp()
   disposeReplication()
   disposeWatcher()
   disposeFonts()

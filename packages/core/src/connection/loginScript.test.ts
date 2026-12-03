@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveExecFromLoginSteps, deriveSftpExecFromLoginSteps } from './loginScript'
+import { deriveExecFromLoginSteps, deriveSftpExecFromLoginSteps, stripPasswordPrompts } from './loginScript'
 
 const OPTS = '-o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10'
 const OPTS_PW =
@@ -51,6 +51,37 @@ describe('deriveExecFromLoginSteps (Bulk / Monitoring)', () => {
   it('lệnh chứa single-quote được escape an toàn', () => {
     const cmd = deriveExecFromLoginSteps([{ send: 'ssh web-01' }], "echo 'xin chào'")
     expect(cmd).toBe(`ssh ${OPTS} web-01 'echo '\\''xin chào'\\'''`)
+  })
+})
+
+describe('stripPasswordPrompts (dấu nhắc mật khẩu của su/sudo ở đầu stderr)', () => {
+  it('bóc dấu nhắc dính liền vào dòng lỗi thật đầu tiên — kể cả bản địa hoá', () => {
+    expect(stripPasswordPrompts('Password: ls: cannot access /x: No such file or directory\n')).toBe('ls: cannot access /x: No such file or directory\n')
+    expect(stripPasswordPrompts('パスワード:ls: cannot access /x\n')).toBe('ls: cannot access /x\n')
+    expect(stripPasswordPrompts('パスワード：')).toBe('')
+    expect(stripPasswordPrompts('Mật khẩu: \ngrep: /x: Permission denied\n')).toBe('grep: /x: Permission denied\n')
+    expect(stripPasswordPrompts('[sudo] password for deploy: tail: cannot open /x\n')).toBe('tail: cannot open /x\n')
+    expect(stripPasswordPrompts('[sudo] deploy のパスワード: ')).toBe('')
+    expect(stripPasswordPrompts("deploy@gate-01's password: ")).toBe('')
+    expect(stripPasswordPrompts('Mot de passe : cat: /x\n')).toBe('cat: /x\n')
+  })
+
+  it('nhiều hop → bóc lần lượt từng dấu nhắc', () => {
+    expect(stripPasswordPrompts("deploy@gate-01's password: \nPassword: [sudo] password for admin: df: /x\n")).toBe('df: /x\n')
+  })
+
+  it('không đụng stderr bình thường, và không bóc dấu nhắc nằm GIỮA output', () => {
+    for (const text of [
+      '',
+      'ls: cannot access /x: No such file or directory\n',
+      'grep: /etc/shadow: Permission denied\n',
+      'cat: password.txt: No such file or directory\n',
+      'ERROR 1045 (28000): Access denied for user (using password: YES)\n',
+      'su: Authentication failure\n',
+      'warning: something\nPassword: late\n'
+    ]) {
+      expect(stripPasswordPrompts(text)).toBe(text)
+    }
   })
 })
 

@@ -815,6 +815,46 @@ Needs AI configured (see §14). If not, the settings form opens.
 
 ---
 
+## 14E. MCP server — *All features* → 🔌 MCP server
+
+**What it is**: a way for an AI that runs **outside** the app — Claude Code, Codex, Claude Desktop — to look at your servers through Infra Companion. The app opens one port on `127.0.0.1`; the AI connects to it with a token and gets five tools. It never receives an address, a user name, a port or a password: it only knows each host by the **label** you gave it and an ID, and the app makes the SSH connection itself (jump hosts and login scripts included).
+
+**Set it up**
+
+1. Open the dialog (the vault must be unlocked to change anything here).
+2. **Create token** → copy it now. Only a hash is stored, so it cannot be shown again; *Create new token* replaces it and the old one stops working at once.
+3. Tick **Enable MCP server**. The line next to it says whether the port is really open — if another program holds the port, it says so and you can pick another one.
+4. Under **Hosts shared with the AI**, choose a level for each host you want the AI to see. Everything else stays invisible.
+5. Paste the snippet for your client:
+   - **Claude Code** — one `claude mcp add …` command.
+   - **Codex** — a block for `~/.codex/config.toml`; the token goes in the `INFRA_COMPANION_MCP_TOKEN` environment variable.
+   - **Claude Desktop** — it cannot reach a local port by itself, so the snippet runs the `mcp-remote` bridge through `npx` (Node.js required).
+
+**Sharing levels**
+
+| Level | The AI can |
+|---|---|
+| Hidden (default) | nothing — it cannot tell the host exists |
+| Data only | see the host in the list, its monitoring sample, its alerts and its inventory facts |
+| Read-only commands — always ask | the above, plus run read-only commands, each one approved by you |
+| Read-only commands — run automatically | the above, with well-known read commands running without a prompt |
+
+**What runs, what asks, what is refused**
+
+- **Refused, always**: commands that write, delete, restart, install or redirect output into a file.
+- **Runs on its own** (only on hosts set to *run automatically*): plain read commands such as `cat`, `tail`, `grep`, `ls`, `df`, `free`, `ps`, `ss`, `journalctl`, `systemctl status`, `docker ps` / `logs`, `kubectl get`, `nginx -t`, including pipelines of them.
+- **Asks you first**, on every host: shells and interpreters (`bash -c`, `python`, `awk`, `sed`), database clients, `curl`, anything using `$VAR`, `$(…)` or backticks, wildcards outside `/var/log`, `grep -r` outside `/var/log`, and anything touching files that may hold secrets (`.env`, `~/.ssh`, `*.key`, `/etc/shadow`, `wp-config.php`, shell history…). The prompt shows the client name, the host, the exact command and why it is asking. Closing it, pressing Esc or not answering for two minutes is a refusal. An AI client does not wait that long for one call: after about 20 seconds it is told the command is *waiting for approval* and calls again with the same command. You are asked only once — your answer is kept for five minutes for that exact command on that host and used a single time, so approving one run does not approve the next.
+
+Commands are limited to 2000 characters, 50 seconds and three at a time. Output is capped, and values that look like secrets are masked before the AI sees them — treat that as a safety net, not a guarantee: a log file can contain anything.
+
+**Recent activity** shows each call with its time, client, tool, host, command and outcome (OK / ERROR / BLOCKED / DENIED / WAITING).
+
+**Good to know**: the monitoring tool only has data for hosts being monitored in the app, and the inventory tool returns what *Fleet inventory* last collected — neither connects to a server. While the vault is locked every tool answers with an error. The server only runs while the app is open.
+
+**Test**: create a token, enable, set one test host to *always ask* → add the server to Claude Code with the snippet → ask it to "list my hosts and show the uptime of *label*" → the approval prompt appears in the app → allow → the answer comes back and the call is in *Recent activity*. Then ask it to restart a service: it is refused without a prompt.
+
+---
+
 ## 15. Import from ssh_config — `⋯` → Import
 
 Pick your `~/.ssh/config` → it creates hosts, **preserves multi-hop ProxyJump**, imports IdentityFile (dedupes keys), and warns if needed. The group is named `ssh_config (date)`.

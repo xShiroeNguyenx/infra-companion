@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.0] — 2026-12-03
+
+### Added
+
+- **MCP server: let an external AI work with the hosts you choose.** *All features* → 🔌 **MCP server**. The app opens a port on this machine only, and an AI client such as Claude Code or Codex can connect to it and ask about your servers — without ever being given an address, a user name or a password.
+  - **What the AI can do**: list the hosts you shared (label and ID only), read their latest monitoring sample, read recent alerts, read the fleet inventory, and run **read-only** commands over SSH.
+  - **Every host is hidden until you share it**, and each one has its own level: *data only*, *read-only commands — always ask*, or *read-only commands — run automatically*.
+  - **Commands that change a server are refused**: anything that writes, deletes, restarts or installs never runs, on any host.
+  - **"Run automatically" only covers well-known read commands** (`cat`, `tail`, `grep`, `df`, `ps`, `journalctl`, `systemctl status`, `docker logs`…). Anything else — a shell or script interpreter, a database client, shell variables, a wildcard outside `/var/log`, a file that may hold credentials (`.env`, SSH keys, `/etc/shadow`…) — waits for you to approve it in the app, where you see the exact command, the host and the reason. No answer within two minutes counts as a refusal. AI clients give up on a call long before that, so after about 20 seconds the AI is told the command is waiting for approval and asks again; your answer is remembered for five minutes for that exact command and used once, so you are not prompted twice.
+  - **Protected by a token.** The app stores only a hash of it, so the token is shown once when you create it; creating a new one disables the old one immediately. The dialog gives ready-to-paste configuration for Claude Code, Codex and Claude Desktop.
+  - **Secrets are masked** in command output before it reaches the AI (private keys, `password=…`, tokens in URLs and config lines), and long output is truncated with a note saying so. This is a best-effort safety net, not a guarantee — share with care.
+  - **Recent activity** lists every call the AI made: which tool, which host, which command, and whether it ran, was refused or was declined by you.
+  - While the vault is locked the AI can do nothing, and AI calls do not keep the vault from locking itself.
+  - Not yet: commands that change a server, opening tabs, file transfers and tunnels through MCP; using other MCP servers from the built-in AI.
+
+### Fixed
+
+- **The AI troubleshooter could be asked to run a write command hidden behind `timeout`** (for example `timeout 5 rm …`) and its read-only check let it through to the approval step as if it were harmless. Such commands are now refused like any other write command.
+
+---
+
 ## [0.5.4] — 2026-12-02
 
 ### Added
