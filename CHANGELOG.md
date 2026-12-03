@@ -5,6 +5,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.1] — 2026-12-03
+
+### Fixed
+
+- **The approval prompt for an AI command sometimes never appeared.** With a detached monitor or tunnel window open, or the desktop character showing, the question could be sent to one of those windows instead of the main one — nobody saw it, and after two minutes the command was treated as refused. The prompt now always opens in the main window.
+- **You notice the prompt while working in another program.** When an AI command is waiting for approval, the main window is restored if it was minimised and its taskbar button flashes. It does not take keyboard focus, so nothing you are typing elsewhere lands in the prompt.
+- **Scheduled jobs could lose a host-key question the same way** when a detached window was open; that question now goes to the main window too.
+
+---
+
 ## [0.6.0] — 2026-12-03
 
 ### Added

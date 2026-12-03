@@ -85,10 +85,16 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
-/** Cửa sổ chính — nơi `prepareConnection` gửi câu hỏi host key nếu cần. */
+let getMainWindow: () => BrowserWindow | null = () => null
+
+/**
+ * Cửa sổ CHÍNH — nơi `prepareConnection` gửi câu hỏi host key nếu cần. Không lấy "cửa sổ đầu
+ * tiên" của `getAllWindows()`: monitor tách rời / bảng tunnel / nhân vật ngoài desktop không có
+ * `PromptsHost`, câu hỏi gửi vào đó không ai thấy và hết giờ thành từ chối.
+ */
 function mainSender(): WebContents | null {
-  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
-  return win ? win.webContents : null
+  const win = getMainWindow()
+  return win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents : null
 }
 
 /** Lệnh thật sẽ chạy: `command` thì là chính nó, `snippet` thì lấy script từ vault. */
@@ -252,7 +258,8 @@ export function startJobScheduler(): void {
   timer.unref?.()
 }
 
-export function registerJobsIpc(): () => void {
+export function registerJobsIpc(mainWindow: () => BrowserWindow | null): () => void {
+  getMainWindow = mainWindow
   ipcMain.handle(IPC.JOBS_LIST, () => ({ jobs: loadJobs(), latest: getStore().latestPerJob() }))
 
   ipcMain.handle(IPC.JOBS_SAVE, (_e, input: ScheduledJobInput): ScheduledJobDto => {

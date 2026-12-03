@@ -97,9 +97,18 @@ function readActivity(): McpActivityDto[] {
   }
 }
 
+let getMainWindow: () => BrowserWindow | null = () => null
+
+/**
+ * Cửa sổ CHÍNH — nơi duy nhất vẽ hộp hỏi (`PromptsHost` nằm trong `App`).
+ *
+ * KHÔNG lấy "cửa sổ đầu tiên" của `getAllWindows()`: monitor tách rời, bảng tunnel và nhân vật
+ * ngoài desktop cũng là BrowserWindow nhưng nạp route riêng, không có `PromptsHost`. Câu hỏi
+ * duyệt gửi nhầm vào đó thì không ai thấy, chỉ hết 2 phút rồi bị coi là từ chối.
+ */
 function mainSender(): WebContents | null {
-  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
-  return win ? win.webContents : null
+  const win = getMainWindow()
+  return win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents : null
 }
 
 function broadcast(channel: string, payload: unknown): void {
@@ -108,7 +117,8 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
-export function registerMcpIpc(): () => void {
+export function registerMcpIpc(mainWindow: () => BrowserWindow | null): () => void {
+  getMainWindow = mainWindow
   let settings = readSettings()
   let status: McpStatusDto = { running: false, url: mcpUrl(settings.port) }
   const activity = readActivity()
@@ -142,8 +152,20 @@ export function registerMcpIpc(): () => void {
     approve: async (question) => {
       const sender = mainSender()
       if (!sender) return false
-      // askRenderer tự hiện lại cửa sổ nếu app đang ở khay, và hết 120s thì trả null (= từ chối)
-      return (await askRenderer<boolean>(sender, IPC.PROMPT_MCP_APPROVAL, question)) === true
+      // askRenderer tự hiện lại cửa sổ nếu app đang ở khay, và hết 120s thì trả null (= từ chối).
+      // Người dùng lúc này đang ở cửa sổ của AI client, không nhìn app: thu nhỏ thì bung ra, và
+      // nháy nút taskbar để họ biết có câu hỏi đang chờ. Không cướp focus — Enter đang gõ dở ở
+      // chỗ khác không được rơi vào hộp hỏi.
+      const win = getMainWindow()
+      if (win && !win.isDestroyed()) {
+        if (win.isMinimized()) win.restore()
+        win.flashFrame(true)
+      }
+      try {
+        return (await askRenderer<boolean>(sender, IPC.PROMPT_MCP_APPROVAL, question)) === true
+      } finally {
+        if (win && !win.isDestroyed()) win.flashFrame(false)
+      }
     },
     exec: async (hostId, command, opts) => {
       const sender = mainSender()
