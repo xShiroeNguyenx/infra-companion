@@ -5,6 +5,21 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.4] — 2026-12-05
+
+### Added
+
+- **Infra office: see who is working on which server right now.** *All features* → 🏢 **Infra office**. Each host group is a room and each host is a desk. Every small figure at a desk is something that is really happening:
+  - **you** — a terminal, SFTP or VNC session you have open on that host;
+  - **an AI** — a call made through the MCP server, shown at the desk for about 20 seconds; it stays longer while a command is waiting for your approval, and is marked red when the call was blocked, refused or failed;
+  - **a job** — a scheduled job that is running on that host.
+- **People walk in and out.** When something starts, its figure walks from the door (this computer) to the desk, stopping at the gate first when the host sits behind a jump host; when it ends, the figure walks back. Nothing moves while nothing changes, and the walk is skipped when your system asks for reduced motion.
+- **A desk with an unacknowledged alert is outlined** in red or amber, and the counters at the top show how many sessions, AI calls, jobs and alerting desks there are.
+- **Click a desk** to see who is there and what they are doing — including the command an AI ran — jump to the tab that holds your session, or open a terminal to that machine.
+- The screen only knows what goes through the app. Someone who reaches a server with another tool does not appear, and the app does not ask servers who is logged in.
+
+---
+
 ## [0.6.3] — 2026-12-05
 
 ### Added

@@ -489,6 +489,7 @@ export default function App() {
     { id: 'open-jobs', label: t('menu.jobs'), run: () => setModal('jobs') },
     { id: 'open-mcp', label: t('menu.mcp'), run: () => useTabsStore.getState().openToolTab('mcp') },
     { id: 'open-docker', label: t('menu.docker'), run: () => useTabsStore.getState().openToolTab('docker') },
+    { id: 'open-office', label: t('menu.office'), run: () => useTabsStore.getState().openToolTab('office') },
     { id: 'open-security', label: t('menu.security'), run: () => setModal('security') },
     { id: 'open-folder-sync', label: t('menu.folderSync'), run: () => useTabsStore.getState().openToolTab('folder-sync') },
     { id: 'open-monitor-tab', label: `📊 ${t('monitor.openInTab')}`, run: () => useTabsStore.getState().openMonitorTab() },

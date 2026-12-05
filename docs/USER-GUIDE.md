@@ -1056,6 +1056,28 @@ Because keys live encrypted in the vault rather than as files on disk, the `Iden
 
 ---
 
+### 15S. Infra office — *All features* → 🏢 Infra office
+
+**What it is**: a floor plan of your fleet that shows what is happening on it right now. Each host group is a **room**, each host a **desk**, and each small figure at a desk is one thing that is really going on.
+
+| Figure | Stands for | Stays until |
+|--------|-----------|-------------|
+| Round head (accent colour) | One of your sessions on that host: a terminal pane, an SFTP tab or a VNC tab. Faded while the session is still connecting | You close the session |
+| Square head with an antenna (violet) | An AI that called a tool for that host through the MCP server. Faded while a command waits for your approval; a red dot when the call was blocked, refused or failed | About 20 seconds after the call (a call waiting for approval stays until it is answered) |
+| Clock head (teal) | A scheduled job that is running on that host | The run finishes |
+
+Several calls from the same AI client to the same host are one figure, not many. An AI that calls a tool that is not about one host — listing hosts, reading the inventory — stands in the **lobby**, next to the door.
+
+**Walking** — when something starts, its figure walks from the door (*This computer*) to the desk. If the host is reached through jump hosts, the figure goes to each gate's desk first, in order. When the thing ends, the figure walks back to the door. Nothing on the screen moves unless someone arrives or leaves. When a lot changes at once (more than a dozen arrivals or departures), figures are simply placed without walking, and the walk is skipped entirely if your system is set to reduce motion.
+
+**Alerts** — a desk whose latest alert has not been acknowledged is outlined: red for critical, amber for a warning. A recovery, or acknowledging the alert in Notifications, clears it.
+
+**Click a desk** to open its details on the right: who is there, what each one is doing (for an AI, the tool and the command it ran), a link to the tab that holds your session, and a button to open a terminal to that machine.
+
+**Only desks with someone or an alert** hides the empty desks — useful on a large fleet. Rooms and desks never change order when people come and go, so a machine is always in the same place.
+
+**What it cannot see**: only things that go through this app. Someone who logs in to a server with another SSH client does not appear, and the app does not ask servers who is logged in — so the screen opens no connections of its own. Quick connections that are not saved hosts have no desk. Bulk runs and file transfers are not drawn yet.
+
 ### 15R. Docker — *All features* → 🐳 Docker
 
 **What it is**: the containers on your servers, without typing `docker ps`. The app runs `docker ps` and `docker stats` over the host's normal SSH route, so a host behind jump hosts or a login script works the same as any other. Nothing is installed on the server.

@@ -22,6 +22,7 @@ import { FolderSyncModal } from './FolderSyncModal'
 import { CodexPanel } from './CodexPanel'
 import { McpPanel } from './McpPanel'
 import { DockerPanel } from './DockerPanel'
+import { OfficePanel } from './OfficePanel'
 import { BulkRunPanel } from './BulkRunPanel'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
@@ -58,6 +59,7 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   'folder-sync': { icon: '🧲', titleKey: 'folderSync.title', render: () => <FolderSyncModal embedded /> },
   mcp: { icon: '🔌', titleKey: 'mcp.title', render: () => <McpPanel /> },
   docker: { icon: '🐳', titleKey: 'docker.title', render: () => <DockerPanel /> },
+  office: { icon: '🏢', titleKey: 'office.title', render: () => <OfficePanel /> },
   bulk: { icon: '⚡', titleKey: 'bulk.title', render: () => <BulkRunPanel /> },
   codex: { icon: '🤖', titleKey: 'codex.title', render: () => <CodexPanel embedded /> }
 }

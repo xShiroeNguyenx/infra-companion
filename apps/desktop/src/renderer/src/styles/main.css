@@ -244,3 +244,19 @@ body,
     animation: none;
   }
 }
+
+/* ── Văn phòng hạ tầng (OfficePanel): nhịp bước của người ĐANG ĐI. Người ngồi yên không có
+   animation nào — phần tử này chỉ tồn tại trong lúc đi từ cửa tới bàn. ── */
+@keyframes office-step {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+.office-walker > span {
+  animation: office-step 0.28s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-walker > span {
+    animation: none;
+  }
+}

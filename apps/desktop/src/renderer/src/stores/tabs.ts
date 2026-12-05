@@ -78,6 +78,8 @@ export const TOOL_TAB_KINDS = [
   'mcp',
   /** Docker — bảng container theo host + lưới cả fleet, cần bề ngang của tab. */
   'docker',
+  /** Văn phòng hạ tầng — ai đang làm gì trên máy nào, vẽ thành người ngồi ở bàn. */
+  'office',
   /** Bulk Execution — lưới ô server của cả fleet + lệnh chạy tới 120s/host: popup thì khoá app. */
   'bulk',
   /**

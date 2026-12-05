@@ -150,6 +150,12 @@
 - **RDP over an SSH tunnel** — forwards the target's `3389` (jump-host aware) to a local port and launches the OS client (Windows `mstsc.exe`, username pre-filled); a dock lists open tunnels with a **Stop** button, and closing the RDP window tears the tunnel down
 - Add hosts with protocol **VNC** (default 5900) or **RDP** (default 3389) — open them from the sidebar's 🖥️ button
 
+### Infra office — who is working where, right now
+- **Rooms, desks and people** — each host group is a room, each host a desk, and every figure is something really happening: one of your terminal / SFTP / VNC sessions, an AI calling through MCP, or a scheduled job that is running
+- **People walk in and out** — from this computer to the desk, by way of the gate when the host is behind a jump host; nothing moves while nothing changes
+- **Alerts on the floor plan** — a desk with an unacknowledged alert is outlined; click a desk to see who is there, the command an AI ran, and jump to your tab
+- **No extra connections** — it only shows what already goes through the app, and never asks a server who is logged in
+
 ### Docker — containers across your servers
 - **Lists the containers on a host over its own SSH route** — jump hosts and login scripts included — grouped by Compose project, with image, status, ports, and CPU/memory from `docker stats`
 - **Problems first** — a container that keeps restarting, is unhealthy, or exited with an error is marked and sorted to the top; the counters above the list are filters
