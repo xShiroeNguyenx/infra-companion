@@ -76,6 +76,8 @@ export const TOOL_TAB_KINDS = [
   'folder-sync',
   /** MCP server — sơ đồ AI ↔ máy này ↔ host cần bề ngang, và là thứ để mở cạnh lúc AI đang gọi. */
   'mcp',
+  /** Docker — bảng container theo host + lưới cả fleet, cần bề ngang của tab. */
+  'docker',
   /** Bulk Execution — lưới ô server của cả fleet + lệnh chạy tới 120s/host: popup thì khoá app. */
   'bulk',
   /**

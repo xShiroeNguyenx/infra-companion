@@ -37,6 +37,7 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   security: { label: 'Security', icon: '🛡️' },
   'folder-sync': { label: 'Folder sync', icon: '🧲' },
   mcp: { label: 'MCP server', icon: '🔌' },
+  docker: { label: 'Docker', icon: '🐳' },
   bulk: { label: 'Bulk run', icon: '⚡' },
   codex: { label: 'Codex', icon: '🤖' }
 }

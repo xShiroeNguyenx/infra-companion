@@ -150,6 +150,13 @@
 - **RDP over an SSH tunnel** — forwards the target's `3389` (jump-host aware) to a local port and launches the OS client (Windows `mstsc.exe`, username pre-filled); a dock lists open tunnels with a **Stop** button, and closing the RDP window tears the tunnel down
 - Add hosts with protocol **VNC** (default 5900) or **RDP** (default 3389) — open them from the sidebar's 🖥️ button
 
+### Docker — containers across your servers
+- **Lists the containers on a host over its own SSH route** — jump hosts and login scripts included — grouped by Compose project, with image, status, ports, and CPU/memory from `docker stats`
+- **Problems first** — a container that keeps restarting, is unhealthy, or exited with an error is marked and sorted to the top; the counters above the list are filters
+- **Start / stop / restart with a confirmation** (and a warning on PRODUCTION groups), the last 200 log lines, and a one-click copy of the `docker exec` command with a terminal opened to the host
+- **Whole-fleet grid** — scan every host and see which ones run containers and which have one in trouble
+- **Says why when it cannot read Docker** — not installed, no permission, daemon down — with a per-host `sudo` switch
+
 ### Bulk Execution
 - Run one command across N hosts **in parallel** (up to 8 concurrent)
 - Opens in a tab with **a tile per host**, grouped like your address book — tiles change colour as hosts finish, hosts with identical output share a letter and the odd one out is outlined
@@ -403,7 +410,7 @@ See [ROADMAP.md](ROADMAP.md) for the full list of planned features, including:
 - Plugin system (F16)
 - Sync backends: Git (WebDAV and S3 shipped in v0.2.16)
 - Cloud host import — remaining providers (Hetzner; AWS EC2 / GCP / Azure shipped in v0.2.16, DigitalOcean in v0.2.13)
-- Docker & Kubernetes browser
+- Kubernetes browser; Docker follow-ups (live log follow, images and volumes)
 - Remote desktop v2: tunneling through login-script gates; embedded RDP
 - Team self-host server with shared vaults and RBAC
 

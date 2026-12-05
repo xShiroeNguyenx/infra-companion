@@ -308,6 +308,11 @@ const api: InfraApi = {
     serviceLogs: (hostId, unit) => ipcRenderer.invoke(IPC.HTOOLS_SERVICE_LOGS, hostId, unit),
     readFile: (hostId, path) => ipcRenderer.invoke(IPC.HTOOLS_READ_FILE, hostId, path)
   },
+  docker: {
+    list: (hostId, sudo) => ipcRenderer.invoke(IPC.DOCKER_LIST, hostId, sudo),
+    action: (hostId, ref, action, sudo) => ipcRenderer.invoke(IPC.DOCKER_ACTION, hostId, ref, action, sudo),
+    logs: (hostId, ref, tail, sudo) => ipcRenderer.invoke(IPC.DOCKER_LOGS, hostId, ref, tail, sudo)
+  },
   replication: {
     listPairs: () => ipcRenderer.invoke(IPC.REPL_LIST_PAIRS),
     savePair: (input) => ipcRenderer.invoke(IPC.REPL_SAVE_PAIR, input),

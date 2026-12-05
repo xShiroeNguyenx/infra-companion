@@ -149,6 +149,11 @@ export const IPC = {
   // F49 — đọc nội dung 1 file trên host qua kênh exec riêng (cho tính năng so sánh config)
   HTOOLS_READ_FILE: 'htools:read-file',
 
+  // F06 — trình duyệt Docker: container trên host qua kênh exec riêng
+  DOCKER_LIST: 'docker:list',
+  DOCKER_ACTION: 'docker:action',
+  DOCKER_LOGS: 'docker:logs',
+
   // F55 — theo dõi bất đồng bộ master ↔ slave (MySQL/MariaDB)
   REPL_LIST_PAIRS: 'repl:list-pairs',
   REPL_SAVE_PAIR: 'repl:save-pair',

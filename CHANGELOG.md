@@ -5,6 +5,25 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.3] — 2026-12-05
+
+### Added
+
+- **Docker: see the containers on your servers.** *All features* → 🐳 **Docker**. Pick a host and the app lists its containers over the host's own SSH route — jump hosts and login scripts included — so you no longer type `docker ps` by hand.
+  - **Grouped by Compose project**, with standalone containers at the end. Each row shows the image, the status, the published ports, and CPU and memory from `docker stats`.
+  - **Counts at the top** — needs a look, running, paused, stopped — and each one is a filter. A container that keeps restarting, is unhealthy or dead, or exited with an error code is marked and listed first.
+  - **Start, stop and restart** ask before they run, and say so when the host is in a PRODUCTION group.
+  - **Logs**: the last 200 lines of a container, shown under the list.
+  - **Shell**: copies the `docker exec -it … sh` command and opens a terminal to the host, for you to paste once you are logged in. The app does not type it for you.
+  - **Whole fleet**: click *Scan* and every SSH host becomes a tile with how many containers are running and how many need a look. Click a tile to open that host. The scan only runs when you ask, because it connects to each host.
+  - **When Docker cannot be read, the app says why**: not installed, the SSH user is not allowed to use Docker, the daemon is not running, or sudo asks for a password. If the user lacks permission you can switch that host to `sudo`; the choice is remembered per host and only works where sudo needs no password.
+
+### Security
+
+- **Updated the tools used to build and package the app** (electron-builder, Vite, Vitest, sharp and the libraries they bring in). This clears the known security advisories in them that had a compatible fix. None of these tools are part of the installed app, so nothing changes in how it behaves.
+
+---
+
 ## [0.6.2] — 2026-12-05
 
 ### Added

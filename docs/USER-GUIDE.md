@@ -1056,6 +1056,41 @@ Because keys live encrypted in the vault rather than as files on disk, the `Iden
 
 ---
 
+### 15R. Docker — *All features* → 🐳 Docker
+
+**What it is**: the containers on your servers, without typing `docker ps`. The app runs `docker ps` and `docker stats` over the host's normal SSH route, so a host behind jump hosts or a login script works the same as any other. Nothing is installed on the server.
+
+**One host** — choose a host and you get:
+
+- **Four counters** — *Needs a look*, *Running*, *Paused*, *Stopped*. Click one to show only those containers.
+- **The containers, grouped by Compose project**; containers started on their own are in the last group. Columns: name, image, status as Docker words it, published ports, CPU %, memory % and memory used. CPU can go above 100% on a multi-core machine.
+- **Buttons on each row**: ▶ start or ⏹ stop, ↻ restart, 📜 logs, and `>_` shell (running containers only).
+
+*Needs a look* means the container keeps restarting, is `unhealthy` or `dead`, or exited with an error code. Exit code 143 is what a normal `docker stop` leaves behind, so it is not counted. Exit code 137 **is** counted: it is also what a container killed for running out of memory looks like, and the list alone cannot tell the two apart.
+
+**Start / stop / restart** always ask first, and the question says so when the host belongs to a group marked PRODUCTION. The app sends only the container name and the action; it never sends a free-form command.
+
+**Logs** shows the last 200 lines with timestamps under the list; ↻ on the log header reloads them. To follow a log live, use the shell button and run `docker logs -f` in the terminal.
+
+**Shell** copies `docker exec -it <container> sh` to the clipboard and opens a terminal tab to the host. Paste it when you are logged in. The app does not type it for you: on a host reached through a login script the tab can report *connected* while you are still on the gate, and a command typed too early would run on the wrong machine.
+
+**Whole fleet** — click **Scan N hosts**. Each SSH host becomes a tile: how many containers run out of how many exist, and how many need a look. Hosts with a container in trouble come first; hosts without Docker, or where it could not be read, are listed last with the reason. Click a tile to open that host. The scan opens one SSH connection per host, four at a time, and you can stop it.
+
+**If the list does not load**, the app tells you which of these it is:
+
+| Message | What to do |
+|---------|------------|
+| No `docker` command | Docker is not installed, or not on the SSH user's `PATH` |
+| The SSH user is not allowed to use Docker | Add the user to the `docker` group on the server, or click **Try again with sudo** |
+| The Docker daemon is not running | Start it on the server (`systemctl start docker`) |
+| sudo asks for a password | The app only uses `sudo -n`, which never prompts. Allow passwordless sudo for `docker`, or use the `docker` group instead |
+
+The `sudo` switch is remembered per host.
+
+**Not included**: Kubernetes, following a log live inside the tab, images, volumes and networks, and removing containers.
+
+---
+
 ## 15Q. Diagrams and charts in the tools
 
 Most tools draw their data as well as listing it. The drawing is always built from the same data as the list below it, and the buttons you already know are unchanged. Where a tool has both a pop-up and a tab, the larger drawings need the room of the tab; the pop-up keeps the plain list.

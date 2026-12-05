@@ -21,6 +21,7 @@ import { SecurityAuditModal } from './SecurityAuditModal'
 import { FolderSyncModal } from './FolderSyncModal'
 import { CodexPanel } from './CodexPanel'
 import { McpPanel } from './McpPanel'
+import { DockerPanel } from './DockerPanel'
 import { BulkRunPanel } from './BulkRunPanel'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
@@ -56,6 +57,7 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   security: { icon: '🛡️', titleKey: 'sec.title', render: () => <SecurityAuditModal embedded /> },
   'folder-sync': { icon: '🧲', titleKey: 'folderSync.title', render: () => <FolderSyncModal embedded /> },
   mcp: { icon: '🔌', titleKey: 'mcp.title', render: () => <McpPanel /> },
+  docker: { icon: '🐳', titleKey: 'docker.title', render: () => <DockerPanel /> },
   bulk: { icon: '⚡', titleKey: 'bulk.title', render: () => <BulkRunPanel /> },
   codex: { icon: '🤖', titleKey: 'codex.title', render: () => <CodexPanel embedded /> }
 }

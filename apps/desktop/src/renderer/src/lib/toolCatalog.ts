@@ -103,6 +103,8 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'fleet', modal: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
   { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', tab: 'mcp', common: false },
+  // Bảng container rộng + lưới cả fleet → TAB ngay từ đầu, không có bản popup
+  { id: 'docker', menuKey: 'menu.docker', descKey: 'features.dDocker', category: 'fleet', tab: 'docker', common: false },
 
   // --- Chẩn đoán ---
   // Sổ tay vận hành ở LẠI menu `⋯`: đây là thứ người ta cần đúng lúc đang ở tab terminal

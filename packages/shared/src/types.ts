@@ -1,4 +1,5 @@
 import type { ServiceWatchConfig } from './serviceWatch'
+import type { DockerActionDto, DockerListResultDto } from './docker'
 
 export type ShellIcon = 'powershell' | 'cmd' | 'bash' | 'wsl' | 'zsh' | 'fish' | 'shell'
 
@@ -2577,6 +2578,17 @@ export interface InfraApi {
     serviceLogs(hostId: string, unit: string): Promise<HostExecResultDto>
     /** F49 — đọc nội dung 1 file trên host (stdout = nội dung), cắt ở ~1MB. Cho tính năng so sánh config. */
     readFile(hostId: string, path: string): Promise<HostExecResultDto>
+  }
+  /**
+   * F06 — container Docker trên một host, qua kênh exec riêng. `sudo` = chạy `sudo -n docker`
+   * (không bao giờ hỏi mật khẩu). Tham số container được main kiểm lại trước khi vào lệnh shell.
+   */
+  docker: {
+    list(hostId: string, sudo: boolean): Promise<DockerListResultDto>
+    /** start/stop/restart — nơi gọi phải xác nhận trước. */
+    action(hostId: string, ref: string, action: DockerActionDto, sudo: boolean): Promise<HostExecResultDto>
+    /** `docker logs --tail <n> --timestamps` (stdout = log, đã gộp stderr). */
+    logs(hostId: string, ref: string, tail: number, sudo: boolean): Promise<HostExecResultDto>
   }
   /**
    * F55 — theo dõi bất đồng bộ master ↔ slave (MySQL/MariaDB). Chỉ ĐỌC trạng thái và đưa ra

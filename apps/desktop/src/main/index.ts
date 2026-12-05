@@ -27,6 +27,7 @@ import { registerSecurityIpc } from './ipc/security'
 import { registerFolderSyncIpc } from './ipc/folderSync'
 import { registerWatcherIpc } from './ipc/watcher'
 import { registerHostToolsIpc } from './ipc/hostTools'
+import { registerDockerIpc } from './ipc/docker'
 import { registerReplicationIpc } from './ipc/replication'
 import { registerNetToolsIpc } from './ipc/nettools'
 import { flushSyncOnQuit, registerSyncIpc } from './ipc/sync'
@@ -356,6 +357,7 @@ const disposeMonitor = registerMonitorIpc()
 const disposeMcp = registerMcpIpc(() => mainWin)
 const disposeWatcher = registerWatcherIpc()
 registerHostToolsIpc()
+registerDockerIpc()
 const disposeReplication = registerReplicationIpc()
 const terminal = registerTerminalIpc()
 const disposeSftp = registerSftpIpc()
