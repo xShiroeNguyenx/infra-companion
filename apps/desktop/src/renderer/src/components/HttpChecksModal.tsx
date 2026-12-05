@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { HttpCheckDto, HttpCheckMethod, HttpCheckResultDto, HttpCheckSummaryDto } from '@infra/shared'
+import { uptimeBuckets, type HttpCheckDto, type HttpCheckMethod, type HttpCheckResultDto, type HttpCheckSummaryDto, type UptimeBucketState } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { useHttpChecksStore } from '../stores/httpChecks'
 import { useSettingsStore } from '../stores/settings'
@@ -9,6 +9,8 @@ import { useT } from '../i18n'
 
 const LOCALES = { vi: 'vi-VN', en: 'en-US', ja: 'ja-JP' } as const
 const DAY_MS = 24 * 3_600_000
+/** Số ô của dải uptime 24h — 48 ô = mỗi ô nửa giờ. */
+const STRIP_BUCKETS = 48
 
 /** Cùng lệ với `packages/core/httpcheck`: khoảng chấp nhận của các ô số (form kẹp trước, main kẹp lại). */
 const LIMITS = { intervalSec: [30, 86_400], timeoutMs: [1000, 60_000], failsBeforeAlert: [1, 10] } as const
@@ -17,8 +19,8 @@ const LIMITS = { intervalSec: [30, 86_400], timeoutMs: [1000, 60_000], failsBefo
 const STATUS_SPEC_RE = /^\s*(\dxx|\d{3}-\d{3}|\d{3})(\s*,\s*(\dxx|\d{3}-\d{3}|\d{3}))*\s*$/i
 
 /**
- * Theo dõi URL — danh sách check với trạng thái sống, form thêm/sửa, biểu đồ độ trễ 24h của check
- * đang chọn. Popup hoặc `embedded` trong tab.
+ * Theo dõi URL — kiểu trang status: mỗi check một hàng có dải thanh uptime 24h (xanh = ổn, vàng =
+ * chập chờn, đỏ = sập, xám = chưa đo), form thêm/sửa, và biểu đồ độ trễ 24h của check đang chọn. Popup hoặc `embedded` trong tab.
  *
  * Khác uptime watcher (chỉ TCP): ở đây nhìn vào mã HTTP, từ khoá trong trang, cert TLS còn bao
  * ngày, và `resolveIp` để hỏi thẳng từng backend sau load balancer.
@@ -65,14 +67,16 @@ export function HttpChecksModal({ onClose, embedded }: { onClose?: () => void; e
       onClose={onClose}
       headerExtra={embedded ? undefined : <OpenInTabButton kind="http-checks" onDone={onClose} />}
     >
-      <div className={embedded ? 'w-full' : 'w-[820px] max-w-full'}>
+      {/* `@container` riêng: popup không có container của ModalOrPanel, mà dải uptime ẩn/hiện theo bề rộng */}
+      <div className={`@container ${embedded ? 'w-full' : 'w-[820px] max-w-full'}`}>
         {mode === 'list' && (
           <>
             <p className="text-subtle mb-3 text-[11px] leading-relaxed">{t('http.hint')}</p>
+            {ordered.length > 0 && <StatusSummary checks={ordered} summaries={summaries} />}
             {ordered.length === 0 ? (
               <p className="text-subtle py-8 text-center text-xs leading-relaxed">{t('http.empty')}</p>
             ) : (
-              <div className={`grid content-start gap-1.5 ${embedded ? '@3xl:grid-cols-2' : ''}`}>
+              <div className="grid content-start gap-1.5">
                 {ordered.map((check) => (
                   <CheckRow
                     key={check.id}
@@ -182,7 +186,7 @@ function CheckRow({
       }`}
     >
       <span className={`size-2 shrink-0 rounded-full ${dot}`} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 @3xl:w-80 @3xl:flex-none">
         <div className="text-content flex min-w-0 items-center gap-1.5 text-xs">
           <span className="truncate">{check.label}</span>
           {!check.enabled && <span className="text-subtle shrink-0 text-[10px]">· {t('http.disabled')}</span>}
@@ -223,6 +227,19 @@ function CheckRow({
           {hostLabel && <span className="text-subtle">🖥 {hostLabel}</span>}
         </div>
       </div>
+      <div className={`hidden min-w-0 flex-1 @3xl:block ${check.enabled ? '' : 'opacity-40'}`}>
+        <UptimeStrip checkId={check.id} lastTs={last?.ts} locale={locale} />
+      </div>
+      <div className="hidden w-16 shrink-0 text-right @3xl:block" title={t('http.uptime24h')}>
+        <div
+          className={`font-mono text-sm font-semibold ${
+            summary?.uptimePct == null ? 'text-subtle' : summary.uptimePct >= 99.9 ? 'text-success' : summary.uptimePct >= 95 ? 'text-warning' : 'text-danger'
+          }`}
+        >
+          {summary?.uptimePct == null ? '—' : `${summary.uptimePct}%`}
+        </div>
+        <div className="text-subtle text-[9px] uppercase">24h</div>
+      </div>
       <Button
         type="button"
         className="!px-2 !py-1 !text-xs"
@@ -255,6 +272,85 @@ function CheckRow({
       >
         {t('common.delete')}
       </Button>
+    </div>
+  )
+}
+
+/** Đếm nhanh tình hình cả danh sách — thứ đầu tiên người ta muốn biết khi mở trang. */
+function StatusSummary({ checks, summaries }: { readonly checks: readonly HttpCheckDto[]; readonly summaries: Record<string, HttpCheckSummaryDto> }) {
+  const t = useT()
+  let ok = 0
+  let fail = 0
+  let wait = 0
+  let off = 0
+  for (const check of checks) {
+    const summary = summaries[check.id]
+    if (!check.enabled) off += 1
+    else if (!summary?.last) wait += 1
+    else if (summary.alerting || !summary.last.ok) fail += 1
+    else ok += 1
+  }
+  const pill = (n: number, text: string, tone: string): React.ReactNode =>
+    n > 0 && (
+      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>
+        <span className="size-1.5 rounded-full bg-current" />
+        {text}
+      </span>
+    )
+  return (
+    <div className="mb-3 flex flex-wrap gap-2">
+      {pill(fail, t('http.sumFail', { n: fail }), 'border-danger text-danger')}
+      {pill(ok, t('http.sumOk', { n: ok }), 'border-success text-success')}
+      {pill(wait, t('http.sumWait', { n: wait }), 'border-warning text-warning')}
+      {pill(off, t('http.sumOff', { n: off }), 'border-edge-strong text-subtle')}
+    </div>
+  )
+}
+
+const BUCKET_CLASS: Record<UptimeBucketState, string> = {
+  ok: 'bg-success',
+  degraded: 'bg-warning',
+  down: 'bg-danger',
+  empty: 'bg-edge-strong/40'
+}
+
+/**
+ * Dải thanh uptime 24h của MỘT check. Tự nạp kết quả thô (một lời gọi IPC mỗi check, nạp lại khi
+ * có lần đo mới) rồi chia ô bằng `uptimeBuckets` — hàm thuần ở `@infra/shared`, có test.
+ */
+function UptimeStrip({ checkId, lastTs, locale }: { readonly checkId: string; readonly lastTs: number | undefined; readonly locale: string }) {
+  const t = useT()
+  const [data, setData] = useState<{ rows: HttpCheckResultDto[]; to: number } | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    const to = Date.now()
+    void window.infra.httpChecks.results(checkId, to - DAY_MS).then((rows) => {
+      if (alive) setData({ rows, to })
+    })
+    return () => {
+      alive = false
+    }
+  }, [checkId, lastTs])
+
+  const buckets = useMemo(() => (data ? uptimeBuckets(data.rows, data.to - DAY_MS, data.to, STRIP_BUCKETS) : []), [data])
+  const time = (ts: number): string => new Date(ts).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+
+  return (
+    <div className="flex h-6 items-stretch gap-px" aria-label={t('http.uptime24h')}>
+      {data === null
+        ? null
+        : buckets.map((bucket) => (
+            <span
+              key={bucket.from}
+              className={`min-w-0 flex-1 rounded-[2px] ${BUCKET_CLASS[bucket.state]}`}
+              title={
+                bucket.state === 'empty'
+                  ? t('http.bucketEmpty', { from: time(bucket.from), to: time(bucket.to) })
+                  : t('http.bucketTip', { from: time(bucket.from), to: time(bucket.to), total: bucket.total, fails: bucket.fails })
+              }
+            />
+          ))}
     </div>
   )
 }

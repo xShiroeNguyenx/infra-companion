@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react'
 import { detectUserColumn, type CronScopeDto } from '@infra/shared'
 import { Button, ConfirmModal, ModalOrPanel, Select, TextArea } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
+import { CronTimeline } from './CronTimeline'
 import { useDataStore } from '../stores/data'
+import { useSettingsStore } from '../stores/settings'
 import { useT } from '../i18n'
+
+const LOCALES = { vi: 'vi-VN', en: 'en-US', ja: 'ja-JP' } as const
 
 /**
  * Đọc lịch chạy của một dòng crontab để hiện dạng người đọc được.
@@ -95,6 +99,7 @@ function splitJob(raw: string, withUser: boolean): CronJobRow | null {
  */
 export function CronModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const t = useT()
+  const locale = LOCALES[useSettingsStore((s) => s.language)]
   const hosts = useDataStore((s) => s.hosts).filter((h) => h.protocol === 'ssh')
   const groups = useDataStore((s) => s.groups)
   // Rỗng = CHƯA chọn máy. Cố ý không lấy host đầu tiên: mở hộp thoại lên mà tự động mở kết
@@ -272,22 +277,13 @@ export function CronModal({ onClose, embedded }: { onClose?: () => void; embedde
         ) : (
           <>
             {jobs.length > 0 && (
-              <div className="border-edge bg-input mb-2 max-h-40 overflow-y-auto rounded border p-2">
-                {jobs.map((job, i) => {
+              <CronTimeline
+                locale={locale}
+                jobs={jobs.map((job) => {
                   const desc = describe(job.schedule)
-                  return (
-                    <div key={i} className="flex items-baseline gap-2 py-0.5 text-[11px]">
-                      <span className="text-accent w-40 shrink-0 truncate">
-                        {desc ? t(desc.key as 'cron.daily', desc.params) : <code>{job.schedule}</code>}
-                      </span>
-                      {/* Cột user chỉ có ở /etc/crontab + /etc/cron.d — hiện riêng, vì "job này
-                          chạy dưới quyền ai" là nửa còn lại của câu trả lời */}
-                      {job.user && <span className="text-warning shrink-0 font-mono">{job.user}</span>}
-                      <span className="text-muted min-w-0 flex-1 truncate font-mono">{job.command}</span>
-                    </div>
-                  )
+                  return { ...job, label: desc ? t(desc.key as 'cron.daily', desc.params) : <code>{job.schedule}</code> }
                 })}
-              </div>
+              />
             )}
 
             <TextArea

@@ -220,3 +220,27 @@ body,
   width: 0;
   height: 0;
 }
+
+/* ── Sơ đồ (components/diagram.tsx): đường nối "đang chảy" khi có dữ liệu, nét đứt tĩnh khi tắt ── */
+@keyframes link-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.link-flow,
+.link-flow-rev {
+  stroke-dasharray: 4 6;
+  animation: link-flow 0.9s linear infinite;
+}
+.link-flow-rev {
+  animation-direction: reverse;
+}
+.link-idle {
+  stroke-dasharray: 2 6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .link-flow,
+  .link-flow-rev {
+    animation: none;
+  }
+}

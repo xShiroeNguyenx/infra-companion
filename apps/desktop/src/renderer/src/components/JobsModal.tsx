@@ -242,6 +242,7 @@ function JobRow({
             )}
           </div>
         </div>
+        <RunStrip jobId={job.id} lastSeen={last?.id} locale={locale} onOpen={onToggleRuns} />
         <button type="button" className="text-subtle hover:text-content shrink-0 text-[11px]" onClick={onToggleRuns}>
           {runsOpen ? t('jobs.hideRuns') : t('jobs.showRuns')}
         </button>
@@ -260,6 +261,58 @@ function JobRow({
       </div>
       {runsOpen && <JobRuns jobId={job.id} locale={locale} hostLabel={hostLabel} lastSeen={last?.id} />}
     </div>
+  )
+}
+
+/** Dải lịch sử vẽ ngần này lượt gần nhất (main giữ 50 lượt mỗi job). */
+const STRIP_RUNS = 30
+const RUN_BAR: Record<JobRunDto['status'], string> = { ok: 'bg-success', failed: 'bg-danger', skipped: 'bg-warning' }
+
+/**
+ * Dải lịch sử của một job: mỗi lượt một cột, cũ bên trái → mới bên phải. Màu = kết quả, chiều cao
+ * = thời gian chạy so với lượt lâu nhất trong dải. Nhìn là biết job "thỉnh thoảng đỏ" hay "đỏ suốt
+ * từ hôm qua", và có đang chậm dần không — dòng "lần chạy gần nhất" không nói được hai điều đó.
+ * Bấm vào dải để mở danh sách lượt.
+ */
+function RunStrip({ jobId, lastSeen, locale, onOpen }: { readonly jobId: string; readonly lastSeen: number | undefined; readonly locale: string; readonly onOpen: () => void }) {
+  const t = useT()
+  const [runs, setRuns] = useState<JobRunDto[] | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    void window.infra.jobs
+      .runs(jobId)
+      .then((rows) => {
+        if (alive) setRuns(rows)
+      })
+      // Dải này chỉ là phần phụ: hỏng thì để trống, dòng "lần chạy gần nhất" vẫn còn đó
+      .catch(() => {
+        if (alive) setRuns([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [jobId, lastSeen])
+
+  if (!runs || runs.length === 0) return null
+  // Main trả mới nhất trước → lấy 30 lượt đầu rồi đảo lại cho thời gian chạy từ trái sang phải
+  const shown = [...runs].sort((a, b) => b.startedAt - a.startedAt).slice(0, STRIP_RUNS).reverse()
+  const longest = Math.max(1, ...shown.map((run) => run.durationMs))
+  const failed = shown.filter((run) => run.status === 'failed').length
+  return (
+    <button type="button" onClick={onOpen} className="hover:bg-hover flex shrink-0 cursor-pointer flex-col items-end gap-0.5 rounded px-1 py-0.5" title={t('jobs.stripHint', { n: shown.length })}>
+      <span className="flex h-5 items-end gap-px">
+        {shown.map((run) => (
+          <span
+            key={run.id}
+            className={`w-1 rounded-t-[1px] ${RUN_BAR[run.status]}`}
+            style={{ height: `${Math.max(25, (run.durationMs / longest) * 100)}%` }}
+            title={`${new Date(run.startedAt).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${summarizeRun(run)} · ${(run.durationMs / 1000).toFixed(1)}s`}
+          />
+        ))}
+      </span>
+      <span className={`text-[9px] leading-none ${failed > 0 ? 'text-danger' : 'text-subtle'}`}>{t('jobs.stripFailed', { bad: failed, n: shown.length })}</span>
+    </button>
   )
 }
 

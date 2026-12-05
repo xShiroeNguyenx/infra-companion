@@ -20,6 +20,8 @@ import { JobsModal } from './JobsModal'
 import { SecurityAuditModal } from './SecurityAuditModal'
 import { FolderSyncModal } from './FolderSyncModal'
 import { CodexPanel } from './CodexPanel'
+import { McpPanel } from './McpPanel'
+import { BulkRunPanel } from './BulkRunPanel'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import type { ToolTabKind } from '../stores/tabs'
@@ -53,6 +55,8 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   jobs: { icon: '🗓️', titleKey: 'jobs.title', render: () => <JobsModal embedded /> },
   security: { icon: '🛡️', titleKey: 'sec.title', render: () => <SecurityAuditModal embedded /> },
   'folder-sync': { icon: '🧲', titleKey: 'folderSync.title', render: () => <FolderSyncModal embedded /> },
+  mcp: { icon: '🔌', titleKey: 'mcp.title', render: () => <McpPanel /> },
+  bulk: { icon: '⚡', titleKey: 'bulk.title', render: () => <BulkRunPanel /> },
   codex: { icon: '🤖', titleKey: 'codex.title', render: () => <CodexPanel embedded /> }
 }
 

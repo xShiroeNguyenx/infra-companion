@@ -3,6 +3,7 @@ import type { SyncChannelStatusDto, SyncRunResult, SyncStatusDto } from '@infra/
 import { useDataStore } from '../stores/data'
 import { useGdriveStore } from '../stores/gdrive'
 import { Button, Field, Modal, Select, TextInput } from './ui'
+import { ComputerIcon } from './diagram'
 import { useT } from '../i18n'
 
 const AUTO_CHOICES = [0, 5, 15, 30, 60]
@@ -426,7 +427,34 @@ export function SyncModal({ onClose }: { onClose: () => void }) {
         {channels.length > 0 && (
           <>
             <div className="text-success mb-2 text-xs">{t('sync.on')}</div>
-            {channels.map(channelCard)}
+            {/* Máy này ↔ từng kho đồng bộ: các kênh chạy SONG SONG từ cùng một máy, không nối tiếp nhau */}
+            <div className="flex items-stretch">
+              <div className="flex w-[72px] shrink-0 flex-col items-center justify-center gap-1 pb-2">
+                <ComputerIcon lit size={44} />
+                <span className="text-muted text-[10px]">{t('sync.diagThisPc')}</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                {channels.map((channel, index) => {
+                  // Drive mất token = kênh đang KHÔNG đồng bộ được, dù cấu hình vẫn còn
+                  const broken = channel.backend === 'gdrive' && gdrive !== null && !gdrive.connected
+                  const tone = broken ? 'border-warning' : channel.lastSyncAt ? 'border-success' : 'border-edge-strong'
+                  return (
+                    <div key={channel.id} className="flex items-stretch">
+                      {/* Thanh dọc chung + nhánh ngang tới từng kênh; nhánh đầu/cuối cắt nửa thanh dọc */}
+                      <div className="relative w-5 shrink-0" aria-hidden>
+                        {channels.length > 1 && (
+                          <span className={`border-edge-strong absolute left-0 border-l border-dashed ${index === 0 ? 'top-[22px] bottom-0' : index === channels.length - 1 ? 'top-0 h-[22px]' : 'inset-y-0'}`} />
+                        )}
+                        <span className={`absolute top-[22px] right-0 left-0 border-t border-dashed ${tone} ${busy ? 'animate-pulse' : ''}`} />
+                        {/* Chấm ở đầu nhánh: xanh = đã đồng bộ ít nhất một lần, vàng = Drive mất kết nối, xám = chưa chạy lần nào */}
+                        <span className={`absolute top-[19px] right-0 size-1.5 rounded-full ${broken ? 'bg-warning' : channel.lastSyncAt ? 'bg-success' : 'bg-edge-strong'}`} />
+                      </div>
+                      <div className="min-w-0 flex-1">{channelCard(channel)}</div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
             {/* Kênh còn thiếu bật thêm được ngay tại đây — hai kênh chạy SONG SONG, không phải
                 tắt cái này mới bật được cái kia (đã có user kẹt đúng chỗ đó ở bản một-kênh) */}
             {!formOpen && missingBackends.length > 0 && (

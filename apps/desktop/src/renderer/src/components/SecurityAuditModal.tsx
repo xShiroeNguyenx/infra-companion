@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RUNBOOK_LIBRARY, type SecurityFindingLevel, type SecurityScanDto } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { useSettingsStore } from '../stores/settings'
@@ -28,6 +28,48 @@ function scoreTone(score: number): string {
 }
 
 /**
+ * Vòng điểm của một máy: cung tròn dài theo điểm, màu theo cùng thang với con số trong thẻ.
+ * Máy không quét được vẽ vòng đứt + dấu ✕ — KHÔNG vẽ điểm 0, vì "chưa biết" khác "tệ nhất".
+ */
+function ScoreRing({ score, ok }: { score: number; ok: boolean }) {
+  const r = 17
+  const c = 2 * Math.PI * r
+  return (
+    <svg width="44" height="44" viewBox="0 0 44 44" className={`shrink-0 ${ok ? scoreTone(score) : 'text-danger'}`} aria-hidden>
+      <circle cx="22" cy="22" r={r} fill="none" stroke="var(--c-edge-strong)" strokeWidth="4" strokeDasharray={ok ? undefined : '3 4'} />
+      {ok && (
+        <circle
+          cx="22"
+          cy="22"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={`${(c * Math.max(0, Math.min(100, score))) / 100} ${c}`}
+          transform="rotate(-90 22 22)"
+        />
+      )}
+      <text x="22" y="26.5" textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor">
+        {ok ? score : '✕'}
+      </text>
+    </svg>
+  )
+}
+
+/** Thanh xếp chồng số việc theo mức (nghiêm trọng · nên xem · nhẹ). Không có việc nào thì xanh trọn thanh. */
+function LevelBar({ high, medium, low }: { high: number; medium: number; low: number }) {
+  if (high + medium + low === 0) return <div className="bg-success/70 h-1.5 w-full rounded-full" />
+  return (
+    <div className="bg-edge flex h-1.5 w-full gap-px overflow-hidden rounded-full">
+      {high > 0 && <div className="bg-danger" style={{ flexGrow: high }} />}
+      {medium > 0 && <div className="bg-warning" style={{ flexGrow: medium }} />}
+      {low > 0 && <div className="bg-subtle" style={{ flexGrow: low }} />}
+    </div>
+  )
+}
+
+/**
  * F38 — Kiểm an ninh nhanh cả fleet: tick host, quét bằng MỘT lệnh chỉ-đọc mỗi máy, mỗi máy một
  * điểm và danh sách việc cần làm; mỗi việc có nút mở **Sổ tay vận hành** tương ứng.
  *
@@ -46,6 +88,11 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [openHost, setOpenHost] = useState<string | null>(null)
   const [hideInfo, setHideInfo] = useState(true)
+  const cards = useRef(new Map<string, HTMLDivElement>())
+  const pickTile = (hostId: string): void => {
+    setOpenHost(hostId)
+    cards.current.get(hostId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
 
   // Lần đầu mở: tick sẵn mọi host SSH. Sau đó KHÔNG tự tick lại (user bỏ chọn là ý của user).
   useEffect(() => {
@@ -150,11 +197,54 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
           <p className="text-subtle py-8 text-center text-xs leading-relaxed">{progress ? '…' : t('sec.empty')}</p>
         ) : (
           <div className="space-y-1.5">
+            {/* Cả fleet trong một cái nhìn: mỗi máy một vòng điểm, máy yếu nhất đứng đầu. Bấm để mở thẻ của nó. */}
+            <div className="mb-2 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
+              {ordered.map((s) => {
+                const count = (level: SecurityFindingLevel): number => s.findings.filter((f) => f.level === level).length
+                const high = count('high')
+                const medium = count('medium')
+                const low = count('low')
+                const todo = high + medium + low
+                return (
+                  <button
+                    key={s.hostId}
+                    type="button"
+                    title={s.ok ? t('sec.gridHint') : (s.error ?? '')}
+                    onClick={() => pickTile(s.hostId)}
+                    className={`bg-input hover:bg-hover flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-left ${
+                      openHost === s.hostId ? 'border-accent' : !s.ok || high > 0 ? 'border-danger/60' : 'border-edge'
+                    }`}
+                  >
+                    <ScoreRing score={s.score} ok={s.ok} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-content truncate text-[11px] font-medium">{hostLabel.get(s.hostId) ?? s.hostId}</div>
+                      {s.ok ? (
+                        <>
+                          <div className="my-1">
+                            <LevelBar high={high} medium={medium} low={low} />
+                          </div>
+                          <div className="text-subtle truncate text-[10px]">{todo > 0 ? t('sec.nFindings', { n: todo }) : t('sec.clean')}</div>
+                        </>
+                      ) : (
+                        <div className="text-danger truncate text-[10px]">{t('sec.tileFailed')}</div>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
             {ordered.map((s) => {
               const findings = hideInfo ? s.findings.filter((f) => f.level !== 'info') : s.findings
               const open = openHost === s.hostId
               return (
-                <div key={s.hostId} className="border-edge bg-input rounded border">
+                <div
+                  key={s.hostId}
+                  ref={(el) => {
+                    if (el) cards.current.set(s.hostId, el)
+                    else cards.current.delete(s.hostId)
+                  }}
+                  className={`bg-input rounded border ${open ? 'border-accent/70' : 'border-edge'}`}
+                >
                   <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left" onClick={() => setOpenHost(open ? null : s.hostId)}>
                     {s.ok ? (
                       <span className={`shrink-0 text-sm font-semibold tabular-nums ${scoreTone(s.score)}`}>{s.score}</span>

@@ -13,7 +13,7 @@ import { useT } from '../../i18n'
  * Panel ĐÁY của theme **Workbench** — nằm dưới vùng tab, trên StatusBar, kiểu VS Code (`Ctrl+J`).
  *
  * Ba tab: 📊 Theo dõi (các card của MonitorDock, xếp lưới theo bề rộng) · 🪵 Xem log
- * (`LogTailModal embedded fill`) · 🔀 Tunnels (`TunnelsModal embedded` — bảng đủ nút Chạy/Sửa/Xoá).
+ * (`LogTailModal embedded fill`) · 🔀 Tunnels (`TunnelsModal embedded compact` — tunnel gom theo host, dàn ngang, đủ nút Chạy/Sửa/Xoá).
  * Ở theme này Monitoring bật lên là vào đây thay vì dock nổi góc phải (App.tsx không vẽ MonitorDock
  * khi layout = workbench) — đúng điều docs/theme.md đề ra: "chỗ ở cố định cho những thứ đang nổi".
  *
@@ -141,7 +141,7 @@ export function BottomPanel() {
         <LogTailModal embedded fill />
       </div>
       <div className={tab === 'tunnels' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-        <TunnelsModal embedded />
+        <TunnelsModal embedded compact />
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   DEFAULT_IGNORES,
+  folderBreakdown,
   parseIgnores,
   toUpload,
   type DiffEntry,
@@ -34,6 +35,31 @@ const STATUS_CLASS: Record<DiffStatus, string> = {
   'local-only': 'text-success',
   'remote-only': 'text-subtle',
   conflict: 'text-danger'
+}
+
+/** Màu nền cùng nghĩa với STATUS_CLASS, dùng cho thanh tỉ lệ. */
+const STATUS_BG: Record<DiffStatus, string> = {
+  same: 'bg-edge-strong',
+  'local-newer': 'bg-success',
+  'remote-newer': 'bg-warning',
+  'local-only': 'bg-success/55',
+  'remote-only': 'bg-muted',
+  conflict: 'bg-danger'
+}
+/** Thư mục vẽ riêng trong phần "lệch nằm ở đâu"; còn lại chỉ đếm. */
+const FOLDERS_SHOWN = 8
+
+/** Thanh xếp chồng theo trạng thái. `skipSame` để thanh của từng thư mục chỉ nói về phần LỆCH. */
+function StatusBar({ counts, skipSame, className = '' }: { readonly counts: Record<DiffStatus, number>; readonly skipSame?: boolean; readonly className?: string }) {
+  const parts = STATUS_ORDER.filter((status) => counts[status] > 0 && !(skipSame && status === 'same'))
+  const total = parts.reduce((n, status) => n + counts[status], 0)
+  return (
+    <div className={`bg-app flex overflow-hidden rounded-sm ${className}`}>
+      {parts.map((status) => (
+        <div key={status} className={`h-full ${STATUS_BG[status]}`} style={{ width: `${(counts[status] / total) * 100}%` }} />
+      ))}
+    </div>
+  )
 }
 
 const STATUS_ORDER: readonly DiffStatus[] = ['conflict', 'local-newer', 'remote-newer', 'local-only', 'remote-only', 'same']
@@ -299,15 +325,95 @@ function PairRow({
 function DiffTable({ entries, locale, ignored }: { readonly entries: readonly DiffEntry[]; readonly locale: string; readonly ignored: number }) {
   const t = useT()
   const [showSame, setShowSame] = useState(false)
-  const shown = showSame ? entries : entries.filter((e) => e.status !== 'same')
+  /** Lọc bảng: bấm một màu ở chú thích và/hoặc một thư mục ở phần "lệch nằm ở đâu". */
+  const [onlyStatus, setOnlyStatus] = useState<DiffStatus | null>(null)
+  const [onlyFolder, setOnlyFolder] = useState<string | null>(null)
+  const counts = useMemo(() => {
+    const out: Record<DiffStatus, number> = { same: 0, 'local-newer': 0, 'remote-newer': 0, 'local-only': 0, 'remote-only': 0, conflict: 0 }
+    for (const e of entries) out[e.status] += 1
+    return out
+  }, [entries])
+  const folders = useMemo(() => folderBreakdown(entries).filter((row) => row.changed > 0), [entries])
+  const mostChanged = Math.max(1, ...folders.map((row) => row.changed))
+  const inFolder = (path: string): boolean => {
+    if (onlyFolder === null) return true
+    const clean = path.replace(/\\/g, '/').replace(/^\/+/, '')
+    return onlyFolder === '' ? !clean.includes('/') : clean.startsWith(`${onlyFolder}/`)
+  }
+  const shown = entries.filter((e) => (onlyStatus ? e.status === onlyStatus : showSame || e.status !== 'same') && inFolder(e.path))
   const sameCount = entries.length - entries.filter((e) => e.status !== 'same').length
 
   const fmt = (ts: number): string => new Date(ts).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   return (
     <>
+      {/* ── tỉ lệ giống / lệch của cả cặp; mỗi mục chú thích là một nút lọc ── */}
+      {entries.length > 0 && (
+        <div className="mb-2">
+          <StatusBar counts={counts} className="h-2.5" />
+          <div className="mt-1 flex flex-wrap gap-x-1 gap-y-0.5 text-[10px]">
+            {STATUS_ORDER.filter((status) => counts[status] > 0).map((status) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={onlyStatus === status}
+                onClick={() => setOnlyStatus(onlyStatus === status ? null : status)}
+                className={`hover:bg-hover inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 ${onlyStatus === status ? 'bg-hover text-content' : 'text-muted'}`}
+              >
+                <span className={`inline-block size-2 rounded-sm ${STATUS_BG[status]}`} />
+                {t(STATUS_KEY[status])}
+                <span className="text-subtle tabular-nums">{counts[status]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── lệch nằm ở thư mục nào ── */}
+      {folders.length > 1 && (
+        <div className="border-edge mb-2 rounded border px-2 py-1.5">
+          <div className="text-subtle mb-1 text-[10px] font-semibold tracking-wider uppercase">{t('folderSync.mapTitle')}</div>
+          {folders.slice(0, FOLDERS_SHOWN).map((row) => {
+            const on = onlyFolder === row.folder
+            return (
+              <button
+                key={row.folder}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setOnlyFolder(on ? null : row.folder)}
+                className={`hover:bg-hover grid w-full cursor-pointer grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] items-center gap-2 rounded px-1 py-0.5 text-left text-[10px] ${on ? 'bg-hover' : ''}`}
+              >
+                <span className={`truncate font-mono ${row.folder ? 'text-content' : 'text-muted italic'}`} title={row.folder || undefined}>
+                  {row.folder ? `${row.folder}/` : t('folderSync.rootFiles')}
+                </span>
+                {/* Độ dài thanh = số file lệch so với thư mục lệch nhiều nhất */}
+                <span className="block" style={{ width: `${Math.max(4, (row.changed / mostChanged) * 100)}%` }}>
+                  <StatusBar counts={row.counts} skipSame className="h-2" />
+                </span>
+                <span className="text-subtle tabular-nums">
+                  {row.changed}/{row.total}
+                </span>
+              </button>
+            )
+          })}
+          {folders.length > FOLDERS_SHOWN && <div className="text-subtle px-1 pt-0.5 text-[10px]">{t('folderSync.moreFolders', { n: folders.length - FOLDERS_SHOWN })}</div>}
+        </div>
+      )}
+
       <div className="text-subtle mb-1 flex flex-wrap items-center gap-2 text-[10px]">
         <span>{t('folderSync.totalN', { n: entries.length })}</span>
+        {(onlyStatus !== null || onlyFolder !== null) && (
+          <button
+            type="button"
+            className="text-accent-fg hover:text-content underline"
+            onClick={() => {
+              setOnlyStatus(null)
+              setOnlyFolder(null)
+            }}
+          >
+            {t('folderSync.clearFilter', { n: shown.length })}
+          </button>
+        )}
         {ignored > 0 && <span>{t('folderSync.ignoredN', { n: ignored })}</span>}
         {sameCount > 0 && (
           <button type="button" onClick={() => setShowSame(!showSame)} className="hover:text-content underline">
@@ -316,7 +422,7 @@ function DiffTable({ entries, locale, ignored }: { readonly entries: readonly Di
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="text-subtle py-3 text-center text-[11px]">{t('folderSync.inSync')}</p>
+        <p className="text-subtle py-3 text-center text-[11px]">{onlyStatus !== null || onlyFolder !== null ? t('folderSync.noMatch') : t('folderSync.inSync')}</p>
       ) : (
         <div className="border-edge max-h-64 overflow-auto rounded border">
           <table className="w-full text-[10px]">

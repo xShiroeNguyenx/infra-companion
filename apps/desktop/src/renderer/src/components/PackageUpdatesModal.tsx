@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { summarizeFleet, summarizeUpdates, type HostUpdatesDto, type UpdateGroup } from '@infra/shared'
+import { useRef, useState } from 'react'
+import { patchTone, summarizeFleet, summarizeUpdates, type HostUpdatesDto, type PatchTone, type UpdateGroup } from '@infra/shared'
 import { Button, ModalOrPanel } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
 import { useDataStore } from '../stores/data'
@@ -30,6 +30,22 @@ const GROUP_TINT: Record<UpdateGroup, string> = {
   other: 'border-edge bg-hover text-subtle'
 }
 
+/** Ô của một máy trên lưới fleet: màu đi theo mức đáng lo, cùng thang với thẻ chi tiết. */
+const TILE_CLASS: Record<PatchTone, string> = {
+  error: 'border-danger/70 border-dashed bg-danger/5',
+  security: 'border-danger bg-danger/15',
+  reboot: 'border-warning/70 bg-warning/10',
+  pending: 'border-edge-strong bg-hover',
+  clean: 'border-success/50 bg-success/10'
+}
+const TILE_NUMBER: Record<PatchTone, string> = {
+  error: 'text-danger',
+  security: 'text-danger',
+  reboot: 'text-warning',
+  pending: 'text-content',
+  clean: 'text-success'
+}
+
 /**
  * Một máy trong kết quả quét, trả lời theo thứ tự: *có gấp không*, *có phải khởi động lại
  * không*, *đợt này đụng vào cái gì* — rồi mới tới danh sách tên gói, và danh sách đó **mặc
@@ -38,13 +54,25 @@ const GROUP_TINT: Record<UpdateGroup, string> = {
  * Trước đây thẻ này in thẳng 12 tên gói đầu tiên rồi "+423". Với một máy 435 gói thì đó là một
  * bức tường tên không trả lời được câu hỏi nào cả — người đọc vẫn phải tự SSH vào để hiểu.
  */
-function HostResultCard({ row, label, t }: { row: HostUpdatesDto; label: string; t: TFunc }) {
+function HostResultCard({
+  row,
+  label,
+  t,
+  focused,
+  cardRef
+}: {
+  row: HostUpdatesDto
+  label: string
+  t: TFunc
+  focused: boolean
+  cardRef: (el: HTMLDivElement | null) => void
+}) {
   const [open, setOpen] = useState(false)
   const s = summarizeUpdates(row.updates)
   const security = row.updates.filter((u) => u.security).map((u) => u.name)
 
   return (
-    <div className="border-edge bg-input mb-1.5 rounded border px-3 py-2">
+    <div ref={cardRef} className={`bg-input mb-1.5 rounded border px-3 py-2 ${focused ? 'border-accent' : 'border-edge'}`}>
       <div className="flex items-center gap-2">
         <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{label}</span>
         <span className="text-subtle shrink-0 font-mono text-[10px]">{row.manager}</span>
@@ -135,6 +163,9 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
   const [results, setResults] = useState<HostUpdatesDto[]>([])
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(0)
+  /** Máy vừa bấm trên lưới ô — thẻ chi tiết của nó được viền nổi. */
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const cards = useRef(new Map<string, HTMLDivElement>())
 
   const toggle = (id: string): void =>
     setSelected((prev) => {
@@ -183,6 +214,12 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
     return secB - secA || b.updates.length - a.updates.length || labelOf(a.hostId).localeCompare(labelOf(b.hostId))
   })
   const fleet = summarizeFleet(results)
+  const scannedIds = new Set(results.map((r) => r.hostId))
+  const waiting = hosts.filter((h) => selected.has(h.id) && !scannedIds.has(h.id))
+  const pickTile = (hostId: string): void => {
+    setFocusId(hostId)
+    cards.current.get(hostId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
 
   return (
     <ModalOrPanel
@@ -260,9 +297,64 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
               )}
             </div>
 
+            {/* Cả fleet trong một cái nhìn: mỗi máy một ô, màu = mức đáng lo. Bấm ô để tới thẻ chi tiết. */}
+            <div className="mb-2 grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-1.5">
+              {ordered.map((row) => {
+                const tone = patchTone(row)
+                const security = row.updates.filter((u) => u.security).length
+                return (
+                  <button
+                    key={row.hostId}
+                    type="button"
+                    title={row.error ?? t('pkg.gridHint')}
+                    onClick={() => pickTile(row.hostId)}
+                    className={`cursor-pointer rounded-md border px-2 py-1.5 text-left hover:brightness-110 ${TILE_CLASS[tone]} ${
+                      focusId === row.hostId ? 'ring-accent-fg ring-1' : ''
+                    }`}
+                  >
+                    <div className="text-content truncate text-[11px] font-medium">{labelOf(row.hostId)}</div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className={`text-lg leading-6 font-semibold tabular-nums ${TILE_NUMBER[tone]}`}>
+                        {tone === 'error' ? '✕' : tone === 'clean' ? '✓' : row.updates.length}
+                      </span>
+                      <span className={`min-w-0 truncate text-[10px] ${TILE_NUMBER[tone]}`}>
+                        {tone === 'error'
+                          ? t('pkg.tileError')
+                          : tone === 'clean'
+                            ? t('pkg.tileClean')
+                            : tone === 'security'
+                              ? t('pkg.security', { n: security })
+                              : tone === 'reboot'
+                                ? t('pkg.tileReboot')
+                                : t('pkg.tilePending')}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+              {/* Máy đã chọn mà chưa tới lượt quét: vẫn có ô, để biết còn bao nhiêu máy nữa */}
+              {busy &&
+                waiting.map((h) => (
+                  <div key={h.id} className="border-edge animate-pulse rounded-md border border-dashed px-2 py-1.5">
+                    <div className="text-muted truncate text-[11px] font-medium">{h.label}</div>
+                    <div className="text-subtle text-[10px] leading-6">{t('pkg.tileWaiting')}</div>
+                  </div>
+                ))}
+            </div>
+
             <div className="mb-2 max-h-96 overflow-y-auto">
               {ordered.map((row) => (
-                <HostResultCard key={row.hostId} row={row} label={labelOf(row.hostId)} t={t} />
+                <HostResultCard
+                  key={row.hostId}
+                  row={row}
+                  label={labelOf(row.hostId)}
+                  t={t}
+                  focused={focusId === row.hostId}
+                  cardRef={(el) => {
+                    if (el) cards.current.set(row.hostId, el)
+                    else cards.current.delete(row.hostId)
+                  }}
+                />
               ))}
             </div>
             <div className="flex justify-between">

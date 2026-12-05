@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReplCmdDto, ReplDiagnosisDto, ReplSampleDto, ReplSnapshotDto } from '@infra/shared'
+import { useDataStore } from '../stores/data'
 import { useReplicationStore } from '../stores/replication'
 import { errorMessage, useToastsStore } from '../stores/toasts'
 import { Button, ConfirmModal, ModalOrPanel, Select } from './ui'
@@ -8,6 +9,7 @@ import { ReplicationCompareView } from './ReplicationCompareView'
 import { ReplicationHistoryView } from './ReplicationHistoryView'
 import { ReplicationPairEditor } from './ReplicationPairEditor'
 import { ReplicationSettingsModal } from './ReplicationSettingsModal'
+import { ReplicationTopology, type ReplicaNode, type ReplicaTone } from './ReplicationTopology'
 import { useT } from '../i18n'
 
 /**
@@ -28,6 +30,7 @@ export function ReplicationModal({ onClose, embedded }: { onClose?: () => void; 
   const pollNow = useReplicationStore((s) => s.pollNow)
   const watch = useReplicationStore((s) => s.watch)
   const unwatch = useReplicationStore((s) => s.unwatch)
+  const hosts = useDataStore((s) => s.hosts)
 
   const [selectedId, setSelectedId] = useState('')
   const [editing, setEditing] = useState<{ open: true; id: string | null } | null>(null)
@@ -56,6 +59,21 @@ export function ReplicationModal({ onClose, embedded }: { onClose?: () => void; 
   /** Master đọc một lần cho cả cụm → lấy từ sample bất kỳ đã đo được. */
   const masterSample = measured.find((m) => m.snapshot?.sample.master)?.snapshot?.sample ?? null
   const anyMeasured = measured.some((m) => m.snapshot)
+  /** Bấm một replica trên sơ đồ → thẻ chi tiết của nó bung ra và cuộn vào tầm nhìn. */
+  const [focus, setFocus] = useState<{ id: string; tick: number } | null>(null)
+  const nodes: ReplicaNode[] = measured.map(({ replica, snapshot }) => {
+    const sample = snapshot?.sample
+    return {
+      id: replica.id,
+      label: replica.label || sample?.replicaLabel || replica.hostId,
+      headline: sample ? headline(sample, t) : '',
+      lagText: sample ? lagBadge(sample) : '',
+      tone: sample ? toneOf(sample) : 'none',
+      io: sample?.replica ? sample.replica.ioRunning === 'yes' : null,
+      sql: sample?.replica ? sample.replica.sqlRunning === 'yes' : null,
+      issues: snapshot?.diagnoses.length ?? 0
+    }
+  })
   /** Slave chọn để so lệch (tab Data drift chạy trên 1 slave). */
   const [compareReplicaId, setCompareReplicaId] = useState('')
   const compareId = compareReplicaId || pair?.replicas[0]?.id || ''
@@ -159,8 +177,23 @@ export function ReplicationModal({ onClose, embedded }: { onClose?: () => void; 
           </div>
         )}
 
+        {/* Sơ đồ hiện NGAY khi đã chọn cụm, kể cả lúc chưa đo: hình dạng cụm (master nào, mấy replica)
+            là thứ biết trước, chỉ màu đường nối mới phải chờ số đo. */}
+        {pair && view === 'status' && (
+          <div className="mb-3">
+            <ReplicationTopology
+              masterLabel={hosts.find((h) => h.id === pair.masterHostId)?.label ?? pair.name}
+              masterPos={masterSample?.master ? posText(masterSample.master.file, masterSample.master.position) : ''}
+              masterTracked={pair.masterHostId !== null || pair.masterTunnelId !== null}
+              masterError={Boolean(masterSample?.masterError ?? measured.find((m) => m.snapshot?.sample.masterError))}
+              replicas={nodes}
+              onPick={(id) => setFocus((prev) => ({ id, tick: (prev?.tick ?? 0) + 1 }))}
+            />
+          </div>
+        )}
+
         {pair && view === 'status' && !anyMeasured && (
-          <p className="text-subtle px-2 py-10 text-center text-sm">
+          <p className="text-subtle px-2 py-6 text-center text-sm">
             {state?.busy ? '…' : t('repl.notMeasured')}
           </p>
         )}
@@ -175,6 +208,7 @@ export function ReplicationModal({ onClose, embedded }: { onClose?: () => void; 
                   label={replica.label || snapshot?.sample.replicaLabel || replica.hostId}
                   snapshot={snapshot}
                   soloInCluster={measured.length === 1}
+                  focusTick={focus?.id === replica.id ? focus.tick : 0}
                 />
               ))}
             </div>
@@ -268,17 +302,26 @@ function MasterStrip({ sample }: { sample: ReplSampleDto | null }) {
 function ReplicaCard({
   label,
   snapshot,
-  soloInCluster
+  soloInCluster,
+  focusTick
 }: {
   label: string
   snapshot: ReplSnapshotDto | null
   soloInCluster: boolean
+  /** Tăng lên mỗi lần replica này được bấm trên sơ đồ (0 = chưa bao giờ). */
+  focusTick: number
 }) {
   const t = useT()
   const worst = snapshot?.diagnoses[0]?.severity
   // Cụm 1 slave thì bung sẵn (không có gì để so nên đóng lại chỉ tốn thêm 1 cú bấm);
   // nhiều slave thì chỉ bung con đang có sự cố nặng.
   const [open, setOpen] = useState(soloInCluster || worst === 'critical')
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focusTick === 0) return
+    setOpen(true)
+    rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [focusTick])
 
   const tone =
     worst === 'critical'
@@ -289,7 +332,7 @@ function ReplicaCard({
 
   if (!snapshot) {
     return (
-      <div className="border-edge bg-panel rounded border px-3 py-2">
+      <div ref={rootRef} className="border-edge bg-panel rounded border px-3 py-2">
         <span className="text-content text-sm font-medium">{label}</span>
         <span className="text-subtle ml-2 text-xs">{t('repl.notMeasuredYet')}</span>
       </div>
@@ -298,7 +341,7 @@ function ReplicaCard({
 
   const { sample } = snapshot
   return (
-    <div className={`rounded border ${tone}`}>
+    <div ref={rootRef} className={`rounded border ${tone}`}>
       <button className="hover:bg-hover/40 flex w-full flex-col gap-1 px-3 py-2 text-left" onClick={() => setOpen((v) => !v)}>
         <div className="flex w-full flex-wrap items-center gap-2">
           <span className="text-content text-sm font-semibold">{label}</span>
@@ -516,6 +559,24 @@ function headline(sample: ReplSampleDto, t: Translate): string {
   if (lag === null) return t('repl.head.runningUnknownLag')
   if (lag === 0) return t('repl.head.inSync')
   return t('repl.head.behind', { lag: fmtDuration(lag) })
+}
+
+/** Ngưỡng "đang trễ" — cùng con số mà thẻ chi tiết dùng để tô đỏ ô độ trễ. */
+const LAG_WARN_SEC = 60
+
+/** Màu của một replica trên sơ đồ. Đi cùng thứ tự kiểm tra với `headline` để hai nơi khớp nhau. */
+function toneOf(sample: ReplSampleDto): ReplicaTone {
+  if (!sample.ok || !sample.replica || !sample.drift?.healthy) return 'broken'
+  const lag = sample.drift.effectiveLagSec
+  if (lag === null) return 'unknown'
+  return lag >= LAG_WARN_SEC ? 'lag' : 'ok'
+}
+
+/** Chữ đặt trên đường nối: độ trễ khi đo được, ký hiệu khi không. */
+function lagBadge(sample: ReplSampleDto): string {
+  if (!sample.ok || !sample.replica || !sample.drift?.healthy) return '✕'
+  const lag = sample.drift.effectiveLagSec
+  return lag === null ? '?' : fmtDuration(lag)
 }
 
 function fmtDuration(sec: number): string {

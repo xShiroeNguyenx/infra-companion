@@ -74,6 +74,10 @@ export const TOOL_TAB_KINDS = [
   'security',
   /** So lệch thư mục local ↔ remote — bảng rộng, hợp tab hơn popup. */
   'folder-sync',
+  /** MCP server — sơ đồ AI ↔ máy này ↔ host cần bề ngang, và là thứ để mở cạnh lúc AI đang gọi. */
+  'mcp',
+  /** Bulk Execution — lưới ô server của cả fleet + lệnh chạy tới 120s/host: popup thì khoá app. */
+  'bulk',
   /**
    * Trợ lý AI — mặc định là cột DOCK cạnh terminal; nút ⛶ mở nó thành TAB khi câu trả lời dài
    * (một script nhiều dòng, một bảng so sánh) và cột 400px thành chỗ cuộn liên tục.

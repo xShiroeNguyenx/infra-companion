@@ -478,7 +478,7 @@ Connect to a **graphical desktop**, tunneling through your SSH jump hosts when n
 
 **What it is**: run one command across N hosts **in parallel** (up to 8 at once), grouping output to spot divergent machines.
 
-**Use**: tick hosts → type a command (`uptime`, `df -h /`…) → **⚡ Run**. Results show in a grid; enable "Group by output" to cluster machines returning the same result, with outliers flagged yellow **"(differs?)"**. While running there's a **Cancel** button (closes connections, stops queued hosts); closing the modal mid-run also cancels.
+**Use**: it opens in a tab. Every SSH host is a tile, grouped the same way as in your address book — click tiles to select them (or a group header to take the whole group) → type a command (`uptime`, `df -h /`…) → **⚡ Run**. Each tile changes colour as its host finishes. Hosts that return identical output share a letter and a host whose output differs from the rest is outlined, so the odd one out is visible without reading every result; click a tile to read that host's output. While running there's a **Cancel** button (closes connections, stops queued hosts); closing the tab mid-run also cancels. Because it is a tab, you can keep working elsewhere while a long command runs.
 
 **Runs through login scripts**: for a host reached via `ssh deploy@web-01`, the command runs **on web-01 itself** (the app does `ssh deploy@web-01 '<cmd>'`), not the gate.
 
@@ -821,7 +821,7 @@ Needs AI configured (see §14). If not, the settings form opens.
 
 **Set it up**
 
-1. Open the dialog (the vault must be unlocked to change anything here).
+1. Open the MCP tab (the vault must be unlocked to change anything here). The diagram at the top shows how it works: AI clients on the left, this computer in the middle, the hosts you share on the right. **The computer is the switch** — click it to turn the server on or off; its screen lights up while the server runs and turns red, with the reason, if it is enabled but could not start. A host's line lights up for a moment whenever an AI calls it. Recent activity is listed under the diagram and the hosts to share are in the right-hand column.
 2. **Create token** → copy it now. Only a hash is stored, so it cannot be shown again; *Create new token* replaces it and the old one stops working at once.
 3. Tick **Enable MCP server**. The line next to it says whether the port is really open — if another program holds the port, it says so and you can pick another one.
 4. Under **Hosts shared with the AI**, choose a level for each host you want the AI to see. Everything else stays invisible.
@@ -1056,6 +1056,32 @@ Because keys live encrypted in the vault rather than as files on disk, the `Iden
 
 ---
 
+## 15Q. Diagrams and charts in the tools
+
+Most tools draw their data as well as listing it. The drawing is always built from the same data as the list below it, and the buttons you already know are unchanged. Where a tool has both a pop-up and a tab, the larger drawings need the room of the tab; the pop-up keeps the plain list.
+
+| Tool | What is drawn | What you can click |
+|------|---------------|--------------------|
+| **Tunnels** (tab) | This machine → the hosts tunnels go through → each tunnel. Green moving line = running, amber = starting, red = failed, with the reason | Start / Stop / Edit / Delete on each tunnel |
+| **Tunnels** (Workbench bottom panel) | No map — the panel is wide but short. Tunnels are grouped by host in blocks side by side, one line per tunnel | The same buttons |
+| **Replication** | Master on the left, replicas on the right, lag written on the line. Green in sync, amber lagging, red broken | A replica, to open its details |
+| **Bulk Execution** | A tile per host, coloured by result, with a letter per distinct output | A tile, to read its output |
+| **URL checks** | A 24-hour strip per URL in half-hour steps, plus the uptime percentage | — |
+| **What is filling the disk** | A space map: each subdirectory is a tile sized by what it holds. The striped tile is files directly in this directory; the grey one merges directories too small to draw | A tile, to go into it |
+| **Crontab** | A 24-hour timeline on the server's clock, one row per job. Runs that share a quarter-hour with another job are amber | — |
+| **What needs patching** | A tile per machine: red = security fixes waiting, amber = reboot needed, green = up to date | A tile, to jump to that machine |
+| **Fleet security check** | A score ring per machine, weakest first. A machine that could not be scanned is a broken ring, not a zero | A ring, to open its findings |
+| **Rotate SSH keys** | Three steps per host — push, test, remove the old key — green when done, red where it stopped | — |
+| **Processes** | CPU (or RAM, whichever column you sort by) split between users, and a small bar in each row. It covers the 60 heaviest processes the list shows, not the whole machine | A user, to filter |
+| **Services** | A count of failed / running / finished-or-waiting / stopped. Failed services are listed first | A count, to filter |
+| **Scheduled jobs** | The last 30 runs of each job, oldest on the left: green success, red failure, amber skipped, taller = took longer | The strip, to open the run list |
+| **Notifications** | 14 days of alerts, recoveries and markers; a 24-hour strip per day; the hosts with the most alerts. Counted from the notifications currently loaded | A day, to jump to it; a host, to filter |
+| **Folder diff & push** | Files split by status, then one bar per top-level folder that has differences | A status or a folder, to filter |
+| **SSH Keys** (Navigator page) | Each key with a line to every host that logs in with it; a key no host uses is marked. Deleting a key warns how many hosts still use it | The usual key buttons |
+| **Sync** | This computer and each sync destination, with a dot: green once synced, amber when Google Drive needs you to sign in again | — |
+
+---
+
 ## 16. Command Palette — `Ctrl+Shift+P`
 
 Type to reach any action (keyboard-first): SSH/SFTP/Split to any host, open a local terminal, toggle broadcast, open Bulk/Monitor/AI/Sync/Tunnels/Snippets/Keys/**Plugins**, open the log folder, lock the vault. ↑↓ to choose, Enter to run. Commands registered by **plugins** also appear here (hinted `plugin`).
@@ -1270,7 +1296,7 @@ Four tabs, one for each question you actually arrive with.
 
 **Shortcuts** — the same list as the Dashboard, reachable from anywhere including inside a terminal (`Ctrl+/` opens straight to it). The four terminal shortcuts are shown **as you have them set**, not as they ship, so the table can't drift from Settings → ⌨ Keyboard shortcuts.
 
-**What's new** — the changelog entry for the exact build you're running, embedded at build time so it works offline. A link goes to the full changelog on GitHub.
+**What's new** — the changelog entry for the exact build you're running, embedded at build time so it works offline. A link goes to the full changelog on GitHub. The same notes open by themselves **once** after an update, the first time you unlock the vault on the new version; a fresh install does not show them.
 
 **Troubleshooting** — buttons that open the app data folder, the session log folder and the recordings folder in your file manager, a link to GitHub Issues, and **Copy system information**: app version, build date and commit, Electron/Chromium/Node, OS and architecture — formatted to paste into an issue. It deliberately contains **nothing about your hosts**: no addresses, no usernames, no host names. Session logs are a different matter — they hold verbatim what your terminal displayed, so read one before attaching it to anything.
 

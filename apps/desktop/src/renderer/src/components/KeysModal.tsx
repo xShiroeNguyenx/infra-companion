@@ -3,10 +3,14 @@ import { useDataStore } from '../stores/data'
 import { useToastsStore } from '../stores/toasts'
 import { Button, ConfirmModal, Field, ModalOrPanel, TextArea, TextInput } from './ui'
 import { RevealSecretModal } from './RevealSecretModal'
+import { KeysTopology } from './KeysTopology'
+import { useT } from '../i18n'
+import type { SshKeyDto } from '@infra/shared'
 
 /** Quản lý SSH key — popup, hoặc `embedded` để nhúng vào vùng chính (theme Navigator → mục Keys). */
 export function KeysModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
-  const { keys, generateKey, importKey, deleteKey } = useDataStore()
+  const t = useT()
+  const { keys, hosts, generateKey, importKey, deleteKey } = useDataStore()
   const push = useToastsStore((s) => s.push)
   const [mode, setMode] = useState<'list' | 'generate' | 'import'>('list')
   const [label, setLabel] = useState('')
@@ -28,13 +32,42 @@ export function KeysModal({ onClose, embedded }: { onClose?: () => void; embedde
     void navigator.clipboard.writeText(publicKey).then(() => push('Đã copy public key', 'info'))
   }
 
+  const usedBy = (keyId: string): number => hosts.filter((host) => host.keyId === keyId).length
+  /** Host SSH không gắn key nào lưu trong app (mật khẩu, agent, secret…) — để sơ đồ không bị đọc nhầm. */
+  const otherAuth = hosts.filter((host) => host.protocol === 'ssh' && !host.keyId).length
+
+  /** Nút của một key — dùng chung cho danh sách lẫn sơ đồ. */
+  const renderActions = (key: SshKeyDto): React.ReactNode => (
+    <>
+      <Button type="button" className="!px-2 !py-1 !text-xs" onClick={() => copyPublic(key.publicKey)}>
+        Copy pub
+      </Button>
+      {/* Chỉ có ý nghĩa khi key thật sự có passphrase — bấm vào phải nhập lại master password */}
+      {key.hasPassphrase && (
+        <Button type="button" className="!px-2 !py-1 !text-xs" onClick={() => setRevealing({ id: key.id, label: key.label })}>
+          👁 Xem pass
+        </Button>
+      )}
+      <Button type="button" variant="danger" className="!px-2 !py-1 !text-xs" onClick={() => setConfirmDelete({ id: key.id, label: key.label })}>
+        Xoá
+      </Button>
+    </>
+  )
+
   return (
     <ModalOrPanel embedded={embedded} title="SSH Keys" onClose={onClose}>
       {mode === 'list' && (
         <>
           {/* Nhúng vào trang thì vùng cha đã cuộn — không giới hạn chiều cao thêm một lớp nữa —
               và xếp 2 cột khi vùng nhúng đủ rộng (container query, cha là `@container`). */}
-          <div className={`mb-3 grid content-start gap-1.5 ${embedded ? '@3xl:grid-cols-2' : 'max-h-72 overflow-y-auto'}`}>
+          {/* Vùng nhúng đủ rộng → SƠ ĐỒ key → host; popup và panel hẹp giữ danh sách (kèm số host dùng). */}
+          {embedded && keys.length > 0 && (
+            <div className="mb-3 hidden @4xl:block">
+              <KeysTopology keys={keys} hosts={hosts} renderActions={renderActions} />
+              {otherAuth > 0 && <p className="text-subtle mt-1.5 text-[10px] leading-relaxed">{t('keys.otherAuth', { n: otherAuth })}</p>}
+            </div>
+          )}
+          <div className={`mb-3 grid content-start gap-1.5 ${embedded ? (keys.length > 0 ? '@3xl:grid-cols-2 @4xl:hidden' : '') : 'max-h-72 overflow-y-auto'}`}>
             {keys.length === 0 && (
               <p className="col-span-full py-4 text-center text-xs text-subtle">Chưa có key nào</p>
             )}
@@ -47,30 +80,11 @@ export function KeysModal({ onClose, embedded }: { onClose?: () => void; embedde
                   <div className="truncate text-sm text-content">{key.label}</div>
                   <div className="truncate font-mono text-[10px] text-subtle">
                     {key.keyType} · {key.source === 'generated' ? 'đã sinh' : 'đã import'}
-                    {key.hasPassphrase ? ' · có passphrase' : ''}
+                    {key.hasPassphrase ? ' · có passphrase' : ''} ·{' '}
+                    <span className={usedBy(key.id) === 0 ? 'text-warning' : ''}>{usedBy(key.id) === 0 ? t('keys.unused') : t('keys.usedBy', { n: usedBy(key.id) })}</span>
                   </div>
                 </div>
-                <Button type="button" className="!px-2 !py-1 !text-xs" onClick={() => copyPublic(key.publicKey)}>
-                  Copy pub
-                </Button>
-                {/* Chỉ có ý nghĩa khi key thật sự có passphrase — bấm vào phải nhập lại master password */}
-                {key.hasPassphrase && (
-                  <Button
-                    type="button"
-                    className="!px-2 !py-1 !text-xs"
-                    onClick={() => setRevealing({ id: key.id, label: key.label })}
-                  >
-                    👁 Xem pass
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="danger"
-                  className="!px-2 !py-1 !text-xs"
-                  onClick={() => setConfirmDelete({ id: key.id, label: key.label })}
-                >
-                  Xoá
-                </Button>
+                {renderActions(key)}
               </div>
             ))}
           </div>
@@ -87,6 +101,7 @@ export function KeysModal({ onClose, embedded }: { onClose?: () => void; embedde
                 <>
                   Xoá vĩnh viễn key <b>{confirmDelete.label}</b>? Private key không khôi phục được — host đang dùng
                   key này sẽ không kết nối được nữa.
+                  {usedBy(confirmDelete.id) > 0 && <span className="text-danger mt-1 block">{t('keys.deleteUsed', { n: usedBy(confirmDelete.id) })}</span>}
                 </>
               }
               onConfirm={() => {

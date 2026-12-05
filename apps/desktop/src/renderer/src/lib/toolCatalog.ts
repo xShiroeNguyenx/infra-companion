@@ -93,7 +93,7 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'recordings', menuKey: 'menu.recordings', descKey: 'features.dRecordings', category: 'session', modal: 'recordings', common: false },
 
   // --- Cả fleet ---
-  { id: 'bulk', menuKey: 'menu.bulk', descKey: 'features.dBulk', category: 'fleet', modal: 'bulk', common: true },
+  { id: 'bulk', menuKey: 'menu.bulk', descKey: 'features.dBulk', category: 'fleet', tab: 'bulk', common: true },
   { id: 'monitor', menuKey: 'menu.monitor', descKey: 'features.dMonitor', category: 'fleet', modal: 'monitor', common: true },
   { id: 'notifications', menuKey: 'menu.notifications', descKey: 'features.dNotifications', category: 'fleet', modal: 'notifications', common: false },
   { id: 'http-checks', menuKey: 'menu.httpChecks', descKey: 'features.dHttpChecks', category: 'fleet', modal: 'http-checks', common: false },
@@ -102,7 +102,7 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'pkg-updates', menuKey: 'menu.pkgUpdates', descKey: 'features.dPkgUpdates', category: 'fleet', modal: 'pkg-updates', common: false },
   { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'fleet', modal: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
-  { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', modal: 'mcp', common: false },
+  { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', tab: 'mcp', common: false },
 
   // --- Chẩn đoán ---
   // Sổ tay vận hành ở LẠI menu `⋯`: đây là thứ người ta cần đúng lúc đang ở tab terminal

@@ -1,9 +1,41 @@
 import { useState } from 'react'
-import type { RotateResult } from '@infra/shared'
+import { rotateSteps, type RotateResult, type RotateStepState } from '@infra/shared'
 import { Button, Field, ModalOrPanel, Select } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
 import { useDataStore } from '../stores/data'
 import { useT } from '../i18n'
+
+type StepView = RotateStepState | 'waiting' | 'running'
+
+const STEP_NODE: Record<StepView, string> = {
+  ok: 'border-success bg-success text-white',
+  fail: 'border-danger bg-danger text-white',
+  skipped: 'border-edge-strong border-dashed text-subtle',
+  waiting: 'border-edge-strong text-subtle',
+  running: 'border-accent text-accent-fg animate-pulse'
+}
+/** Cột: tên host · đường ba bước · kết quả. Dùng chung cho hàng tiêu đề và mọi hàng host. */
+const TRACK_GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-x-3'
+const STEP_GLYPH: Record<StepView, string> = { ok: '✓', fail: '✕', skipped: '–', waiting: '', running: '' }
+
+/**
+ * Ba bước của một host nối thành một đường: đẩy key mới → đăng nhập thử → gỡ key cũ.
+ * Đoạn nối chỉ xanh khi bước TRƯỚC nó đã xong — nhìn là biết host dừng ở đâu.
+ */
+function StepTrack({ steps }: { steps: readonly [StepView, StepView, StepView] }) {
+  return (
+    <div className="flex items-center">
+      {steps.map((step, i) => (
+        <div key={i} className={`flex items-center ${i > 0 ? 'flex-1' : ''}`}>
+          {i > 0 && <div className={`h-0.5 flex-1 ${steps[i - 1] === 'ok' && step !== 'skipped' ? 'bg-success' : 'bg-edge-strong'}`} />}
+          <span className={`flex size-[18px] shrink-0 items-center justify-center rounded-full border text-[10px] leading-none font-bold ${STEP_NODE[step]}`}>
+            {STEP_GLYPH[step]}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /**
  * F42 — xoay vòng SSH key trên nhiều host.
@@ -24,6 +56,8 @@ export function KeyRotateModal({ onClose, embedded }: { onClose?: () => void; em
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [results, setResults] = useState<RotateResult[]>([])
   const [busy, setBusy] = useState(false)
+  /** Hàng đợi của lượt chạy gần nhất + lượt đó có gỡ key cũ không — chốt lúc bấm chạy, để đổi lựa chọn sau đó không làm sơ đồ nói sai. */
+  const [queue, setQueue] = useState<{ ids: string[]; removesOld: boolean }>({ ids: [], removesOld: false })
   const stopRef = useState({ stop: false })[0]
 
   const toggle = (id: string): void =>
@@ -39,6 +73,7 @@ export function KeyRotateModal({ onClose, embedded }: { onClose?: () => void; em
     if (ids.length === 0 || !newKeyId) return
     setBusy(true)
     setResults([])
+    setQueue({ ids, removesOld: Boolean(oldKeyId) })
     stopRef.stop = false
     const collected: RotateResult[] = []
     for (const hostId of ids) {
@@ -116,19 +151,51 @@ export function KeyRotateModal({ onClose, embedded }: { onClose?: () => void; em
           {hosts.length === 0 && <p className="text-subtle py-4 text-center text-xs">{t('pkg.noHosts')}</p>}
         </div>
 
-        {results.length > 0 && (
-          <div className="mb-2 max-h-48 overflow-y-auto">
-            {results.map((r) => (
-              <div key={r.hostId} className="border-edge bg-input mb-1 rounded border px-3 py-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{r.host}</span>
-                  <span className={`shrink-0 text-[10px] font-medium ${tone[r.stage]}`}>
-                    {t(`rotate.stage.${r.stage}` as 'rotate.stage.rotated')}
-                  </span>
-                </div>
-                <div className="text-subtle mt-0.5 text-[10px] leading-relaxed">{r.message}</div>
+        {queue.ids.length > 0 && (
+          <div className="border-edge bg-input mb-2 rounded border px-3 py-2">
+            {/* Tên bước ghi MỘT lần ở đầu, thẳng cột với các nút bên dưới */}
+            <div className={`${TRACK_GRID} text-subtle mb-1 text-[10px]`}>
+              <span className="font-semibold tracking-wider uppercase">{t('rotate.progress', { done: results.length, total: queue.ids.length })}</span>
+              <div className="flex justify-between">
+                <span>{t('rotate.stepInstall')}</span>
+                <span>{t('rotate.stepVerify')}</span>
+                <span>{t('rotate.stepRemove')}</span>
               </div>
-            ))}
+              <span />
+            </div>
+            <div className="max-h-64 overflow-y-auto">
+              {queue.ids.map((hostId, index) => {
+                const r = results.find((x) => x.hostId === hostId)
+                // Main chỉ trả kết quả CUỐI của mỗi host, không báo từng bước — host đang chạy
+                // nháy cả ba nút thay vì giả vờ biết nó đang ở bước nào.
+                const running = !r && busy && index === results.length
+                const stopped = !r && !busy
+                const last: StepView = queue.removesOld ? (running ? 'running' : 'waiting') : 'skipped'
+                const steps: readonly [StepView, StepView, StepView] = r
+                  ? rotateSteps(r.stage, queue.removesOld)
+                  : running
+                    ? ['running', 'running', last]
+                    : ['waiting', 'waiting', last]
+                return (
+                  <div key={hostId} className={`border-edge border-t py-1.5 first:border-t-0 ${stopped ? 'opacity-50' : ''}`}>
+                    <div className={TRACK_GRID}>
+                      <span className="text-content truncate text-xs font-medium">{r?.host ?? hosts.find((h) => h.id === hostId)?.label ?? hostId}</span>
+                      <StepTrack steps={steps} />
+                      <span className={`truncate text-right text-[10px] font-medium ${r ? tone[r.stage] : running ? 'text-accent-fg' : 'text-subtle'}`}>
+                        {r
+                          ? t(`rotate.stage.${r.stage}` as 'rotate.stage.rotated')
+                          : running
+                            ? t('rotate.running')
+                            : stopped
+                              ? t('rotate.stopped')
+                              : t('rotate.waiting')}
+                      </span>
+                    </div>
+                    {r && <div className="text-subtle mt-0.5 text-[10px] leading-relaxed">{r.message}</div>}
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
 

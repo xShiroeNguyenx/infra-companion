@@ -23,7 +23,6 @@ export type AppModal =
   | 'snippets'
   | 'tunnels'
   | 'keys'
-  | 'bulk'
   | 'net'
   | 'monitor'
   | 'sync'
@@ -54,7 +53,6 @@ export type AppModal =
   | 'inventory'
   | 'runbooks'
   | 'jobs'
-  | 'mcp'
   | 'security'
   | 'folder-sync'
   /**

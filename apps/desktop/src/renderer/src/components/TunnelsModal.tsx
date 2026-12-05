@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
-import type { TunnelRuleDto, TunnelType } from '@infra/shared'
+import { groupRows, type TunnelRuleDto, type TunnelStatus, type TunnelType } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { pinnedFirst, useTunnelFavoritesStore } from '../stores/favorites'
 import { Button, ConfirmModal, Field, ModalOrPanel, Select, TextInput } from './ui'
 import { BoltIcon } from './icons'
 import { OpenInTabButton } from './OpenInTabButton'
+import { TunnelsTopology } from './TunnelsTopology'
+import { ServerIcon } from './diagram'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 
@@ -29,12 +31,25 @@ function StarIcon({ filled }: { filled: boolean }) {
   )
 }
 
+const STATUS_DOT: Record<TunnelStatus, string> = {
+  active: 'bg-success',
+  starting: 'animate-pulse bg-warning',
+  error: 'bg-danger',
+  stopped: 'bg-edge-strong'
+}
+
 /** Mô tả route (port đi đâu) — dùng làm nhãn mặc định khi user không đặt tên riêng. */
 const routeOf = (r: Pick<TunnelRuleDto, 'type' | 'bindPort' | 'destHost' | 'destPort'>): string =>
   r.type === 'D' ? `SOCKS5 :${r.bindPort}` : `:${r.bindPort} → ${r.destHost}:${r.destPort}`
 
-/** Tunnel Dashboard: danh sách rule + trạng thái runtime + form thêm rule. */
-export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+/**
+ * Tunnel Dashboard: danh sách rule + trạng thái runtime + form thêm rule.
+ *
+ * `compact` — dành cho vùng nhúng RỘNG NHƯNG THẤP (panel đáy Workbench, mặc định cao chừng 250px):
+ * sơ đồ cần 58px cho mỗi tunnel nên ở đó phải cuộn liên tục. Bản gọn xếp mỗi host thành một khối,
+ * các khối dàn ngang theo bề rộng, mỗi tunnel một dòng — vẫn thấy tunnel nào đi qua host nào.
+ */
+export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => void; embedded?: boolean; compact?: boolean }) {
   const t = useT()
   const { hosts, tunnels, tunnelStates, saveTunnel, deleteTunnel, startTunnel, stopTunnel } = useDataStore()
   const favIds = useTunnelFavoritesStore((s) => s.ids)
@@ -55,6 +70,7 @@ export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embe
   /** null = form đang TẠO MỚI; có giá trị = đang SỬA rule này (saveTunnel nhận id → UPDATE). */
   const [editingId, setEditingId] = useState<string | null>(null)
 
+  const activeCount = tunnels.filter((rule) => tunnelStates[rule.id]?.status === 'active').length
   const hostLabel = (id: string): string => hosts.find((h) => h.id === id)?.label ?? t('tunnel.hostDeleted')
 
   const openAdd = (): void => {
@@ -117,6 +133,75 @@ export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embe
     }
   }
 
+  /** Nút của một tunnel (ghim · tự bật · chạy/dừng · sửa · xoá) — dùng chung cho danh sách lẫn sơ đồ. */
+  const renderActions = (rule: TunnelRuleDto): React.ReactNode => {
+    const state = tunnelStates[rule.id]?.status ?? 'stopped'
+    const running = state === 'active' || state === 'starting'
+    const pinned = favIds.includes(rule.id)
+    return (
+      <>
+      <button
+        type="button"
+        className={`shrink-0 rounded p-1 ${
+          pinned ? 'text-warning hover:bg-hover' : 'text-subtle hover:bg-hover hover:text-warning'
+        }`}
+        title={pinned ? t('sidebar.unfavorite') : t('sidebar.favorite')}
+        onClick={() => toggleFav(rule.id)}
+      >
+        <StarIcon filled={pinned} />
+      </button>
+      {/* ⚡ tự bật khi mở app — bật/tắt ngay trên hàng (cùng ngôn ngữ với ★: sáng = đang bật).
+          Ô tick trong form vẫn còn; đây là lối tắt vì người dùng tìm nó ở đây trước. */}
+      <button
+        type="button"
+        aria-pressed={rule.autoStart}
+        className={`shrink-0 rounded p-1 ${
+          rule.autoStart ? 'text-warning hover:bg-hover' : 'text-subtle hover:bg-hover hover:text-warning'
+        }`}
+        title={rule.autoStart ? t('tunnel.autoStartOff') : t('tunnel.autoStartOn')}
+        onClick={() =>
+          void saveTunnel({
+            id: rule.id,
+            hostId: rule.hostId,
+            type: rule.type,
+            label: rule.label,
+            bindHost: rule.bindHost,
+            bindPort: rule.bindPort,
+            destHost: rule.destHost,
+            destPort: rule.destPort,
+            autoStart: !rule.autoStart
+          })
+        }
+      >
+        <BoltIcon filled={rule.autoStart} />
+      </button>
+      <Button
+        type="button"
+        variant={running ? 'default' : 'primary'}
+        className="!px-2 !py-1 !text-xs"
+        onClick={() => void (running ? stopTunnel(rule.id) : startTunnel(rule.id))}
+      >
+        {running ? t('tunnel.stop') : t('tunnel.start')}
+      </Button>
+      <Button
+        type="button"
+        className="!px-2 !py-1 !text-xs"
+        onClick={() => openEdit(rule)}
+      >
+        {t('tunnel.edit')}
+      </Button>
+      <Button
+        type="button"
+        variant="danger"
+        className="!px-2 !py-1 !text-xs"
+        onClick={() => setConfirmDelete(rule)}
+      >
+        {t('common.delete')}
+      </Button>
+      </>
+    )
+  }
+
   return (
     <ModalOrPanel
       embedded={embedded}
@@ -143,9 +228,66 @@ export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embe
           {/* width cố định: w-fit của Modal sẽ giãn theo label dài nhất (truncate vô hiệu).
               Trong tab/trang thì bỏ trần chiều cao — đã có sẵn cả màn hình — và xếp 2 cột khi
               vùng nhúng đủ rộng (container query, cha là `@container` trong ModalOrPanel). */}
+          {/* Vùng nhúng đủ rộng (tab, trang Navigator) → SƠ ĐỒ máy này → host → tunnel. Popup không đủ
+              bề ngang cho ba cột nút nên giữ danh sách; panel đáy Workbench thì THẤP nên dùng bản
+              gọn (`compact`) ở trên. */}
+          {compact && tunnels.length > 0 && (
+            <div className="mb-2">
+              <div className="mb-2 flex items-center gap-2">
+                <span className={`text-[11px] ${activeCount > 0 ? 'text-success' : 'text-muted'}`}>{t('tunnel.activeCount', { n: activeCount, total: tunnels.length })}</span>
+                <div className="flex-1" />
+                <Button variant="primary" className="!px-2 !py-1 !text-xs" onClick={openAdd}>
+                  {t('tunnel.new')}
+                </Button>
+              </div>
+              <div className="grid items-start gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))' }}>
+                {groupRows(ordered, (rule) => rule.hostId).map((group) => {
+                  const statuses = group.items.map((rule) => tunnelStates[rule.id]?.status ?? 'stopped')
+                  const live = statuses.includes('active')
+                  return (
+                    <div key={group.key} className={`bg-input min-w-0 rounded border ${live ? 'border-success/60' : 'border-edge'}`}>
+                      <div className="border-edge flex items-center gap-2 border-b px-2 py-1">
+                        <ServerIcon live={live} />
+                        <span className="text-content min-w-0 flex-1 truncate text-xs font-medium" title={hostLabel(group.key)}>
+                          {hostLabel(group.key)}
+                        </span>
+                        <span className="text-subtle shrink-0 text-[10px]">{t('tunnel.ruleCount', { n: group.items.length })}</span>
+                      </div>
+                      {group.items.map((rule) => {
+                        const status = tunnelStates[rule.id]?.status ?? 'stopped'
+                        const detail = tunnelStates[rule.id]?.detail
+                        const route = routeOf(rule)
+                        return (
+                          <div key={rule.id} className="hover:bg-hover flex min-w-0 items-center gap-1.5 px-2 py-0.5">
+                            <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} />
+                            <span className="border-edge-strong text-muted shrink-0 rounded border px-1 font-mono text-[10px] leading-4" title={t(TYPE_KEY[rule.type])}>
+                              {rule.type}
+                            </span>
+                            {/* Một dòng: tên, lỗi (nếu có) thay chỗ route. Route đầy đủ nằm ở tooltip. */}
+                            <span className={`min-w-0 flex-1 truncate text-xs ${detail ? 'text-danger' : 'text-content'}`} title={detail ? `${route} — ${detail}` : route}>
+                              {rule.label || route}
+                              {detail ? ` — ${detail}` : ''}
+                            </span>
+                            {renderActions(rule)}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          {embedded && !compact && tunnels.length > 0 && (
+            <div className="mb-3 hidden @4xl:block">
+              <TunnelsTopology rules={ordered} states={tunnelStates} hostLabel={hostLabel} routeOf={routeOf} renderActions={renderActions} />
+            </div>
+          )}
+          {!(compact && tunnels.length > 0) && (
+          <>
           <div
             className={`mb-3 grid max-w-full content-start gap-1.5 ${
-              embedded ? 'w-full @3xl:grid-cols-2' : 'max-h-80 w-[520px] overflow-y-auto'
+              embedded ? (tunnels.length > 0 ? 'w-full @4xl:hidden' : 'w-full') : 'max-h-80 w-[520px] overflow-y-auto'
             }`}
           >
             {tunnels.length === 0 && (
@@ -154,7 +296,6 @@ export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embe
             {ordered.map((rule) => {
               const state = tunnelStates[rule.id]?.status ?? 'stopped'
               const detail = tunnelStates[rule.id]?.detail
-              const running = state === 'active' || state === 'starting'
               const route = routeOf(rule)
               // Có tên riêng (khác route tự-sinh) → hiện route kèm ở dòng phụ để vẫn biết đi đâu
               const named = Boolean(rule.label) && rule.label !== route
@@ -191,64 +332,7 @@ export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embe
                       {detail ? ` — ${detail}` : ''}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className={`shrink-0 rounded p-1 ${
-                      pinned ? 'text-warning hover:bg-hover' : 'text-subtle hover:bg-hover hover:text-warning'
-                    }`}
-                    title={pinned ? t('sidebar.unfavorite') : t('sidebar.favorite')}
-                    onClick={() => toggleFav(rule.id)}
-                  >
-                    <StarIcon filled={pinned} />
-                  </button>
-                  {/* ⚡ tự bật khi mở app — bật/tắt ngay trên hàng (cùng ngôn ngữ với ★: sáng = đang bật).
-                      Ô tick trong form vẫn còn; đây là lối tắt vì người dùng tìm nó ở đây trước. */}
-                  <button
-                    type="button"
-                    aria-pressed={rule.autoStart}
-                    className={`shrink-0 rounded p-1 ${
-                      rule.autoStart ? 'text-warning hover:bg-hover' : 'text-subtle hover:bg-hover hover:text-warning'
-                    }`}
-                    title={rule.autoStart ? t('tunnel.autoStartOff') : t('tunnel.autoStartOn')}
-                    onClick={() =>
-                      void saveTunnel({
-                        id: rule.id,
-                        hostId: rule.hostId,
-                        type: rule.type,
-                        label: rule.label,
-                        bindHost: rule.bindHost,
-                        bindPort: rule.bindPort,
-                        destHost: rule.destHost,
-                        destPort: rule.destPort,
-                        autoStart: !rule.autoStart
-                      })
-                    }
-                  >
-                    <BoltIcon filled={rule.autoStart} />
-                  </button>
-                  <Button
-                    type="button"
-                    variant={running ? 'default' : 'primary'}
-                    className="!px-2 !py-1 !text-xs"
-                    onClick={() => void (running ? stopTunnel(rule.id) : startTunnel(rule.id))}
-                  >
-                    {running ? t('tunnel.stop') : t('tunnel.start')}
-                  </Button>
-                  <Button
-                    type="button"
-                    className="!px-2 !py-1 !text-xs"
-                    onClick={() => openEdit(rule)}
-                  >
-                    {t('tunnel.edit')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="!px-2 !py-1 !text-xs"
-                    onClick={() => setConfirmDelete(rule)}
-                  >
-                    {t('common.delete')}
-                  </Button>
+                  {renderActions(rule)}
                 </div>
               )
             })}
@@ -258,6 +342,8 @@ export function TunnelsModal({ onClose, embedded }: { onClose?: () => void; embe
               {t('tunnel.new')}
             </Button>
           </div>
+          </>
+          )}
           {confirmDelete && (
             <ConfirmModal
               title={t('tunnel.deleteTitle')}

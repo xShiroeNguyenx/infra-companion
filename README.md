@@ -53,6 +53,8 @@
 - **Pane frame styles** — Compact bar (default) or Mac style (rounded corners + round red close button), in Settings → Terminal
 - **Command palette button** — a toolbar button opens the palette for people who don't know the `Ctrl+Shift+P` shortcut
 - **Tools in tabs, not blocking popups** — Monitoring, Compare, Local dev, **Tunnels**, **Processes**, **Services**, the **AI troubleshooter**, plus **Watch a log**, **Scheduled jobs**, **Rotate SSH keys**, **Disk usage**, **What needs patching** and **Trusted fingerprints** all open in a tab (⊞ in the popup header, or the palette), so a fleet-wide scan or a log you're following never freezes the rest of the app; Monitoring and Tunnels can also **detach into an always-on-top window**
+- **Diagrams and charts, not just tables** — tunnels and replication are drawn as maps with live-coloured lines, disk usage as a space map, crontab as a 24-hour timeline, patching and security as a grid of machines, and processes, services, scheduled jobs, notifications, folder diffs, SSH keys and sync each get a chart you can click to filter ([guide §15Q](docs/USER-GUIDE.md))
+- **What's new after an update** — the release notes for the version you just got open once, and stay under *Help* → *What's new*
 - **All features tab** — the `⋯` menu is itself grouped by area with a **search box** that reaches the whole catalogue, and ends with **⊞ All features…**: every tool with a one-line description and its own search, so the menu stops growing without bound
 - **Open a group as split panes** — one click on a group header opens every host in it side by side, ready to broadcast
 - **Workspaces** — save a layout (tabs + split panes + broadcast) and restore it in one click (⋯ → Workspaces)
@@ -134,6 +136,7 @@
 - **Hidden by default, shared per host** — *data only*, *commands — always ask*, or *commands — run automatically*.
 - **Read-only, and stricter when nobody is watching** — write commands are refused outright; only well-known read commands run on their own, while interpreters, database clients, shell expansions and files that may hold secrets wait for your approval in the app.
 - **You can see what it did** — every call is listed with its host, command and outcome; secrets in output are masked before they leave the machine.
+- **Drawn as a diagram** — AI clients, this computer and the hosts you share, joined by lines; click the computer to switch the server on or off, and a host's line lights up when an AI calls it.
 
 ### 3D assistant — a companion that notices when something breaks
 - **Your own `.vrm` model, or one click to get one** — load any VRM file from your machine; the app **never downloads a model on its own and keeps no copy**, it remembers the path and shows the author and licence the file itself declares. No model? A CC0 character by pixiv downloads from inside the app, checksum-verified. It is **not bundled into the installer** — 14 MB would ship to everyone including the majority who never turn it on
@@ -149,8 +152,8 @@
 
 ### Bulk Execution
 - Run one command across N hosts **in parallel** (up to 8 concurrent)
-- Grid output view — enable **"Group by output"** to instantly spot divergent machines (flagged yellow)
-- Cancel mid-run; closing the modal also cancels (connections are truly terminated)
+- Opens in a tab with **a tile per host**, grouped like your address book — tiles change colour as hosts finish, hosts with identical output share a letter and the odd one out is outlined
+- Cancel mid-run; closing the tab also cancels (connections are truly terminated)
 - Works through login-script hosts — command runs on the **inner** machine, not the gate
 - **Compare config across 2 hosts** — 🔍 Compare (⋯ menu): read the same file on two servers over a dedicated exec channel and get a side-by-side, line-by-line diff (added / removed / changed) — perfect for spotting config drift; works through login-script hosts too
 

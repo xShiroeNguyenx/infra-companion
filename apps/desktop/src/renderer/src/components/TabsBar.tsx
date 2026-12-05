@@ -36,6 +36,8 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   jobs: { label: 'Scheduled', icon: '🗓️' },
   security: { label: 'Security', icon: '🛡️' },
   'folder-sync': { label: 'Folder sync', icon: '🧲' },
+  mcp: { label: 'MCP server', icon: '🔌' },
+  bulk: { label: 'Bulk run', icon: '⚡' },
   codex: { label: 'Codex', icon: '🤖' }
 }
 

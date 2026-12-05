@@ -12,6 +12,7 @@ import {
 } from '@infra/shared'
 import { Button, ModalOrPanel, Select } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
+import { DiskTreemap } from './DiskTreemap'
 import { useDataStore } from '../stores/data'
 import { useToastsStore } from '../stores/toasts'
 import { useT, type I18nKey } from '../i18n'
@@ -376,6 +377,15 @@ export function DiskUsageModal({
                 ))}
               </div>
             )}
+            {/* Bản đồ trước, danh sách sau: ô lớn nhất đập vào mắt trước khi phải đọc con số nào */}
+            <DiskTreemap
+              entries={usage.entries}
+              looseKb={diskVerdict(usage, result?.filesystems ?? []).looseKb}
+              busy={busy || filesBusy}
+              formatKb={formatKb}
+              onPick={(p) => void scan(p)}
+              onFiles={() => void findFiles(usage.path)}
+            />
             <div className="text-subtle mb-1.5 text-[11px]">
               {t('disk.total', { size: formatKb(usage.totalKb) })}
             </div>

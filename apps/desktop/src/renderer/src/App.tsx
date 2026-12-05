@@ -14,7 +14,6 @@ import { CommandHistoryPalette } from './components/CommandHistoryPalette'
 import { SnippetsModal } from './components/SnippetsModal'
 import { TunnelsModal } from './components/TunnelsModal'
 import { KeysModal } from './components/KeysModal'
-import { BulkRunModal } from './components/BulkRunModal'
 import { NetToolboxModal } from './components/NetToolboxModal'
 import { MonitorModal } from './components/MonitorModal'
 import { MonitorDock } from './components/MonitorDock'
@@ -25,11 +24,11 @@ import { ClientImportModal } from './components/ClientImportModal'
 import { InventoryModal } from './components/InventoryModal'
 import { RunbooksModal } from './components/RunbooksModal'
 import { JobsModal } from './components/JobsModal'
-import { McpModal } from './components/McpModal'
 import { SecurityAuditModal } from './components/SecurityAuditModal'
 import { FolderSyncModal } from './components/FolderSyncModal'
 import { useFolderSyncStore } from './stores/folderSync'
 import { subscribeCodexEvents } from './stores/codex'
+import { WhatsNewHost } from './components/WhatsNewHost'
 import { useJobsStore } from './stores/jobs'
 import { useInventoryStore } from './stores/inventory'
 import { useEventsStore } from './stores/events'
@@ -472,7 +471,7 @@ export default function App() {
         }))
       : []),
     { id: 'open-workspaces', label: t('menu.workspaces'), run: () => setModal('workspaces') },
-    { id: 'open-bulk', label: t('menu.bulk'), run: () => setModal('bulk') },
+    { id: 'open-bulk', label: t('menu.bulk'), run: () => useTabsStore.getState().openToolTab('bulk') },
     { id: 'open-monitor', label: t('menu.monitor'), run: () => setModal('monitor') },
     { id: 'open-notifications', label: t('menu.notifications'), run: () => setModal('notifications') },
     { id: 'open-http-checks', label: t('menu.httpChecks'), run: () => setModal('http-checks') },
@@ -488,7 +487,7 @@ export default function App() {
     { id: 'open-inventory', label: t('menu.inventory'), run: () => useTabsStore.getState().openToolTab('inventory') },
     { id: 'open-runbooks', label: t('menu.runbooks'), run: () => setModal('runbooks') },
     { id: 'open-jobs', label: t('menu.jobs'), run: () => setModal('jobs') },
-    { id: 'open-mcp', label: t('menu.mcp'), run: () => setModal('mcp') },
+    { id: 'open-mcp', label: t('menu.mcp'), run: () => useTabsStore.getState().openToolTab('mcp') },
     { id: 'open-security', label: t('menu.security'), run: () => setModal('security') },
     { id: 'open-folder-sync', label: t('menu.folderSync'), run: () => useTabsStore.getState().openToolTab('folder-sync') },
     { id: 'open-monitor-tab', label: `📊 ${t('monitor.openInTab')}`, run: () => useTabsStore.getState().openMonitorTab() },
@@ -709,6 +708,7 @@ export default function App() {
       <StatusBar />
 
       <PromptsHost />
+      <WhatsNewHost locked={locked} />
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} extraCommands={paletteCommands} />}
       {cmdHistoryOpen && <CommandHistoryPalette onClose={() => useUiStore.getState().setCmdHistoryOpen(false)} />}
       {modal === 'snippets' && <SnippetsModal onClose={() => setModal(null)} />}
@@ -720,10 +720,8 @@ export default function App() {
       {modal === 'inventory' && <InventoryModal onClose={() => setModal(null)} />}
       {modal === 'runbooks' && <RunbooksModal onClose={() => setModal(null)} />}
       {modal === 'jobs' && <JobsModal onClose={() => setModal(null)} />}
-      {modal === 'mcp' && <McpModal onClose={() => setModal(null)} />}
       {modal === 'security' && <SecurityAuditModal onClose={() => setModal(null)} />}
       {modal === 'folder-sync' && <FolderSyncModal onClose={() => setModal(null)} />}
-      {modal === 'bulk' && <BulkRunModal onClose={() => setModal(null)} />}
       {modal === 'net' && <NetToolboxModal onClose={() => setModal(null)} />}
       {modal === 'monitor' && <MonitorModal onClose={() => setModal(null)} />}
       {modal === 'sync' && <SyncModal onClose={() => setModal(null)} />}

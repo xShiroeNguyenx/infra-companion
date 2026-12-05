@@ -5,6 +5,43 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.2] — 2026-12-05
+
+### Added
+
+- **A "What's new" dialog after an update.** The first time you open the app after it has been updated, a dialog shows what changed in the version you are now running. It appears once per version, after the vault is unlocked, and you can read it again any time under *Help* → *What's new*. It does not appear on a fresh install.
+- **Tunnels are drawn as a map.** In the Tunnels tab you now see this machine on the left, the hosts your tunnels go through in the middle, and each tunnel on the right, joined by lines. A running tunnel has a green moving line, one that is starting is amber, and one that failed is red with the reason next to it. Tunnels through the same host are grouped together, so you can see at a glance what each host carries. The Start, Stop, Edit and Delete buttons are unchanged. Narrow panels and the pop-up keep the plain list.
+- **Replication shows the cluster as a diagram.** The master is on the left and every replica on the right, with the current lag written on the line between them. A replica that is in sync is green, one that is lagging is amber, and one whose replication is broken is red and its line stops moving. Click a replica to open its details and diagnosis below.
+- **Bulk Execution is now a tab with a grid of servers.** Every SSH host is a tile, grouped the same way as in your address book. Click tiles to select them — or select a whole group at once — then run the command and watch each tile change colour as it finishes. Hosts that return identical output share a letter, and a host whose output differs from the rest is outlined, so the odd one out is visible without reading every result. Click a tile to see that host's output. Because it is a tab, you can keep working elsewhere while a long command runs; closing the tab cancels the run.
+- **URL monitoring shows 24 hours of uptime per URL.** Each URL has a strip of bars covering the last 24 hours in half-hour steps: green when every check passed, amber when some failed, red when all failed, grey when nothing was measured. The uptime percentage sits next to it, and a row of counters at the top tells you how many URLs are healthy, failing, not checked yet or disabled.
+- **Disk usage has a space map.** Above the list, every subdirectory is a tile whose area matches its size, so the one eating the disk is the biggest thing on screen. Click a tile to go into that directory. A striped tile stands for files sitting directly in the current directory — click it to list the largest ones — and directories too small to draw are merged into one grey tile.
+- **Crontab shows a 24-hour timeline.** Each job is a row with a mark for every run today, on the server's clock. A bar chart on top shows how many jobs share each hour, and runs that fall in the same quarter-hour as another job are amber, so crowded times stand out. Jobs that do not run today, run at boot, or use a schedule the app cannot read say so instead of showing an empty row.
+- **Package updates show the whole fleet as a grid.** After a scan every machine is a tile with its number of pending updates: red when security fixes are waiting, amber when a reboot will be needed, green when it is up to date. Click a tile to jump to that machine's details. Machines still waiting to be scanned are shown too.
+- **The security check shows a score ring per machine.** Each machine gets a ring filled according to its score and a bar split by severity, weakest machine first. Click one to open its findings. A machine that could not be scanned is drawn as a broken ring, not as a score of zero.
+- **Key rotation shows the three steps for every host.** Push the new key, test the login, remove the old key: each host has a row where finished steps turn green and a failed step turns red, so you can see exactly where a host stopped. Hosts still waiting, and hosts skipped because you stopped the run, are listed as well.
+- **Processes show who is using the machine.** A bar above the table splits CPU (or RAM, whichever you sort by) between users, and each row has a small bar next to its CPU and memory figures. Click a user to filter the table. The bar covers the 60 heaviest processes the list shows, not the whole machine.
+- **Services start with a count of each state.** Four tiles show how many services are failed, running, finished or waiting, and stopped. Click a tile to see only those. Failed services are now listed first.
+- **Scheduled jobs show their recent runs as a strip.** Each job has one bar per run for its last 30 runs, oldest on the left: green for success, red for failure, amber for a skipped run, taller when the run took longer. Click the strip to open the run list.
+- **Notifications have a 14-day overview.** A bar per day shows how many alerts, recoveries and markers there were; click a day to jump to it. Each day also has a 24-hour strip with a mark at the time of every event, and the hosts with the most alerts are listed as buttons that filter the list.
+- **Folder comparison shows where the differences are.** A bar splits the files by status and each status is a filter. Below it, every top-level folder that has differences gets its own bar; click a folder to see only its files.
+- **SSH keys show which hosts use them.** When the key list has room, each key is drawn on the left with a line to every host that logs in with it. A key no host uses is marked, the list shows the number of hosts per key, and deleting a key warns you how many hosts still use it.
+- **Sync shows this computer and its sync destinations as a small diagram**, with a dot per destination: green once it has synced, amber when Google Drive needs you to sign in again.
+
+### Changed
+
+- **Tunnels in the bottom panel use a compact layout.** The panel is wide but short, so the map needed constant scrolling there. Tunnels are now grouped by host in blocks side by side, one line per tunnel, with the same buttons. The Tunnels tab keeps the map.
+- **The MCP server opens in its own tab instead of a pop-up**, with a diagram of how it works: the AI clients on the left, this machine in the middle, and the hosts you share on the right.
+  - **The computer is the switch.** Click it to turn the MCP server on or off. Its screen lights up while the server is running and turns red, with the reason below it, if the server is enabled but could not start.
+  - **Every shared host appears as a server joined to the computer by a line**, coloured by its access level. The line of a host lights up for a moment whenever an AI calls it, and you can stop sharing a host straight from the diagram.
+  - **Recent activity sits right under the diagram**, where long commands have room; the list of hosts to share is in the right-hand column.
+  - **A newly created token can be hidden** without closing the tab.
+
+### Security
+
+- **Updated the WebSocket library behind the embedded VNC viewer** (`ws` 8.23.1), which fixes a way for a connection to make the app use more and more memory. The viewer's bridge only listens on this machine and needs a one-time token, so the exposure was small.
+
+---
+
 ## [0.6.1] — 2026-12-03
 
 ### Fixed

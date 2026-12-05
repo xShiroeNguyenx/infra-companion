@@ -1,11 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ProcessInfoDto } from '@infra/shared'
+import { loadByUser, type ProcessInfoDto } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { Button, ConfirmModal, ModalOrPanel, Select } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
 import { useT } from '../i18n'
 
 const REFRESH_MS = 5_000
+/** Thanh theo user: vẽ riêng ngần này user nặng nhất, còn lại gộp thành "khác". */
+const USERS_SHOWN = 5
+/** Đậm dần theo thứ hạng — user nặng nhất đậm nhất. Không dùng màu trạng thái (đỏ/vàng) vì đây không phải cảnh báo. */
+const USER_MIX = [90, 65, 45, 30, 18]
+
+/** Số + thanh ngang ngay trong ô: lướt mắt theo cột là thấy tiến trình nào trội. */
+function Meter({ value, max, warn }: { value: number; max: number; warn: boolean }) {
+  return (
+    <div className="flex items-center justify-end gap-1.5">
+      <span className={warn ? 'text-warning' : 'text-content'}>{value.toFixed(1)}</span>
+      <span className="bg-edge inline-block h-1.5 w-12 shrink-0 overflow-hidden rounded-sm">
+        <span className={`block h-full rounded-sm ${warn ? 'bg-warning' : 'bg-accent'}`} style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />
+      </span>
+    </div>
+  )
+}
 
 /**
  * F33 — Process viewer kiểu top: list process của 1 host SSH qua kênh exec riêng
@@ -63,6 +79,20 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
       String(p.pid) === filter.trim()
   )
 
+  // Thang của thanh = tiến trình lớn nhất trong danh sách, nhưng không dưới 10%: máy đang rảnh thì
+  // không được vẽ ra một cột thanh đầy.
+  const cpuMax = Math.max(10, ...(rows ?? []).map((p) => p.cpuPct))
+  const memMax = Math.max(10, ...(rows ?? []).map((p) => p.memPct))
+  const users = loadByUser(rows ?? [], sortBy)
+  const userValue = (u: (typeof users)[number]): number => (sortBy === 'cpu' ? u.cpuPct : u.memPct)
+  const userTotal = users.reduce((n, u) => n + userValue(u), 0)
+  const userParts = [
+    ...users.slice(0, USERS_SHOWN).map((u, i) => ({ key: u.user, label: u.user, value: userValue(u), count: u.count, mix: USER_MIX[i]! })),
+    ...(users.length > USERS_SHOWN
+      ? [{ key: '\u0000rest', label: t('procs.otherUsers', { n: users.length - USERS_SHOWN }), value: users.slice(USERS_SHOWN).reduce((n, u) => n + userValue(u), 0), count: users.slice(USERS_SHOWN).reduce((n, u) => n + u.count, 0), mix: 0 }]
+      : [])
+  ].filter((part) => part.value > 0)
+
   return (
     <ModalOrPanel
       embedded={embedded}
@@ -70,7 +100,7 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
       onClose={onClose}
       headerExtra={embedded ? undefined : <OpenInTabButton kind="processes" onDone={onClose} />}
     >
-      <div className="w-[760px] max-w-full">
+      <div className={embedded ? 'w-full max-w-[1100px]' : 'w-[760px] max-w-full'}>
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Select
             className="!w-56"
@@ -120,6 +150,53 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
 
         {error && <p className="text-danger mb-2 text-xs">{error}</p>}
 
+        {/* Ai đang ăn CPU / RAM — theo cột đang sắp xếp. Bấm một user để lọc bảng theo user đó. */}
+        {userParts.length > 0 && userTotal > 0 && (
+          <div className="border-edge bg-input mb-2 rounded border px-2 py-1.5">
+            <div className="text-subtle mb-1 flex items-baseline gap-2 text-[10px]">
+              <span className="font-semibold tracking-wider uppercase">{t(sortBy === 'cpu' ? 'procs.byUserCpu' : 'procs.byUserMem')}</span>
+              <span className="min-w-0 flex-1 truncate">{t('procs.byUserNote', { n: rows?.length ?? 0 })}</span>
+            </div>
+            <div className="bg-app flex h-3 overflow-hidden rounded-sm">
+              {userParts.map((part) => (
+                <div
+                  key={part.key}
+                  className="h-full border-r border-[var(--c-input)] last:border-r-0"
+                  title={`${part.label} · ${part.value.toFixed(1)}%`}
+                  style={{ width: `${(part.value / userTotal) * 100}%`, background: part.mix ? `color-mix(in srgb, var(--c-accent) ${part.mix}%, var(--c-input))` : 'var(--c-edge-strong)' }}
+                />
+              ))}
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px]">
+              {userParts.map((part) => {
+                const body = (
+                  <>
+                    <span className="inline-block size-2 shrink-0 rounded-sm" style={{ background: part.mix ? `color-mix(in srgb, var(--c-accent) ${part.mix}%, var(--c-input))` : 'var(--c-edge-strong)' }} />
+                    <span className="text-content">{part.label}</span>
+                    <span className="text-subtle tabular-nums">
+                      {part.value.toFixed(1)}% · {part.count}
+                    </span>
+                  </>
+                )
+                return part.mix ? (
+                  <button
+                    key={part.key}
+                    type="button"
+                    className={`hover:bg-hover inline-flex cursor-pointer items-center gap-1 rounded px-1 ${filter.trim() === part.key ? 'bg-hover' : ''}`}
+                    onClick={() => setFilter(filter.trim() === part.key ? '' : part.key)}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <span key={part.key} className="inline-flex items-center gap-1 px-1">
+                    {body}
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="border-edge max-h-[55vh] overflow-y-auto rounded border">
           <table className="w-full text-[11px]">
             <thead className="bg-panel text-subtle sticky top-0 text-left">
@@ -139,11 +216,11 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
                 <tr key={p.pid} className="group hover:bg-hover">
                   <td className="text-muted px-2 py-1 font-mono">{p.pid}</td>
                   <td className="text-muted px-2 py-1">{p.user}</td>
-                  <td className={`px-2 py-1 text-right font-mono ${p.cpuPct >= 50 ? 'text-warning' : 'text-content'}`}>
-                    {p.cpuPct.toFixed(1)}
+                  <td className="px-2 py-1 text-right font-mono">
+                    <Meter value={p.cpuPct} max={cpuMax} warn={p.cpuPct >= 50} />
                   </td>
-                  <td className={`px-2 py-1 text-right font-mono ${p.memPct >= 30 ? 'text-warning' : 'text-content'}`}>
-                    {p.memPct.toFixed(1)}
+                  <td className="px-2 py-1 text-right font-mono">
+                    <Meter value={p.memPct} max={memMax} warn={p.memPct >= 30} />
                   </td>
                   <td className="text-muted px-2 py-1 text-right font-mono">{fmtRss(p.rssKb)}</td>
                   <td className="text-subtle px-2 py-1 font-mono">{p.elapsed}</td>
