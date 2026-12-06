@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadByUser, type ProcessInfoDto } from '@infra/shared'
+import { buildProcessTree, kernelThreadRoot, loadByUser, sortProcesses, type ProcessInfoDto } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { Button, ConfirmModal, ModalOrPanel, Select } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
 import { useT } from '../i18n'
 
 const REFRESH_MS = 5_000
+/** Chế độ danh sách: hiện chừng này tiến trình nặng nhất trước, phần còn lại sau một nút bấm. */
+const LIST_SHOWN = 100
+/** Chế độ cây: mỗi cấp thụt vào chừng này px; cắt ở một độ sâu để cột lệnh không bị đẩy ra khỏi bảng. */
+const INDENT_PX = 14
+const INDENT_MAX_DEPTH = 12
 /** Thanh theo user: vẽ riêng ngần này user nặng nhất, còn lại gộp thành "khác". */
 const USERS_SHOWN = 5
 /** Đậm dần theo thứ hạng — user nặng nhất đậm nhất. Không dùng màu trạng thái (đỏ/vàng) vì đây không phải cảnh báo. */
@@ -27,6 +32,10 @@ function Meter({ value, max, warn }: { value: number; max: number; warn: boolean
  * F33 — Process viewer kiểu top: list process của 1 host SSH qua kênh exec riêng
  * (không đụng terminal đang mở, xuyên login-script như Bulk). Sort CPU/RAM, filter,
  * kill có confirm (TERM trước; KILL cho tiến trình cứng đầu). Linux only.
+ *
+ * Main trả về CẢ MÁY (kèm PID cha), nên "theo user" là số thật của máy và có thêm chế độ CÂY:
+ * cha trước, con thụt vào, mỗi nhánh kèm tổng của cả nhánh — thấy được `php-fpm` master nhẹ
+ * tênh nhưng 30 worker của nó đang ăn hết CPU. Dựng cây là hàm thuần ở `@infra/shared`.
  */
 export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const t = useT()
@@ -39,6 +48,11 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmKill, setConfirmKill] = useState<{ proc: ProcessInfoDto; signal: 'TERM' | 'KILL' } | null>(null)
+  const [total, setTotal] = useState(0)
+  const [mode, setMode] = useState<'list' | 'tree'>('list')
+  const [showAll, setShowAll] = useState(false)
+  /** PID mà user đã bấm đổi trạng thái mở/gọn so với mặc định (mặc định: chỉ nhánh luồng nhân thu gọn). */
+  const [toggled, setToggled] = useState<Set<number>>(new Set())
   // Đổi host/sort giữa chừng → response cũ về muộn không được đè kết quả mới
   const gen = useRef(0)
 
@@ -55,6 +69,7 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
       return
     }
     setRows(res.processes)
+    setTotal(res.total)
   }
 
   // Auto-refresh 5s khi bật (chỉ khi đã chọn host)
@@ -71,12 +86,42 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
     else void load()
   }
 
-  const filtered = (rows ?? []).filter(
-    (p) =>
-      !filter.trim() ||
-      p.command.toLowerCase().includes(filter.trim().toLowerCase()) ||
-      p.user.toLowerCase().includes(filter.trim().toLowerCase()) ||
-      String(p.pid) === filter.trim()
+  const needle = filter.trim().toLowerCase()
+  const matches = (p: ProcessInfoDto): boolean =>
+    !needle || p.command.toLowerCase().includes(needle) || p.user.toLowerCase().includes(needle) || String(p.pid) === needle
+  // Sắp lại ở đây để đổi CPU/RAM là thấy ngay, không phải chờ lượt tải mới
+  const filtered = sortProcesses((rows ?? []).filter(matches), sortBy)
+  const listRows = showAll ? filtered : filtered.slice(0, LIST_SHOWN)
+
+  const kernelPid = kernelThreadRoot(rows ?? [])
+  const collapsed = new Set(toggled)
+  if (kernelPid !== null) {
+    if (toggled.has(kernelPid)) collapsed.delete(kernelPid)
+    else collapsed.add(kernelPid)
+  }
+  const tree = mode === 'tree' ? buildProcessTree(rows ?? [], { sortBy, collapsed, match: needle ? matches : undefined }) : []
+  const toggle = (pid: number): void =>
+    setToggled((cur) => {
+      const next = new Set(cur)
+      if (next.has(pid)) next.delete(pid)
+      else next.add(pid)
+      return next
+    })
+  const shownCount = mode === 'tree' ? tree.length : filtered.length
+
+  const killButtons = (p: ProcessInfoDto) => (
+    <>
+      <button className="text-subtle hover:text-danger rounded px-1 opacity-0 group-hover:opacity-100" title={t('procs.kill')} onClick={() => setConfirmKill({ proc: p, signal: 'TERM' })}>
+        ✕
+      </button>
+      <button
+        className="text-subtle hover:text-danger rounded px-1 text-[10px] font-semibold opacity-0 group-hover:opacity-100"
+        title={t('procs.kill9')}
+        onClick={() => setConfirmKill({ proc: p, signal: 'KILL' })}
+      >
+        -9
+      </button>
+    </>
   )
 
   // Thang của thanh = tiến trình lớn nhất trong danh sách, nhưng không dưới 10%: máy đang rảnh thì
@@ -108,6 +153,9 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
             onChange={(e) => {
               setHostId(e.target.value)
               setRows(null)
+              setTotal(0)
+              setShowAll(false)
+              setToggled(new Set())
               if (e.target.value) void load(e.target.value)
             }}
           >
@@ -133,6 +181,19 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
               </button>
             ))}
           </div>
+          {/* Danh sách phẳng | cây cha–con */}
+          <div className="border-edge-strong flex overflow-hidden rounded border text-xs">
+            {(['list', 'tree'] as const).map((k) => (
+              <button
+                key={k}
+                className={`px-2.5 py-1 ${mode === k ? 'bg-accent-soft/60 text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                title={k === 'tree' ? t('procs.treeHint') : undefined}
+                onClick={() => setMode(k)}
+              >
+                {t(k === 'list' ? 'procs.modeList' : 'procs.modeTree')}
+              </button>
+            ))}
+          </div>
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -149,6 +210,7 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
         </div>
 
         {error && <p className="text-danger mb-2 text-xs">{error}</p>}
+        {rows !== null && total > rows.length && <p className="text-warning mb-2 text-xs">{t('procs.capped', { total, n: rows.length })}</p>}
 
         {/* Ai đang ăn CPU / RAM — theo cột đang sắp xếp. Bấm một user để lọc bảng theo user đó. */}
         {userParts.length > 0 && userTotal > 0 && (
@@ -197,7 +259,101 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
           </div>
         )}
 
-        <div className="border-edge max-h-[55vh] overflow-y-auto rounded border">
+        {/* Mở thành tab thì bảng được cả chiều cao cửa sổ; trong hộp thoại thì giữ 55vh */}
+        <div className={`border-edge overflow-y-auto rounded border ${embedded ? 'max-h-[max(320px,calc(100vh-330px))]' : 'max-h-[55vh]'}`}>
+          {mode === 'tree' && (
+            <table className="w-full table-fixed text-[11px]">
+              <colgroup>
+                <col />
+                <col className="w-[64px]" />
+                <col className="w-[84px]" />
+                <col className="w-[104px]" />
+                <col className="w-[104px]" />
+                <col className="w-[112px]" />
+                <col className="w-[56px]" />
+              </colgroup>
+              <thead className="bg-panel text-subtle sticky top-0 z-10 text-left">
+                <tr>
+                  <th className="px-2 py-1.5 font-medium">COMMAND</th>
+                  <th className="px-2 py-1.5 font-medium">PID</th>
+                  <th className="px-2 py-1.5 font-medium">USER</th>
+                  <th className="px-2 py-1.5 text-right font-medium">CPU%</th>
+                  <th className="px-2 py-1.5 text-right font-medium">MEM%</th>
+                  <th className="px-2 py-1.5 text-right font-medium" title={t('procs.branchHint')}>
+                    {t('procs.colBranch')}
+                  </th>
+                  <th className="px-2 py-1.5" />
+                </tr>
+              </thead>
+              <tbody className="divide-edge/60 divide-y">
+                {tree.map((row) => {
+                  const p = row.proc
+                  const branch = sortBy === 'cpu' ? row.cpuTotal : row.memTotal
+                  const hit = needle !== '' && matches(p)
+                  return (
+                    <tr key={p.pid} className="group hover:bg-hover">
+                      <td className="px-2 py-1">
+                        <div className="flex items-center" style={{ paddingLeft: Math.min(row.depth, INDENT_MAX_DEPTH) * INDENT_PX }}>
+                          {row.descendants > 0 ? (
+                            <button
+                              type="button"
+                              className="text-muted hover:text-content w-4 shrink-0 cursor-pointer text-left text-xs leading-none disabled:cursor-default disabled:opacity-40"
+                              // Đang lọc thì nhánh luôn mở (hàm dựng cây bỏ qua trạng thái thu gọn) — nút không có tác dụng
+                              disabled={needle !== ''}
+                              title={t(row.collapsed ? 'procs.expand' : 'procs.collapse')}
+                              onClick={() => toggle(p.pid)}
+                            >
+                              {row.collapsed ? '▸' : '▾'}
+                            </button>
+                          ) : (
+                            <span className="text-edge-strong w-4 shrink-0 text-[10px]">·</span>
+                          )}
+                          <span className={`truncate font-mono ${hit ? 'text-accent-fg' : needle ? 'text-subtle' : 'text-content'}`} title={p.command}>
+                            {p.command}
+                          </span>
+                          {row.collapsed && <span className="text-subtle ml-1.5 shrink-0 text-[10px] tabular-nums">+{row.descendants}</span>}
+                        </div>
+                      </td>
+                      <td className="text-muted px-2 py-1 font-mono">{p.pid}</td>
+                      <td className="text-muted truncate px-2 py-1">{p.user}</td>
+                      <td className="px-2 py-1 text-right font-mono">
+                        <Meter value={p.cpuPct} max={cpuMax} warn={p.cpuPct >= 50} />
+                      </td>
+                      <td className="px-2 py-1 text-right font-mono">
+                        <Meter value={p.memPct} max={memMax} warn={p.memPct >= 30} />
+                      </td>
+                      <td className="px-2 py-1 text-right font-mono whitespace-nowrap">
+                        {row.descendants > 0 ? (
+                          <span title={t('procs.branchTitle', { n: row.descendants })}>
+                            <span className={branch >= 50 ? 'text-warning' : 'text-content'}>{branch.toFixed(1)}</span>
+                            <span className="text-subtle"> · {row.descendants + 1}</span>
+                          </span>
+                        ) : (
+                          <span className="text-subtle">—</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-1 text-right whitespace-nowrap">{killButtons(p)}</td>
+                    </tr>
+                  )
+                })}
+                {rows !== null && tree.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="text-subtle px-2 py-6 text-center">
+                      {t('procs.empty')}
+                    </td>
+                  </tr>
+                )}
+                {rows === null && (
+                  <tr>
+                    <td colSpan={7} className="text-subtle px-2 py-6 text-center">
+                      {busy ? '…' : t('procs.pickFirst')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
+          {mode === 'list' && (
           <table className="w-full text-[11px]">
             <thead className="bg-panel text-subtle sticky top-0 text-left">
               <tr>
@@ -212,9 +368,11 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
               </tr>
             </thead>
             <tbody className="divide-edge/60 divide-y">
-              {filtered.map((p) => (
+              {listRows.map((p) => (
                 <tr key={p.pid} className="group hover:bg-hover">
-                  <td className="text-muted px-2 py-1 font-mono">{p.pid}</td>
+                  <td className="text-muted px-2 py-1 font-mono" title={`PPID ${p.ppid}`}>
+                    {p.pid}
+                  </td>
                   <td className="text-muted px-2 py-1">{p.user}</td>
                   <td className="px-2 py-1 text-right font-mono">
                     <Meter value={p.cpuPct} max={cpuMax} warn={p.cpuPct >= 50} />
@@ -227,22 +385,7 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
                   <td className="text-content max-w-48 truncate px-2 py-1 font-mono" title={p.command}>
                     {p.command}
                   </td>
-                  <td className="px-2 py-1 text-right whitespace-nowrap">
-                    <button
-                      className="text-subtle hover:text-danger rounded px-1 opacity-0 group-hover:opacity-100"
-                      title={t('procs.kill')}
-                      onClick={() => setConfirmKill({ proc: p, signal: 'TERM' })}
-                    >
-                      ✕
-                    </button>
-                    <button
-                      className="text-subtle hover:text-danger rounded px-1 text-[10px] font-semibold opacity-0 group-hover:opacity-100"
-                      title={t('procs.kill9')}
-                      onClick={() => setConfirmKill({ proc: p, signal: 'KILL' })}
-                    >
-                      -9
-                    </button>
-                  </td>
+                  <td className="px-2 py-1 text-right whitespace-nowrap">{killButtons(p)}</td>
                 </tr>
               ))}
               {rows !== null && filtered.length === 0 && (
@@ -261,7 +404,19 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
               )}
             </tbody>
           </table>
+          )}
         </div>
+        {rows !== null && (
+          <div className="text-subtle mt-1 flex items-center gap-2 text-[10px]">
+            <span className="tabular-nums">{t('procs.shown', { n: mode === 'list' ? listRows.length : shownCount, total: rows.length })}</span>
+            {mode === 'list' && !showAll && filtered.length > LIST_SHOWN && (
+              <button type="button" className="text-accent-fg cursor-pointer hover:underline" onClick={() => setShowAll(true)}>
+                {t('procs.showAll', { n: filtered.length })}
+              </button>
+            )}
+            {mode === 'tree' && <span className="min-w-0 flex-1 truncate">{t('procs.treeNote')}</span>}
+          </div>
+        )}
         <p className="text-subtle mt-2 text-[10px] leading-relaxed">{t('procs.note')}</p>
       </div>
 

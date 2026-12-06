@@ -311,7 +311,9 @@ const api: InfraApi = {
   docker: {
     list: (hostId, sudo) => ipcRenderer.invoke(IPC.DOCKER_LIST, hostId, sudo),
     action: (hostId, ref, action, sudo) => ipcRenderer.invoke(IPC.DOCKER_ACTION, hostId, ref, action, sudo),
-    logs: (hostId, ref, tail, sudo) => ipcRenderer.invoke(IPC.DOCKER_LOGS, hostId, ref, tail, sudo)
+    logs: (hostId, ref, tail, sudo) => ipcRenderer.invoke(IPC.DOCKER_LOGS, hostId, ref, tail, sudo),
+    follow: (hostId, ref, tail, sudo) => ipcRenderer.invoke(IPC.DOCKER_FOLLOW, hostId, ref, tail, sudo),
+    disk: (hostId, sudo) => ipcRenderer.invoke(IPC.DOCKER_DISK, hostId, sudo)
   },
   replication: {
     listPairs: () => ipcRenderer.invoke(IPC.REPL_LIST_PAIRS),

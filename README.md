@@ -151,15 +151,18 @@
 - Add hosts with protocol **VNC** (default 5900) or **RDP** (default 3389) — open them from the sidebar's 🖥️ button
 
 ### Infra office — who is working where, right now
-- **Rooms, desks and people** — each host group is a room, each host a desk, and every figure is something really happening: one of your terminal / SFTP / VNC sessions, an AI calling through MCP, or a scheduled job that is running
+- **Rooms, desks and people** — each host group is a room, each host a desk, and every figure is something really happening: one of your terminal / SFTP / VNC sessions, a bulk command run, an AI calling through MCP, or a scheduled job that is running; a session that is transferring files carries a box
 - **People walk in and out** — from this computer to the desk, by way of the gate when the host is behind a jump host; nothing moves while nothing changes
 - **Alerts on the floor plan** — a desk with an unacknowledged alert is outlined; click a desk to see who is there, the command an AI ran, and jump to your tab
+- **Replay** — go back over the last hour, day or week on a timeline and see who was working on which machine in each slot, with the commands, AI calls and job runs behind it
 - **No extra connections** — it only shows what already goes through the app, and never asks a server who is logged in
 
 ### Docker — containers across your servers
 - **Lists the containers on a host over its own SSH route** — jump hosts and login scripts included — grouped by Compose project, with image, status, ports, and CPU/memory from `docker stats`
 - **Problems first** — a container that keeps restarting, is unhealthy, or exited with an error is marked and sorted to the top; the counters above the list are filters
-- **Start / stop / restart with a confirmation** (and a warning on PRODUCTION groups), the last 200 log lines, and a one-click copy of the `docker exec` command with a terminal opened to the host
+- **Start / stop / restart with a confirmation** (and a warning on PRODUCTION groups), and a one-click copy of the `docker exec` command with a terminal opened to the host
+- **Logs, live** — the last 200 lines, then **Follow live** to watch new lines arrive as with `docker logs -f`
+- **Disk usage** — how much space images, containers, volumes and build cache take and how much can be freed, images listed largest first, and `docker … prune` commands to copy after a confirmation (the app never runs them)
 - **Whole-fleet grid** — scan every host and see which ones run containers and which have one in trouble
 - **Says why when it cannot read Docker** — not installed, no permission, daemon down — with a per-host `sudo` switch
 
@@ -301,9 +304,9 @@ pnpm test         # unit tests (crypto, sync-merge, ssh_config parser)
 
 ```bash
 pnpm test
-# 1415 tests; on Node 20 the node:sqlite suites (vault-merge, replication clusters, local-dev
-# store) are skipped — they need Node ≥ 22.5.
-# To run those too, use Electron's bundled Node 24 runtime — from packages/core, not the
+# 2719 tests. CI runs them on Node 24. On Node 20 the node:sqlite suites (vault-merge,
+# replication clusters, local-dev store) are skipped — they need Node ≥ 22.5.
+# To run those too without a newer Node, use Electron's bundled Node 24 runtime — from packages/core, not the
 # repo root: run it at the root and vitest never sees packages/core/vitest.config.ts, so the
 # 30s testTimeout drops to the 5s default and the argon2id suites fail on timing alone.
 cd packages/core
@@ -401,7 +404,7 @@ infra-companion/
 - Sync backends: **folder, Google Drive, WebDAV and S3** (Git planned — see [ROADMAP.md](ROADMAP.md)); moving the blob by hand is covered by export/import to a file. There is no conflict-resolution UI — the merge is Last-Write-Wins and it does not ask. The folder backend's passphrase minimum is 8 characters (remote backends require 12, since that blob lives off-machine holding your keys and host passwords behind that one passphrase). Cloud import reads only the first page on accounts with thousands of machines (a warning says so)
 - Secrets Manager: 1Password, Bitwarden, HashiCorp Vault via CLI (KeePassXC planned)
 - **Remote desktop tunneling** reaches targets via **jump-host chains** (SSH `-J` style); a target reachable only through an interactive **login-script gate** is not yet supported. **RDP** opens the OS client through a tunnel (not embedded); embedded FreeRDP is not planned. VNC needs a real VNC server on the target and network reachability (LAN or SSH tunnel)
-- No team server or Docker/K8s browser; **cloud import covers DigitalOcean only** for now (AWS EC2 / GCP / Azure / Hetzner planned), it is a one-shot pull with no periodic refresh — see [ROADMAP.md](ROADMAP.md); plugin system is at **v1** (🛒 Marketplace tab installs from a static registry, entries are ed25519-signed; no permission enforcement / output transform yet)
+- No team server or Kubernetes browser (Docker over SSH is covered by the Docker tab); **cloud import covers DigitalOcean only** for now (AWS EC2 / GCP / Azure / Hetzner planned), it is a one-shot pull with no periodic refresh — see [ROADMAP.md](ROADMAP.md); plugin system is at **v1** (🛒 Marketplace tab installs from a static registry, entries are ed25519-signed; no permission enforcement / output transform yet)
 - The **sensitive command guard** matches by text pattern, not by parsing the shell — it errs toward asking (e.g. `grep reboot` triggers the `reboot` rule) rather than staying silent, since a false prompt is safer than a missed `rm -rf`; tune the list in Settings to taste
 - **Split layout** and **pane frame style** are global settings (applied to every split tab), not yet per-tab or per-pane
 - **Custom mouse cursors** are limited by what a browser engine can do: **animated cursors (`.ani`) are impossible** and an animated GIF keeps only its first frame; images are capped at **128×128** (Chromium silently ignores anything larger, so the app scales down on import). The hover state of a cursor you add is a second image you supply, and it shares the normal image's hotspot. Cursors are stored per machine and not synced, and no third-party cursor theme is bundled — the popular ones (Bibata, Breeze, Capitaine) are GPL/LGPL, so download one and add it yourself
@@ -416,7 +419,7 @@ See [ROADMAP.md](ROADMAP.md) for the full list of planned features, including:
 - Plugin system (F16)
 - Sync backends: Git (WebDAV and S3 shipped in v0.2.16)
 - Cloud host import — remaining providers (Hetzner; AWS EC2 / GCP / Azure shipped in v0.2.16, DigitalOcean in v0.2.13)
-- Kubernetes browser; Docker follow-ups (live log follow, images and volumes)
+- Kubernetes browser; Docker follow-ups (networks, removing containers and images from the app, Docker on the local machine)
 - Remote desktop v2: tunneling through login-script gates; embedded RDP
 - Team self-host server with shared vaults and RBAC
 

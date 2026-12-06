@@ -1,6 +1,6 @@
 {
   "name": "infra-companion",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "private": true,
   "packageManager": "pnpm@9.15.4",
   "engines": {
@@ -22,7 +22,9 @@
   },
   "pnpm": {
     "overrides": {
-      "js-yaml@>=4 <4.3.2": "^4.3.2"
+      "js-yaml@>=4 <4.3.2": "^4.3.2",
+      "tar@<8.0.2": "^8.0.2",
+      "minimatch@>=7 <11.0.8": "^11.0.8"
     }
   }
 }

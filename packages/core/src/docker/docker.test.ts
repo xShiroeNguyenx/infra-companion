@@ -1,19 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DOCKER_FOLLOW_MAX_LINES,
+  DOCKER_IMAGES_MARK,
+  DOCKER_PRUNE_BY_KIND,
   DOCKER_STATS_MARK,
+  appendLogLines,
   clampLogTail,
   classifyDockerError,
   dockerActionCommand,
+  dockerDiskCommand,
+  dockerDiskTotals,
+  dockerFollowCommand,
   dockerListCommand,
   dockerLogsCommand,
+  dockerPruneCommand,
   dockerShellCommand,
   dockerSummary,
   dockerTone,
+  formatDockerBytes,
   groupDockerContainers,
   isDockerRef,
+  parseDockerDisk,
   parseDockerList,
+  parseDockerSize,
   readDockerStatus,
-  type DockerContainerDto
+  type DockerContainerDto,
+  type DockerPruneKind
 } from '@infra/shared'
 
 const ID_WEB = 'a'.repeat(64)
@@ -232,5 +244,163 @@ describe('groupDockerContainers', () => {
 
   it('không có container thì không có nhóm nào', () => {
     expect(groupDockerContainers([])).toEqual([])
+  })
+})
+
+describe('theo dõi log trực tiếp', () => {
+  it('dựng lệnh docker logs -f, kẹp --tail và từ chối tên lạ', () => {
+    expect(dockerFollowCommand('shop-web', 200, false)).toBe('docker logs -f --tail 200 --timestamps shop-web 2>&1')
+    expect(dockerFollowCommand('shop-web', 99_999_999, true)).toBe('sudo -n docker logs -f --tail 1000 --timestamps shop-web 2>&1')
+    expect(dockerFollowCommand('web; rm -rf /', 200, false)).toBeNull()
+    expect(dockerFollowCommand('$(id)', 200, false)).toBeNull()
+    expect(dockerFollowCommand('', 200, false)).toBeNull()
+  })
+
+  it('nối dòng mới và bỏ dòng CŨ NHẤT khi vượt trần', () => {
+    expect(appendLogLines(['a', 'b'], ['c'])).toEqual(['a', 'b', 'c'])
+    expect(appendLogLines(['a', 'b', 'c'], ['d', 'e'], 4)).toEqual(['b', 'c', 'd', 'e'])
+    // Một lượt về nhiều hơn cả trần: chỉ giữ phần đuôi
+    expect(appendLogLines([], ['1', '2', '3', '4', '5'], 2)).toEqual(['4', '5'])
+  })
+
+  it('không sửa mảng đầu vào và giữ đúng trần mặc định', () => {
+    const current = ['a']
+    const next = appendLogLines(current, ['b'])
+    expect(current).toEqual(['a'])
+    expect(next).not.toBe(current)
+    const many = Array.from({ length: DOCKER_FOLLOW_MAX_LINES + 50 }, (_, i) => String(i))
+    const capped = appendLogLines([], many)
+    expect(capped).toHaveLength(DOCKER_FOLLOW_MAX_LINES)
+    expect(capped[capped.length - 1]).toBe(String(DOCKER_FOLLOW_MAX_LINES + 49))
+  })
+})
+
+describe('parseDockerSize / formatDockerBytes', () => {
+  it('đọc đơn vị thập phân của đĩa và nhị phân của RAM', () => {
+    expect(parseDockerSize('0B')).toBe(0)
+    expect(parseDockerSize('512B')).toBe(512)
+    expect(parseDockerSize('1.5kB')).toBe(1500)
+    expect(parseDockerSize('133MB')).toBe(133_000_000)
+    expect(parseDockerSize('2.4GB')).toBe(2_400_000_000)
+    expect(parseDockerSize('1TB')).toBe(1_000_000_000_000)
+    expect(parseDockerSize('12.5MiB')).toBe(Math.round(12.5 * 1024 * 1024))
+    expect(parseDockerSize('1GiB')).toBe(1024 ** 3)
+  })
+
+  it('đọc được cột RECLAIMABLE có kèm phần trăm', () => {
+    expect(parseDockerSize('1.2GB (60%)')).toBe(1_200_000_000)
+    expect(parseDockerSize('0B (0%)')).toBe(0)
+    expect(parseDockerSize('  45.6MB  ')).toBe(45_600_000)
+  })
+
+  it('không đọc được thì trả null chứ không phải 0', () => {
+    expect(parseDockerSize('')).toBeNull()
+    expect(parseDockerSize('N/A')).toBeNull()
+    expect(parseDockerSize('12')).toBeNull()
+    expect(parseDockerSize('12 bananas')).toBeNull()
+    expect(parseDockerSize('GB')).toBeNull()
+  })
+
+  it('in byte theo hệ thập phân như Docker', () => {
+    expect(formatDockerBytes(0)).toBe('0 B')
+    expect(formatDockerBytes(999)).toBe('999 B')
+    expect(formatDockerBytes(1500)).toBe('1.50 kB')
+    expect(formatDockerBytes(45_600_000)).toBe('45.6 MB')
+    expect(formatDockerBytes(133_000_000)).toBe('133 MB')
+    expect(formatDockerBytes(2_400_000_000)).toBe('2.40 GB')
+    expect(formatDockerBytes(null)).toBe('—')
+  })
+})
+
+describe('dung lượng đĩa', () => {
+  const DF = [
+    JSON.stringify({ Type: 'Images', TotalCount: '12', Active: '5', Size: '4.2GB', Reclaimable: '2.1GB (50%)' }),
+    JSON.stringify({ Type: 'Containers', TotalCount: '8', Active: '6', Size: '120MB', Reclaimable: '20MB (16%)' }),
+    JSON.stringify({ Type: 'Local Volumes', TotalCount: '4', Active: '3', Size: '30GB', Reclaimable: '1GB (3%)' }),
+    JSON.stringify({ Type: 'Build Cache', TotalCount: '40', Active: '0', Size: '900MB', Reclaimable: '900MB' })
+  ].join('\n')
+  const IMAGES = [
+    JSON.stringify({ ID: 'aaaaaaaaaaaa', Repository: 'nginx', Tag: '1.27', Size: '190MB', CreatedSince: '3 weeks ago' }),
+    JSON.stringify({ ID: 'bbbbbbbbbbbb', Repository: 'registry.example.com/shop/api', Tag: 'v12', Size: '1.2GB', CreatedSince: '2 days ago' }),
+    JSON.stringify({ ID: 'cccccccccccc', Repository: '<none>', Tag: '<none>', Size: '640MB', CreatedSince: '5 months ago' })
+  ].join('\n')
+
+  it('lệnh gộp system df và images trong một lượt exec, không dùng $() hay heredoc', () => {
+    const cmd = dockerDiskCommand(false)
+    expect(cmd).toBe(`docker system df --format '{{json .}}' 2>&1; echo ${DOCKER_IMAGES_MARK}; docker images --format '{{json .}}' 2>/dev/null`)
+    expect(dockerDiskCommand(true)).toContain('sudo -n docker system df')
+    expect(dockerDiskCommand(true)).toContain('sudo -n docker images')
+    expect(cmd).not.toMatch(/\$\(|\$\?|<</)
+  })
+
+  it('parse tổng theo loại', () => {
+    const { usage, message } = parseDockerDisk(`${DF}\n${DOCKER_IMAGES_MARK}\n${IMAGES}\n`)
+    expect(message).toBe('')
+    expect(usage.map((u) => u.kind)).toEqual(['images', 'containers', 'volumes', 'cache'])
+    expect(usage[0]).toEqual({ kind: 'images', label: 'Images', total: 12, active: 5, sizeBytes: 4_200_000_000, reclaimBytes: 2_100_000_000 })
+    expect(usage[2]?.label).toBe('Local Volumes')
+    expect(usage[3]?.reclaimBytes).toBe(900_000_000)
+    expect(dockerDiskTotals(usage)).toEqual({ sizeBytes: 4_200_000_000 + 120_000_000 + 30_000_000_000 + 900_000_000, reclaimBytes: 2_100_000_000 + 20_000_000 + 1_000_000_000 + 900_000_000 })
+  })
+
+  it('image xếp nặng trước và đánh dấu image không tên', () => {
+    const { images } = parseDockerDisk(`${DF}\n${DOCKER_IMAGES_MARK}\n${IMAGES}\n`)
+    expect(images.map((i) => i.id)).toEqual(['bbbbbbbbbbbb', 'cccccccccccc', 'aaaaaaaaaaaa'])
+    expect(images.map((i) => i.dangling)).toEqual([false, true, false])
+    expect(images[0]).toMatchObject({ repository: 'registry.example.com/shop/api', tag: 'v12', sizeBytes: 1_200_000_000, created: '2 days ago' })
+  })
+
+  it('số không đọc được thành null, loại lạ vẫn được giữ', () => {
+    const odd = [
+      JSON.stringify({ Type: 'Images', TotalCount: 'N/A', Active: '', Size: '??', Reclaimable: '' }),
+      JSON.stringify({ Type: 'Something New', TotalCount: '1', Active: '1', Size: '5MB', Reclaimable: '0B' })
+    ].join('\n')
+    const { usage } = parseDockerDisk(odd)
+    expect(usage[0]).toEqual({ kind: 'images', label: 'Images', total: null, active: null, sizeBytes: null, reclaimBytes: null })
+    expect(usage[1]).toMatchObject({ kind: 'other', label: 'Something New', sizeBytes: 5_000_000 })
+    // null không được âm thầm thành số ở tổng của loại KHÁC
+    expect(dockerDiskTotals(usage)).toEqual({ sizeBytes: 5_000_000, reclaimBytes: 0 })
+  })
+
+  it('thiếu phần images (lệnh thứ hai lỗi) thì vẫn có tổng', () => {
+    const { usage, images } = parseDockerDisk(`${DF}\n${DOCKER_IMAGES_MARK}\n`)
+    expect(usage).toHaveLength(4)
+    expect(images).toEqual([])
+  })
+
+  it('lỗi của docker về ở message để phân loại', () => {
+    const denied = 'permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock'
+    const { usage, message } = parseDockerDisk(`${denied}\n${DOCKER_IMAGES_MARK}\n`)
+    expect(usage).toEqual([])
+    expect(classifyDockerError(message)).toBe('permission')
+  })
+})
+
+describe('dockerPruneCommand', () => {
+  it('mỗi loại một lệnh, không bao giờ có -f', () => {
+    expect(dockerPruneCommand('containers', false)).toBe('docker container prune')
+    expect(dockerPruneCommand('dangling-images', false)).toBe('docker image prune')
+    expect(dockerPruneCommand('unused-images', false)).toBe('docker image prune -a')
+    expect(dockerPruneCommand('cache', false)).toBe('docker builder prune')
+    expect(dockerPruneCommand('volumes', false)).toBe('docker volume prune')
+    const kinds: DockerPruneKind[] = ['containers', 'dangling-images', 'unused-images', 'cache', 'volumes']
+    for (const kind of kinds) {
+      // Thiếu -f thì Docker tự hỏi lại trong terminal — chốt chặn cuối cùng, không được gỡ
+      expect(dockerPruneCommand(kind, true)).not.toMatch(/(^|\s)(-f|--force)(\s|$)/)
+      // Lệnh để dán vào terminal: sudo thường, không phải `sudo -n`
+      expect(dockerPruneCommand(kind, true)).toMatch(/^sudo docker /)
+    }
+  })
+
+  it('từ chối loại lạ', () => {
+    expect(dockerPruneCommand('system' as DockerPruneKind, false)).toBeNull()
+    expect(dockerPruneCommand('toString' as DockerPruneKind, false)).toBeNull()
+    expect(dockerPruneCommand('' as DockerPruneKind, false)).toBeNull()
+  })
+
+  it('mỗi loại ở system df có lệnh dọn tương ứng, loại lạ thì không', () => {
+    expect(DOCKER_PRUNE_BY_KIND.images).toEqual(['dangling-images', 'unused-images'])
+    expect(DOCKER_PRUNE_BY_KIND.volumes).toEqual(['volumes'])
+    expect(DOCKER_PRUNE_BY_KIND.other).toEqual([])
   })
 })

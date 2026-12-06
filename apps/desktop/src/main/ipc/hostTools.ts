@@ -2,9 +2,12 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { execOnce, type ExecOnceResult } from '@infra/core'
 import {
   IPC,
+  PROCESS_MAX,
+  parseProcesses,
+  processListCommand,
+  sortProcesses,
   type HostExecResultDto,
   type ProcListResultDto,
-  type ProcessInfoDto,
   type ServiceActionDto,
   type ServiceInfoDto,
   type ServiceListResultDto
@@ -42,25 +45,6 @@ function toExecDto(res: ExecOnceResult): HostExecResultDto {
   return { ok: res.status === 'done' && (res.code ?? 0) === 0, stdout: res.stdout, stderr: res.stderr, error: res.error }
 }
 
-/** Parse output `ps -eo pid=,user=,pcpu=,pmem=,rss=,etime=,comm=` — comm là cột cuối (có thể chứa space). */
-export function parseProcesses(stdout: string): ProcessInfoDto[] {
-  const out: ProcessInfoDto[] = []
-  for (const line of stdout.split('\n')) {
-    const m = line.trim().match(/^(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s+(.+)$/)
-    if (!m) continue
-    out.push({
-      pid: Number(m[1]),
-      user: m[2]!,
-      cpuPct: Number(m[3]),
-      memPct: Number(m[4]),
-      rssKb: Number(m[5]),
-      elapsed: m[6]!,
-      command: m[7]!.trim()
-    })
-  }
-  return out
-}
-
 /** Parse output `systemctl list-units --type=service --all --plain --no-legend`. */
 export function parseServices(stdout: string): ServiceInfoDto[] {
   const out: ServiceInfoDto[] = []
@@ -81,12 +65,13 @@ export function parseServices(stdout: string): ServiceInfoDto[] {
  */
 export function registerHostToolsIpc(): void {
   ipcMain.handle(IPC.HTOOLS_PROCS, async (event, hostId: string, sortBy: 'cpu' | 'mem'): Promise<ProcListResultDto> => {
-    const sort = sortBy === 'mem' ? '-pmem' : '-pcpu'
-    const res = await runOnHost(event, hostId, `ps -eo pid=,user=,pcpu=,pmem=,rss=,etime=,comm= --sort=${sort} | head -60`)
-    if (res.status === 'error') return { ok: false, processes: [], error: res.error }
-    const processes = parseProcesses(res.stdout)
-    if (processes.length === 0 && res.stderr.trim()) return { ok: false, processes: [], error: res.stderr.trim() }
-    return { ok: true, processes }
+    // Lấy CẢ MÁY (kèm PID cha): cây cha–con và tổng theo user chỉ đúng khi có đủ. Sắp xếp và cắt
+    // làm bằng hàm thuần ở `@infra/shared` thay vì `--sort | head` trên server.
+    const res = await runOnHost(event, hostId, processListCommand())
+    if (res.status === 'error') return { ok: false, processes: [], total: 0, error: res.error }
+    const all = parseProcesses(res.stdout)
+    if (all.length === 0 && res.stderr.trim()) return { ok: false, processes: [], total: 0, error: res.stderr.trim() }
+    return { ok: true, processes: sortProcesses(all, sortBy === 'mem' ? 'mem' : 'cpu').slice(0, PROCESS_MAX), total: all.length }
   })
 
   ipcMain.handle(

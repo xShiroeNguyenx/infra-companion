@@ -14,7 +14,7 @@ pnpm dev      # DEV — hot reload, code changes apply live (recommended while d
 pnpm start    # Run the built version (run "pnpm build" first if you changed code)
 pnpm build    # Production build into out/
 pnpm dist     # Package an installer into release/
-pnpm test     # Core tests: crypto / sync merge / ssh_config parser (merge needs Node >= 22.5; Node 20 auto-skips)
+pnpm test     # Core tests: crypto / sync merge / ssh_config parser (the SQLite suites need Node >= 22.5; Node 20 auto-skips them, CI uses Node 24)
 ```
 
 > ⚠️ Don't run `npx electron .` from the repo root — the app lives in `apps/desktop`. Use `pnpm dev`/`pnpm start`, or `npx electron apps/desktop`.
@@ -536,6 +536,10 @@ Need something not on the list? The box below it takes any **process name as the
 **📡 Uptime watcher** (`⋯` → *Uptime watcher*): toggle it on and the app **TCP-checks every saved host once a minute without opening any session** — a green/red dot next to each host in the sidebar shows reachability (hover for latency). State is remembered across restarts; toggle again to turn off. Best-effort: a host behind a login-script gate is checked at its **gate address**, which still tells you "the gate is alive".
 
 **⚙ Processes** (`⋯` → *Processes*, or the command palette): pick a host → a live `top`-style table (PID, user, CPU%, MEM%, RSS, runtime, command) fetched over a **dedicated exec channel** — your open terminals are never touched, and login-script hosts work like Bulk. Sort by **CPU/RAM**, filter by command/user/PID, tick **auto-refresh 5s**, and hover a row to **kill** (✕ = TERM; `-9` = force KILL) with a confirmation. Killing another user's process requires matching privileges on the server. Linux only.
+
+The app reads **every process on the machine** (up to 5,000; it says so if the list was cut). The list shows the 100 heaviest with a **Show all** link, and the *CPU by user* bar above it adds up over the whole machine, not over the rows you see.
+
+**List | Tree** — *Tree* arranges the same processes by parent and child. A row with children has ▾/▸ to close or open its branch, and the **BRANCH** column gives the total for that process and everything under it (for the column you sort by, CPU or RAM) and how many processes that is. Brothers are ordered by branch total, so the heaviest branch is at the top even when each of its processes is small — a pool of twenty workers at 5% each shows as one 100% branch. Kernel threads (`kthreadd`) start closed. Filtering in tree mode keeps the parents of every match, so you still see where it hangs. Summed RAM counts memory that forked processes share more than once; read it as an upper bound.
 
 **🧰 Services** (`⋯` → *Services*): pick a host → every systemd service with its state (green = running, red = failed). Hover a row for **▶ start / ⏹ stop / ↻ restart** (each confirms first — these usually need root; without it systemctl's own error is shown verbatim) and **📜 logs** which opens the unit's last 120 `journalctl` lines right in the window. Servers without systemd aren't supported.
 
@@ -1063,6 +1067,8 @@ Because keys live encrypted in the vault rather than as files on disk, the `Iden
 | Figure | Stands for | Stays until |
 |--------|-----------|-------------|
 | Round head (accent colour) | One of your sessions on that host: a terminal pane, an SFTP tab or a VNC tab. Faded while the session is still connecting | You close the session |
+| Round head **carrying a box** | An SFTP session that is transferring files right now. The desk details say how many files and how far along | The transfer queue is empty; the figure then puts the box down |
+| Round head with a **lightning mark** | A bulk command running on that host — one figure at every host of the run. Faded while the host waits its turn, red where the command failed | A few seconds after the command finishes on that host |
 | Square head with an antenna (violet) | An AI that called a tool for that host through the MCP server. Faded while a command waits for your approval; a red dot when the call was blocked, refused or failed | About 20 seconds after the call (a call waiting for approval stays until it is answered) |
 | Clock head (teal) | A scheduled job that is running on that host | The run finishes |
 
@@ -1076,7 +1082,16 @@ Several calls from the same AI client to the same host are one figure, not many.
 
 **Only desks with someone or an alert** hides the empty desks — useful on a large fleet. Rooms and desks never change order when people come and go, so a machine is always in the same place.
 
-**What it cannot see**: only things that go through this app. Someone who logs in to a server with another SSH client does not appear, and the app does not ask servers who is logged in — so the screen opens no connections of its own. Quick connections that are not saved hosts have no desk. Bulk runs and file transfers are not drawn yet.
+**What it cannot see**: only things that go through this app. Someone who logs in to a server with another SSH client does not appear, and the app does not ask servers who is logged in — so the screen opens no connections of its own. Quick connections that are not saved hosts have no desk.
+
+**Replay** — the **Live | Replay** switch at the top turns the floor plan into a view of the past.
+
+- Choose a range: **1 hour, 6 hours, 24 hours or 7 days**. The timeline splits it into 48 slots; each bar is how much happened in that slot, coloured by who did it (you, an AI, a job). A red dot above a bar means something in that slot ended in an error.
+- **Click a bar**, or step with ◀ ▶. The floor plan then shows who was at which desk during that slot, and which desks had an alert at that time. Nobody walks in replay.
+- **Click a desk** to read what happened on that machine in the slot: the commands you ran, your connections, each AI call with the command it ran, and job runs, newest first, with ✓ or ✗. With no desk selected the panel lists everything in the slot.
+- ↻ reads the history again up to the present. A banner reminds you that you are looking at the past.
+
+Replay is built from what the app already keeps: command history, connection history, job runs (the last 50 per job), the last 300 MCP calls, and notifications. **SFTP and VNC sessions and bulk runs are not recorded, so they are not in replay.** Command history can only be read while the vault is unlocked. Something that ran across several slots is counted in each of them.
 
 ### 15R. Docker — *All features* → 🐳 Docker
 
@@ -1092,9 +1107,27 @@ Several calls from the same AI client to the same host are one figure, not many.
 
 **Start / stop / restart** always ask first, and the question says so when the host belongs to a group marked PRODUCTION. The app sends only the container name and the action; it never sends a free-form command.
 
-**Logs** shows the last 200 lines with timestamps under the list; ↻ on the log header reloads them. To follow a log live, use the shell button and run `docker logs -f` in the terminal.
+**Logs** shows the last 200 lines with timestamps under the list; ↻ on the log header reloads them. **Follow live** keeps the log open like `docker logs -f`: new lines appear as the container writes them and the view stays at the bottom unless you scroll up. It stops when you click **Stop**, close the log, choose another host, switch view or toggle sudo — the app does not leave a follow running in the background. Only the newest 2,000 lines are kept on screen.
 
 **Shell** copies `docker exec -it <container> sh` to the clipboard and opens a terminal tab to the host. Paste it when you are logged in. The app does not type it for you: on a host reached through a login script the tab can report *connected* while you are still on the gate, and a command typed too early would run on the wrong machine.
+
+**Disk usage** — the **Containers | Disk usage** switch next to the host picker. The app runs `docker system df` and `docker images` and shows:
+
+- **How much Docker uses on this host** and **how much is reclaimable**, with one bar split into images, containers, volumes and build cache.
+- **A card for each of the four**: its size, how many are in use, and how much of it nothing is using.
+- **The images, largest first**, with tag, ID, age and size; images without a name are marked *untagged*. An image's size includes layers it shares with other images, so the rows add up to more than the images total.
+
+On a host with many large volumes `docker system df` can take tens of seconds.
+
+**Clean-up commands** — the 📋 buttons on the cards copy a `docker … prune` command. **The app never runs it.** It first shows the exact command and what it deletes, and only copies after you confirm; you paste it into a terminal on the host, where Docker states the scope and asks again.
+
+| Button | Command | What it deletes |
+|--------|---------|-----------------|
+| Remove untagged images | `docker image prune` | Images with no name left, usually old layers from a build or a newer pull. The least risky |
+| Remove all unused images | `docker image prune -a` | Every image no container uses, named ones included. An image built locally and never pushed is gone for good |
+| Remove stopped containers | `docker container prune` | Every stopped container, including ones you stopped only for a while, with anything written inside them |
+| Remove build cache | `docker builder prune` | The build cache. No application data, but the next build starts from scratch |
+| Remove unused volumes | `docker volume prune` | Volumes no container is attached to. **Volumes hold data and this cannot be undone** — have a backup |
 
 **Whole fleet** — click **Scan N hosts**. Each SSH host becomes a tile: how many containers run out of how many exist, and how many need a look. Hosts with a container in trouble come first; hosts without Docker, or where it could not be read, are listed last with the reason. Click a tile to open that host. The scan opens one SSH connection per host, four at a time, and you can stop it.
 
@@ -1109,7 +1142,7 @@ Several calls from the same AI client to the same host are one figure, not many.
 
 The `sudo` switch is remembered per host.
 
-**Not included**: Kubernetes, following a log live inside the tab, images, volumes and networks, and removing containers.
+**Not included**: Kubernetes, networks, and removing containers, images or volumes from the app (it only gives you the command).
 
 ---
 
@@ -1129,7 +1162,7 @@ Most tools draw their data as well as listing it. The drawing is always built fr
 | **What needs patching** | A tile per machine: red = security fixes waiting, amber = reboot needed, green = up to date | A tile, to jump to that machine |
 | **Fleet security check** | A score ring per machine, weakest first. A machine that could not be scanned is a broken ring, not a zero | A ring, to open its findings |
 | **Rotate SSH keys** | Three steps per host — push, test, remove the old key — green when done, red where it stopped | — |
-| **Processes** | CPU (or RAM, whichever column you sort by) split between users, and a small bar in each row. It covers the 60 heaviest processes the list shows, not the whole machine | A user, to filter |
+| **Processes** | CPU (or RAM, whichever column you sort by) split between users, and a small bar in each row. It covers every process on the machine, not only the rows shown. In *Tree* mode each branch also has a total | A user, to filter; a ▾/▸ to close or open a branch |
 | **Services** | A count of failed / running / finished-or-waiting / stopped. Failed services are listed first | A count, to filter |
 | **Scheduled jobs** | The last 30 runs of each job, oldest on the left: green success, red failure, amber skipped, taller = took longer | The strip, to open the run list |
 | **Notifications** | 14 days of alerts, recoveries and markers; a 24-hour strip per day; the hosts with the most alerts. Counted from the notifications currently loaded | A day, to jump to it; a host, to filter |

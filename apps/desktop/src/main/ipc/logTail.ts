@@ -48,6 +48,40 @@ function dispose(id: string, reason?: { code: number | null; error?: string }): 
 }
 
 /**
+ * Mở một lệnh chạy dài trên host và đẩy từng dòng về renderer qua `LOG_TAIL_EVENT`. Dùng chung
+ * cho `tail -F` (F30) và `docker logs -f` (F06): cùng một kỷ luật dọn dẹp, cùng kênh sự kiện,
+ * cùng `LOG_TAIL_STOP` để dừng. Lệnh do NƠI GỌI ở main dựng — hàm này không nhận lệnh từ renderer.
+ */
+export async function startLogStream(event: IpcMainInvokeEvent, hostId: string, command: string): Promise<LogTailStartResult> {
+  touchActivity()
+  try {
+    const prepared = await prepareConnection(event.sender, hostId)
+    const id = randomUUID()
+    const sender = event.sender
+
+    const handle = execStream(prepared.chain, command, makeHostKeyVerifier(sender), {
+      loginSteps: prepared.loginSteps,
+      onLines: (lines, source) => {
+        const session = sessions.get(id)
+        if (!session) return
+        for (const text of lines) session.pending.push({ text, source })
+        session.timer ??= setTimeout(() => flush(id), FLUSH_MS)
+      },
+      onClose: (info) => dispose(id, info)
+    })
+
+    sessions.set(id, { handle, sender, pending: [], timer: null })
+
+    // Cửa sổ đóng thì KHÔNG có sự kiện nào từ UI báo dừng — phải tự dọn ở đây
+    sender.once('destroyed', () => dispose(id))
+
+    return { ok: true, id }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/**
  * F30 — theo dõi một file log mà không chiếm terminal.
  *
  * ⚠️ Đây là kênh exec CHẠY DÀI đầu tiên của app ngoài phiên terminal và tunnel, nên kỷ luật
@@ -58,34 +92,7 @@ function dispose(id: string, reason?: { code: number | null; error?: string }): 
 export function registerLogTailIpc(): void {
   ipcMain.handle(
     IPC.LOG_TAIL_START,
-    async (event: IpcMainInvokeEvent, hostId: string, path: string): Promise<LogTailStartResult> => {
-      touchActivity()
-      try {
-        const prepared = await prepareConnection(event.sender, hostId)
-        const id = randomUUID()
-        const sender = event.sender
-
-        const handle = execStream(prepared.chain, tailCommand(path), makeHostKeyVerifier(sender), {
-          loginSteps: prepared.loginSteps,
-          onLines: (lines, source) => {
-            const session = sessions.get(id)
-            if (!session) return
-            for (const text of lines) session.pending.push({ text, source })
-            session.timer ??= setTimeout(() => flush(id), FLUSH_MS)
-          },
-          onClose: (info) => dispose(id, info)
-        })
-
-        sessions.set(id, { handle, sender, pending: [], timer: null })
-
-        // Cửa sổ đóng thì KHÔNG có sự kiện nào từ UI báo dừng — phải tự dọn ở đây
-        sender.once('destroyed', () => dispose(id))
-
-        return { ok: true, id }
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) }
-      }
-    }
+    (event: IpcMainInvokeEvent, hostId: string, path: string): Promise<LogTailStartResult> => startLogStream(event, hostId, tailCommand(path))
   )
 
   ipcMain.handle(IPC.LOG_TAIL_STOP, (_e, id: string): void => {

@@ -1,5 +1,5 @@
 import type { ServiceWatchConfig } from './serviceWatch'
-import type { DockerActionDto, DockerListResultDto } from './docker'
+import type { DockerActionDto, DockerDiskResultDto, DockerListResultDto } from './docker'
 
 export type ShellIcon = 'powershell' | 'cmd' | 'bash' | 'wsl' | 'zsh' | 'fish' | 'shell'
 
@@ -1787,6 +1787,8 @@ export interface InventoryProgressDto {
 
 export interface ProcessInfoDto {
   pid: number
+  /** PID của tiến trình cha — 0 với PID 1 và kthreadd. */
+  ppid: number
   user: string
   /** %CPU / %MEM từ ps (1 chữ số thập phân). */
   cpuPct: number
@@ -1799,7 +1801,10 @@ export interface ProcessInfoDto {
 
 export interface ProcListResultDto {
   ok: boolean
+  /** MỌI tiến trình của máy, nặng nhất trước theo cột đang chọn (cắt ở `PROCESS_MAX`). */
   processes: ProcessInfoDto[]
+  /** Số tiến trình máy thật sự có — lớn hơn `processes.length` nghĩa là đã bị cắt. */
+  total: number
   error?: string
 }
 
@@ -2589,6 +2594,13 @@ export interface InfraApi {
     action(hostId: string, ref: string, action: DockerActionDto, sudo: boolean): Promise<HostExecResultDto>
     /** `docker logs --tail <n> --timestamps` (stdout = log, đã gộp stderr). */
     logs(hostId: string, ref: string, tail: number, sudo: boolean): Promise<HostExecResultDto>
+    /**
+     * `docker logs -f`: mở một phiên theo dõi. Dòng về qua `logTail.onEvent` (lọc theo `id`), dừng
+     * bằng `logTail.stop(id)` — nơi gọi PHẢI dừng khi đóng khung log, đổi host hoặc gỡ component.
+     */
+    follow(hostId: string, ref: string, tail: number, sudo: boolean): Promise<LogTailStartResult>
+    /** `docker system df` + danh sách image. Chỉ chạy khi user mở phần dung lượng — có thể chậm. */
+    disk(hostId: string, sudo: boolean): Promise<DockerDiskResultDto>
   }
   /**
    * F55 — theo dõi bất đồng bộ master ↔ slave (MySQL/MariaDB). Chỉ ĐỌC trạng thái và đưa ra

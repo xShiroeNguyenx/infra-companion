@@ -4,13 +4,19 @@ import {
   IPC,
   classifyDockerError,
   dockerActionCommand,
+  dockerDiskCommand,
+  dockerFollowCommand,
   dockerListCommand,
   dockerLogsCommand,
+  parseDockerDisk,
   parseDockerList,
   type DockerActionDto,
+  type DockerDiskResultDto,
   type DockerListResultDto,
-  type HostExecResultDto
+  type HostExecResultDto,
+  type LogTailStartResult
 } from '@infra/shared'
+import { startLogStream } from './logTail'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { touchActivity } from './vault'
 
@@ -73,4 +79,25 @@ export function registerDockerIpc(): void {
       return toExecDto(await runOnHost(event, hostId, command, 30_000))
     }
   )
+
+  // `docker logs -f`: dòng về qua LOG_TAIL_EVENT, dừng bằng LOG_TAIL_STOP — cùng cơ chế (và cùng
+  // kỷ luật dọn dẹp) với F30, xem `startLogStream`.
+  ipcMain.handle(
+    IPC.DOCKER_FOLLOW,
+    async (event, hostId: string, ref: string, tail: number, sudo: boolean): Promise<LogTailStartResult> => {
+      const command = dockerFollowCommand(String(ref ?? ''), Number(tail), sudo === true)
+      if (!command) return { ok: false, error: 'Invalid container name' }
+      return startLogStream(event, hostId, command)
+    }
+  )
+
+  ipcMain.handle(IPC.DOCKER_DISK, async (event, hostId: string, sudo: boolean): Promise<DockerDiskResultDto> => {
+    // `docker system df` phải cộng dung lượng từng volume — máy nhiều volume lớn có thể mất hàng chục giây
+    const res = await runOnHost(event, hostId, dockerDiskCommand(sudo === true), 90_000)
+    if (res.status === 'error') return { ok: false, usage: [], images: [], error: res.error, errorCode: 'other' }
+    const { usage, images, message } = parseDockerDisk(res.stdout)
+    if (usage.length > 0) return { ok: true, usage, images }
+    const detail = (message || res.stderr).trim()
+    return { ok: false, usage: [], images: [], error: detail.slice(0, 500) || 'docker system df returned nothing', errorCode: classifyDockerError(detail) }
+  })
 }

@@ -93,6 +93,24 @@ export function dockerLogsCommand(ref: string, tail: number, sudo: boolean): str
 }
 
 /**
+ * `docker logs -f`: chạy mãi cho tới khi kênh exec bị đóng, nên CHỈ dùng qua đường stream (có nút
+ * dừng và tự dọn khi đóng cửa sổ) — không bao giờ qua `execOnce`, ở đó nó chỉ dừng khi hết giờ.
+ */
+export function dockerFollowCommand(ref: string, tail: number, sudo: boolean): string | null {
+  if (!isDockerRef(ref)) return null
+  return `${docker(sudo)} logs -f --tail ${clampLogTail(tail)} --timestamps ${ref} 2>&1`
+}
+
+/** Khung theo dõi log giữ tối đa chừng này dòng — container ồn ào không được ăn hết RAM của app. */
+export const DOCKER_FOLLOW_MAX_LINES = 2000
+
+/** Nối dòng mới vào khung log, bỏ bớt dòng CŨ NHẤT khi vượt trần. Trả mảng mới (không sửa đầu vào). */
+export function appendLogLines(current: readonly string[], incoming: readonly string[], max = DOCKER_FOLLOW_MAX_LINES): string[] {
+  const all = current.concat(incoming)
+  return all.length > max ? all.slice(all.length - max) : all
+}
+
+/**
  * Lệnh vào shell của container — để user DÁN vào terminal, app không tự chạy. Ở đây là `sudo`
  * thường (không `-n`): trong terminal có người ngồi gõ mật khẩu được.
  */
@@ -278,4 +296,198 @@ export function groupDockerContainers(containers: readonly DockerContainerDto[])
     if (b.project === null) return -1
     return a.project.localeCompare(b.project)
   })
+}
+
+// ───────────────────────── Dung lượng đĩa ─────────────────────────
+
+/** Dòng ngăn giữa output của `docker system df` và `docker images`. */
+export const DOCKER_IMAGES_MARK = '__IC_DOCKER_IMAGES__'
+
+export type DockerDiskKind = 'images' | 'containers' | 'volumes' | 'cache' | 'other'
+
+export interface DockerDiskUsageDto {
+  kind: DockerDiskKind
+  /** Nguyên văn cột TYPE ("Images", "Local Volumes"…) — dùng khi `kind = other`. */
+  label: string
+  total: number | null
+  active: number | null
+  sizeBytes: number | null
+  /** Phần Docker cho là bỏ được (không container nào đang dùng). */
+  reclaimBytes: number | null
+}
+
+export interface DockerImageDto {
+  /** ID rút gọn như `docker images` in ra. */
+  id: string
+  repository: string
+  tag: string
+  sizeBytes: number | null
+  /** "3 weeks ago" nguyên văn. */
+  created: string
+  /** Image `<none>:<none>` — lớp cũ còn sót sau khi build/pull bản mới. */
+  dangling: boolean
+}
+
+export interface DockerDiskResultDto {
+  ok: boolean
+  usage: DockerDiskUsageDto[]
+  images: DockerImageDto[]
+  error?: string
+  errorCode?: DockerErrorCode
+}
+
+/**
+ * Một lượt exec: tổng theo loại + danh sách image. `2>&1` ở `system df` để lỗi về stdout và
+ * phân loại được; thiếu danh sách image thì chỉ mất bảng chi tiết.
+ */
+export function dockerDiskCommand(sudo: boolean): string {
+  const d = docker(sudo)
+  return `${d} system df --format '{{json .}}' 2>&1; echo ${DOCKER_IMAGES_MARK}; ${d} images --format '{{json .}}' 2>/dev/null`
+}
+
+const SIZE_UNITS: Record<string, number> = {
+  b: 1,
+  kb: 1e3,
+  mb: 1e6,
+  gb: 1e9,
+  tb: 1e12,
+  pb: 1e15,
+  kib: 1024,
+  mib: 1024 ** 2,
+  gib: 1024 ** 3,
+  tib: 1024 ** 4,
+  pib: 1024 ** 5
+}
+
+/**
+ * "1.2GB", "133MB", "0B", "1.2GB (60%)", "12.3MiB" → byte. Docker in dung lượng đĩa theo hệ thập
+ * phân (kB/MB/GB) còn RAM theo hệ nhị phân (MiB/GiB) — đọc được cả hai. Không đọc được → null,
+ * KHÔNG phải 0: "không biết" và "trống" là hai chuyện khác nhau trên một màn dung lượng.
+ */
+export function parseDockerSize(value: string): number | null {
+  const m = value.trim().match(/^([\d.]+)\s*([kmgtp]?i?b)(?![a-z])/i)
+  if (!m) return null
+  const n = Number(m[1])
+  const unit = SIZE_UNITS[m[2]!.toLowerCase()]
+  if (!Number.isFinite(n) || unit === undefined) return null
+  return Math.round(n * unit)
+}
+
+/** Byte → chữ, cùng hệ thập phân với Docker để số trên màn khớp với số gõ lệnh ra. */
+export function formatDockerBytes(bytes: number | null): string {
+  if (bytes === null || !Number.isFinite(bytes)) return '—'
+  const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB']
+  let value = Math.max(0, bytes)
+  let i = 0
+  while (value >= 1000 && i < units.length - 1) {
+    value /= 1000
+    i += 1
+  }
+  return `${i === 0 || value >= 100 ? Math.round(value) : value.toFixed(value >= 10 ? 1 : 2)} ${units[i]}`
+}
+
+function count(value: unknown): number | null {
+  const raw = typeof value === 'number' ? String(value) : text(value)
+  if (!/^\d+$/.test(raw.trim())) return null
+  return Number(raw)
+}
+
+function diskKind(type: string): DockerDiskKind {
+  const s = type.toLowerCase()
+  if (s.includes('image')) return 'images'
+  if (s.includes('container')) return 'containers'
+  if (s.includes('volume')) return 'volumes'
+  if (s.includes('cache')) return 'cache'
+  return 'other'
+}
+
+/**
+ * Parse output của `dockerDiskCommand`. `message` là các dòng không phải JSON ở phần
+ * `system df` (lỗi của docker/sudo/shell). Image xếp lớn trước — thứ user cần thấy là cái nặng nhất.
+ */
+export function parseDockerDisk(stdout: string): { usage: DockerDiskUsageDto[]; images: DockerImageDto[]; message: string } {
+  const cut = stdout.indexOf(DOCKER_IMAGES_MARK)
+  const dfBlock = cut >= 0 ? stdout.slice(0, cut) : stdout
+  const imagesBlock = cut >= 0 ? stdout.slice(cut + DOCKER_IMAGES_MARK.length) : ''
+
+  const df = parseJsonLines(dfBlock)
+  const usage: DockerDiskUsageDto[] = []
+  for (const row of df.rows) {
+    const label = text(row.Type)
+    if (!label) continue
+    usage.push({
+      kind: diskKind(label),
+      label,
+      total: count(row.TotalCount),
+      active: count(row.Active),
+      sizeBytes: parseDockerSize(text(row.Size)),
+      reclaimBytes: parseDockerSize(text(row.Reclaimable))
+    })
+  }
+
+  const images: DockerImageDto[] = []
+  for (const row of parseJsonLines(imagesBlock).rows) {
+    const id = text(row.ID)
+    if (!id) continue
+    const repository = text(row.Repository) || '<none>'
+    const tag = text(row.Tag) || '<none>'
+    images.push({
+      id,
+      repository,
+      tag,
+      sizeBytes: parseDockerSize(text(row.Size)),
+      created: text(row.CreatedSince),
+      dangling: repository === '<none>' && tag === '<none>'
+    })
+  }
+  images.sort((a, b) => (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1) || a.repository.localeCompare(b.repository) || a.tag.localeCompare(b.tag))
+
+  return { usage, images, message: df.other.join('\n') }
+}
+
+export interface DockerDiskTotals {
+  sizeBytes: number
+  reclaimBytes: number
+}
+
+/** Tổng các loại đọc được số. Loại nào không đọc được thì bỏ qua, không tính là 0 một cách âm thầm ở nơi hiển thị từng dòng. */
+export function dockerDiskTotals(usage: readonly DockerDiskUsageDto[]): DockerDiskTotals {
+  let sizeBytes = 0
+  let reclaimBytes = 0
+  for (const u of usage) {
+    sizeBytes += u.sizeBytes ?? 0
+    reclaimBytes += u.reclaimBytes ?? 0
+  }
+  return { sizeBytes, reclaimBytes }
+}
+
+export type DockerPruneKind = 'containers' | 'dangling-images' | 'unused-images' | 'cache' | 'volumes'
+
+/** Lệnh dọn ứng với từng loại ở `docker system df`. Image có hai mức: chỉ lớp sót, hoặc mọi image không dùng. */
+export const DOCKER_PRUNE_BY_KIND: Record<DockerDiskKind, readonly DockerPruneKind[]> = {
+  images: ['dangling-images', 'unused-images'],
+  containers: ['containers'],
+  volumes: ['volumes'],
+  cache: ['cache'],
+  other: []
+}
+
+const PRUNE: Record<DockerPruneKind, string> = {
+  containers: 'container prune',
+  'dangling-images': 'image prune',
+  'unused-images': 'image prune -a',
+  cache: 'builder prune',
+  volumes: 'volume prune'
+}
+
+/**
+ * Lệnh dọn — để user DÁN vào terminal, app KHÔNG BAO GIỜ tự chạy (CLAUDE.md mục 4), và renderer
+ * phải hỏi xác nhận trước khi đưa vào clipboard. Cố ý KHÔNG có `-f`: thiếu nó Docker tự hỏi lại
+ * "Are you sure?" trong terminal, tức là còn một chốt nữa ngay tại máy sắp bị xoá. `sudo` thường
+ * (không `-n`) vì trong terminal có người gõ mật khẩu được.
+ */
+export function dockerPruneCommand(kind: DockerPruneKind, sudo: boolean): string | null {
+  const sub = Object.prototype.hasOwnProperty.call(PRUNE, kind) ? PRUNE[kind] : undefined
+  if (!sub) return null
+  return `${sudo ? 'sudo ' : ''}docker ${sub}`
 }

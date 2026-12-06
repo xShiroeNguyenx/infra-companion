@@ -5,6 +5,28 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.5] — 2026-12-05
+
+### Added
+
+- **Docker: follow a container's log live.** Open a container's logs and click **Follow live**: new lines appear as the container writes them, like `docker logs -f`, without leaving the tab. **Stop** ends it; so does closing the log, choosing another host or leaving the view. The newest 2,000 lines are kept.
+- **Docker: see what is using the disk.** A new **Disk usage** view next to *Containers* shows how much space Docker takes on the host and how much of it can be freed, split into images, containers, volumes and build cache, and lists the images from largest to smallest with the untagged ones marked.
+  - **Clean-up commands to copy.** Each part has a button that copies the matching `docker … prune` command. The app never runs it: it first shows the command and what it will delete — with a stronger warning for volumes, which hold data — and you paste it into a terminal on the host yourself.
+- **Processes: a parent–child tree.** Switch from **List** to **Tree** to see which process started which. Each branch shows the CPU or memory of the whole branch and how many processes are in it, so you can tell that a pool of workers is the heavy part even when no single worker is. Branches open and close, the heaviest branch comes first, and filtering keeps the parents of what you searched for.
+- **Infra office: bulk runs and file transfers appear as people.** A bulk command puts a figure with a lightning mark at every host it runs on; it stays a few seconds after it finishes and turns red where the command failed. An SFTP session that is transferring files carries a box, and the desk details say how many files and how far along.
+- **Infra office: Replay.** Click **Replay** to go back in time: a timeline of the last hour, 6 hours, 24 hours or 7 days shows how much happened in each slot and where something ended in an error. Click a slot and the floor plan shows who was working on which machine then; click a desk to read the commands you ran, the calls an AI made and the jobs that ran there. It is built from the history the app already keeps, so SFTP, VNC and bulk runs — which are not recorded — are not in it.
+
+### Changed
+
+- **Processes now reads every process on the machine**, not only the 60 heaviest. *CPU by user* and *RAM by user* therefore add up over the whole machine. The list shows the first 100 rows with a **Show all** link. On a machine with more than 5,000 processes the app says that the list was cut.
+
+### Security
+
+- **Updated two libraries used by the packaging tools** (`tar` and `minimatch`), which clears the remaining known security advisories in them. One low-impact advisory is left, in a library that only the packaging tool uses and in a code path the build does not go through. None of this is part of the installed app.
+- **The app is now built and tested on Node 24**, the same major version as the runtime inside the app. The tests that need the built-in SQLite module used to be skipped on the build servers; they now run before every release.
+
+---
+
 ## [0.6.4] — 2026-12-05
 
 ### Added

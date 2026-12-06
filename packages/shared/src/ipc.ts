@@ -153,6 +153,8 @@ export const IPC = {
   DOCKER_LIST: 'docker:list',
   DOCKER_ACTION: 'docker:action',
   DOCKER_LOGS: 'docker:logs',
+  DOCKER_FOLLOW: 'docker:follow',
+  DOCKER_DISK: 'docker:disk',
 
   // F55 — theo dõi bất đồng bộ master ↔ slave (MySQL/MariaDB)
   REPL_LIST_PAIRS: 'repl:list-pairs',

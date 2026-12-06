@@ -26,7 +26,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Cùng major với Node mà Electron đóng kèm (app chạy trên đó), và có sẵn `node:sqlite`
+          # nên các bộ test của vault/store KHÔNG còn tự bỏ qua như trên Node 20.
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies

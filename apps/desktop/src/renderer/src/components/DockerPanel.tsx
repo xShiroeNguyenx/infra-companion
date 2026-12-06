@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  DOCKER_FOLLOW_MAX_LINES,
+  DOCKER_PRUNE_BY_KIND,
+  appendLogLines,
+  dockerDiskTotals,
+  dockerPruneCommand,
   dockerShellCommand,
   dockerSummary,
   dockerTone,
+  formatDockerBytes,
   groupDockerContainers,
   type DockerActionDto,
   type DockerContainerDto,
+  type DockerDiskKind,
+  type DockerDiskResultDto,
   type DockerErrorCode,
+  type DockerPruneKind,
   type DockerSummary,
   type DockerTone
 } from '@infra/shared'
@@ -42,6 +51,53 @@ const SUDO_KEY = 'infra.docker.sudoHosts'
 /** Quét fleet: mỗi host một kết nối SSH + ~2 giây `docker stats` — 4 luồng là đủ nhanh mà không dồn gate. */
 const FLEET_CONCURRENCY = 4
 const LOG_TAIL = 200
+/** Bảng image: hiện chừng này dòng nặng nhất trước, phần còn lại sau một nút bấm. */
+const IMAGES_SHOWN = 30
+
+const DISK_KEY: Partial<Record<DockerDiskKind, I18nKey>> = {
+  images: 'docker.diskImages',
+  containers: 'docker.diskContainers',
+  volumes: 'docker.diskVolumes',
+  cache: 'docker.diskCache'
+}
+/** Màu theo LOẠI. Cố ý không dùng vàng/đỏ: trên màn này vàng đã có nghĩa "có thể thu hồi". */
+const DISK_BG: Record<DockerDiskKind, string> = {
+  images: 'bg-accent',
+  containers: 'bg-success',
+  volumes: 'bg-[#a78bfa]',
+  cache: 'bg-edge-strong',
+  other: 'bg-subtle'
+}
+const PRUNE_LABEL: Record<DockerPruneKind, I18nKey> = {
+  containers: 'docker.pruneContainers',
+  'dangling-images': 'docker.pruneDangling',
+  'unused-images': 'docker.pruneUnused',
+  cache: 'docker.pruneCache',
+  volumes: 'docker.pruneVolumes'
+}
+const PRUNE_WARN: Record<DockerPruneKind, I18nKey> = {
+  containers: 'docker.pruneContainersWarn',
+  'dangling-images': 'docker.pruneDanglingWarn',
+  'unused-images': 'docker.pruneUnusedWarn',
+  cache: 'docker.pruneCacheWarn',
+  volumes: 'docker.pruneVolumesWarn'
+}
+
+/**
+ * Khung log có hai chế độ: `tail` (một lượt, N dòng cuối) và `follow` (`docker logs -f`, dòng
+ * về liên tục cho tới khi user dừng). `live` chỉ có nghĩa ở `follow`.
+ */
+interface LogPane {
+  name: string
+  mode: 'tail' | 'follow'
+  /** Chế độ tail: nguyên văn output; null = đang tải. */
+  text: string | null
+  /** Chế độ follow: tối đa `DOCKER_FOLLOW_MAX_LINES` dòng mới nhất. */
+  lines: string[]
+  live: 'starting' | 'live' | 'ended'
+  /** Vì sao luồng dừng (lỗi kết nối, mã thoát khác 0) — để trống khi user tự dừng. */
+  note?: string
+}
 
 function loadSudoHosts(): Set<string> {
   try {
@@ -84,9 +140,14 @@ function Meter({ value, max }: { value: number | null; max: number }) {
  * F06 — Trình duyệt Docker. Hai chế độ trong một tab:
  *
  *  - **Một host**: container gom theo compose project, ô đếm theo mức (bấm để lọc), CPU/RAM từ
- *    `docker stats`, start/stop/restart có xác nhận, xem log, và nút vào shell.
+ *    `docker stats`, start/stop/restart có xác nhận, xem log (một lượt hoặc theo dõi trực tiếp),
+ *    nút vào shell; và màn **Dung lượng** (`docker system df` + image nặng nhất) kèm lệnh dọn.
  *  - **Cả fleet**: mỗi host một ô với số container đang chạy / có sự cố — bấm ô để vào host đó.
  *    Quét chỉ chạy khi user bấm: nó mở một kết nối SSH tới TỪNG host.
+ *
+ * Lệnh dọn (`docker … prune`) chỉ được CHÉP, và phải qua hộp xác nhận trước khi vào clipboard —
+ * app không bao giờ tự chạy lệnh xoá. Theo dõi log là một lệnh chạy dài: nó PHẢI dừng khi đóng
+ * khung, đổi host, đổi màn hoặc gỡ component (`stopFollow`), không thì `docker logs -f` chạy mồ côi.
  *
  * App không tự chạy gì ngoài lệnh đọc. Vào shell là CHÉP lệnh `docker exec -it …` rồi mở terminal
  * tới host, không tự gõ hộ: với host có login script, lúc tab báo "đã kết nối" có thể vẫn đang ở
@@ -107,20 +168,75 @@ export function DockerPanel() {
   const [busy, setBusy] = useState(false)
   const [sudoHosts, setSudoHosts] = useState<Set<string>>(loadSudoHosts)
   const [confirm, setConfirm] = useState<{ container: DockerContainerDto; action: DockerActionDto } | null>(null)
-  const [logs, setLogs] = useState<{ name: string; text: string | null } | null>(null)
+  const [logs, setLogs] = useState<LogPane | null>(null)
   const [fleet, setFleet] = useState<Record<string, FleetCell>>({})
   const [scanning, setScanning] = useState(false)
+  const [view, setView] = useState<'containers' | 'disk'>('containers')
+  const [disk, setDisk] = useState<DockerDiskResultDto | null>(null)
+  const [diskBusy, setDiskBusy] = useState(false)
+  const [allImages, setAllImages] = useState(false)
+  const [prune, setPrune] = useState<DockerPruneKind | null>(null)
   const gen = useRef(0)
   const fleetGen = useRef(0)
+  const diskGen = useRef(0)
+  /** Phiên `docker logs -f` đang mở (id do main cấp). Ref chứ không phải state: callback sự kiện cần giá trị MỚI NHẤT. */
+  const followId = useRef<string | null>(null)
+  const followGen = useRef(0)
+  const logBox = useRef<HTMLPreElement>(null)
+  const logPane = useRef<HTMLDivElement>(null)
+  /** Đang bám đáy khung log? User cuộn lên để đọc thì thôi không kéo xuống nữa. */
+  const stick = useRef(true)
 
-  // Tab bị đóng giữa lúc quét: bỏ kết quả về sau, không setState trên component đã gỡ
+  /** Dừng phiên theo dõi (nếu có). Gọi được nhiều lần; cũng huỷ luôn một lượt mở còn đang dở. */
+  const stopFollow = (): void => {
+    followGen.current += 1
+    const id = followId.current
+    followId.current = null
+    if (id) void window.infra.logTail.stop(id)
+  }
+
+  // Tab bị đóng giữa lúc quét: bỏ kết quả về sau, không setState trên component đã gỡ.
+  // Phiên theo dõi log thì phải DỪNG thật — nó là một lệnh đang chạy trên server.
   useEffect(
     () => () => {
       gen.current += 1
       fleetGen.current += 1
+      diskGen.current += 1
+      followGen.current += 1
+      if (followId.current) void window.infra.logTail.stop(followId.current)
+      followId.current = null
     },
     []
   )
+
+  // Dòng log về qua kênh sự kiện chung với công cụ xem log (F30) — lọc theo id của phiên mình mở
+  useEffect(
+    () =>
+      window.infra.logTail.onEvent((event) => {
+        if (followId.current === null || event.id !== followId.current) return
+        if (event.kind === 'lines') {
+          const incoming = event.lines.map((line) => line.text)
+          setLogs((cur) => (cur?.mode === 'follow' ? { ...cur, lines: appendLogLines(cur.lines, incoming) } : cur))
+          return
+        }
+        followId.current = null
+        const note = event.error ?? (event.code !== null && event.code !== 0 ? `exit ${event.code}` : undefined)
+        setLogs((cur) => (cur?.mode === 'follow' ? { ...cur, live: 'ended', note } : cur))
+      }),
+    []
+  )
+
+  // Bám đáy khi có dòng mới — trừ khi user đã cuộn lên
+  useEffect(() => {
+    const el = logBox.current
+    if (el && logs?.mode === 'follow' && stick.current) el.scrollTop = el.scrollHeight
+  }, [logs])
+
+  // Khung log nằm dưới bảng container: mở cho container khác thì kéo nó vào tầm nhìn
+  const logName = logs?.name
+  useEffect(() => {
+    if (logName) logPane.current?.scrollIntoView({ block: 'nearest' })
+  }, [logName])
 
   const host = hosts.find((h) => h.id === hostId)
   const groupName = (groupId: string | null): string => groups.find((g) => g.id === groupId)?.name ?? ''
@@ -169,13 +285,60 @@ export function DockerPanel() {
     }
   }
 
-  const pickHost = (hid: string): void => {
+  const loadDisk = async (hid = hostId, sudo = sudoHosts.has(hid)): Promise<void> => {
+    if (!hid) return
+    const my = ++diskGen.current
+    setDiskBusy(true)
+    try {
+      const res = await window.infra.docker.disk(hid, sudo)
+      if (my === diskGen.current) setDisk(res)
+    } catch (e) {
+      if (my === diskGen.current) setDisk({ ok: false, usage: [], images: [], error: e instanceof Error ? e.message : String(e) })
+    } finally {
+      if (my === diskGen.current) setDiskBusy(false)
+    }
+  }
+
+  /** Tải lại màn đang xem. Màn còn lại bị bỏ dữ liệu cũ để lần mở sau tự tải với đúng host/sudo. */
+  const reload = (hid = hostId, sudo = sudoHosts.has(hid), v = view): void => {
+    if (v === 'disk') {
+      gen.current += 1
+      setBusy(false)
+      setRows(null)
+      setError(null)
+      void loadDisk(hid, sudo)
+    } else {
+      diskGen.current += 1
+      setDiskBusy(false)
+      setDisk(null)
+      void load(hid, sudo)
+    }
+  }
+
+  const pickHost = (hid: string, v = view): void => {
+    stopFollow()
+    gen.current += 1
+    diskGen.current += 1
     setHostId(hid)
     setRows(null)
+    setDisk(null)
+    setBusy(false)
+    setDiskBusy(false)
+    setAllImages(false)
     setTone(null)
     setLogs(null)
     setError(null)
-    if (hid) void load(hid)
+    if (hid) reload(hid, sudoHosts.has(hid), v)
+  }
+
+  const pickView = (v: 'containers' | 'disk'): void => {
+    if (v === view) return
+    // Khung log chỉ hiện ở màn Container — rời màn thì dừng theo dõi, không để lệnh chạy khuất mắt
+    pauseFollow()
+    setView(v)
+    if (!hostId) return
+    if (v === 'disk' && disk === null && !diskBusy) void loadDisk()
+    if (v === 'containers' && rows === null && !busy) void load()
   }
 
   const runAction = async (container: DockerContainerDto, action: DockerActionDto): Promise<void> => {
@@ -192,14 +355,54 @@ export function DockerPanel() {
   }
 
   const openLogs = async (name: string): Promise<void> => {
-    setLogs({ name, text: null })
+    stopFollow()
+    setLogs({ name, mode: 'tail', text: null, lines: [], live: 'ended' })
+    const put = (text: string): void => setLogs((cur) => (cur?.name === name && cur.mode === 'tail' ? { ...cur, text } : cur))
     try {
       const res = await window.infra.docker.logs(hostId, name, LOG_TAIL, sudoHosts.has(hostId))
-      const body = res.stdout || res.stderr || res.error || t('docker.logsEmpty')
-      setLogs((cur) => (cur?.name === name ? { name, text: body } : cur))
+      put(res.stdout || res.stderr || res.error || t('docker.logsEmpty'))
     } catch (e) {
-      setLogs((cur) => (cur?.name === name ? { name, text: e instanceof Error ? e.message : String(e) } : cur))
+      put(e instanceof Error ? e.message : String(e))
     }
+  }
+
+  const startFollow = async (name: string): Promise<void> => {
+    stopFollow()
+    const my = followGen.current
+    stick.current = true
+    setLogs({ name, mode: 'follow', text: null, lines: [], live: 'starting' })
+    const end = (note: string): void => setLogs((cur) => (cur?.name === name && cur.mode === 'follow' ? { ...cur, live: 'ended', note } : cur))
+    try {
+      const res = await window.infra.docker.follow(hostId, name, LOG_TAIL, sudoHosts.has(hostId))
+      if (my !== followGen.current) {
+        // Trong lúc chờ mở, user đã đóng khung / đổi host / mở container khác: phiên vừa tạo không
+        // còn ai nghe — dừng ngay, không để `docker logs -f` chạy mồ côi trên server
+        if (res.ok) void window.infra.logTail.stop(res.id)
+        return
+      }
+      if (!res.ok) return end(res.error)
+      followId.current = res.id
+      setLogs((cur) => (cur?.name === name && cur.mode === 'follow' ? { ...cur, live: 'live' } : cur))
+    } catch (e) {
+      if (my === followGen.current) end(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  /** Dừng theo dõi nhưng giữ những dòng đã về để đọc tiếp. */
+  function pauseFollow(): void {
+    stopFollow()
+    setLogs((cur) => (cur?.mode === 'follow' && cur.live !== 'ended' ? { ...cur, live: 'ended', note: undefined } : cur))
+  }
+
+  const closeLogs = (): void => {
+    stopFollow()
+    setLogs(null)
+  }
+
+  const copyPrune = (kind: DockerPruneKind): void => {
+    const command = dockerPruneCommand(kind, sudoHosts.has(hostId))
+    if (!command) return
+    void navigator.clipboard.writeText(command).then(() => push(t('docker.pruneCopied', { command }), 'info'))
   }
 
   const openShell = (name: string): void => {
@@ -269,7 +472,32 @@ export function DockerPanel() {
       return rank(a.id) - rank(b.id) || a.label.localeCompare(b.label, undefined, { numeric: true })
     })
 
-  const errorKey = error?.code ? ERROR_KEY[error.code] : undefined
+  const diskError = disk && !disk.ok ? { text: disk.error ?? 'unknown', code: disk.errorCode } : null
+  const diskTotals = dockerDiskTotals(disk?.usage ?? [])
+  const images = (disk?.images ?? []).filter((i) => !needle || `${i.repository}:${i.tag}`.toLowerCase().includes(needle) || i.id.toLowerCase().includes(needle))
+  const imageMax = Math.max(1, ...images.map((i) => i.sizeBytes ?? 0))
+  const shownImages = allImages ? images : images.slice(0, IMAGES_SHOWN)
+  const pruneCommand = prune ? dockerPruneCommand(prune, sudoHosts.has(hostId)) : null
+
+  const renderError = (err: { text: string; code?: DockerErrorCode }) => {
+    const key = err.code ? ERROR_KEY[err.code] : undefined
+    return (
+      <div className="border-danger/60 mb-3 rounded border px-3 py-2 text-xs">
+        <p className="text-danger">{key ? t(key) : err.text}</p>
+        {key && <p className="text-subtle mt-1 font-mono text-[10px] break-all">{err.text}</p>}
+        {err.code === 'permission' && !sudoHosts.has(hostId) && (
+          <Button className="mt-2 !px-2 !py-1 !text-xs" onClick={() => reload(hostId, setSudo(hostId, true).has(hostId))}>
+            {t('docker.trySudo')}
+          </Button>
+        )}
+        {err.code === 'sudo-password' && sudoHosts.has(hostId) && (
+          <Button className="mt-2 !px-2 !py-1 !text-xs" onClick={() => reload(hostId, setSudo(hostId, false).has(hostId))}>
+            {t('docker.dropSudo')}
+          </Button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -284,7 +512,10 @@ export function DockerPanel() {
                 type="button"
                 role="tab"
                 aria-selected={mode === m}
-                onClick={() => setMode(m)}
+                onClick={() => {
+                  if (m !== 'host') pauseFollow()
+                  setMode(m)
+                }}
                 className={`cursor-pointer px-3 py-1 ${mode === m ? 'bg-accent-soft/60 text-accent-fg' : 'text-muted hover:bg-hover'}`}
               >
                 {t(m === 'host' ? 'docker.modeHost' : 'docker.modeFleet')}
@@ -302,10 +533,24 @@ export function DockerPanel() {
                   </option>
                 ))}
               </Select>
+              <div className="border-edge flex overflow-hidden rounded border text-xs" role="tablist">
+                {(['containers', 'disk'] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === v}
+                    onClick={() => pickView(v)}
+                    className={`cursor-pointer px-3 py-1 ${view === v ? 'bg-accent-soft/60 text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                  >
+                    {t(v === 'containers' ? 'docker.viewContainers' : 'docker.viewDisk')}
+                  </button>
+                ))}
+              </div>
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder={t('docker.filterPh')}
+                placeholder={t(view === 'disk' ? 'docker.filterImagesPh' : 'docker.filterPh')}
                 className="border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-40 flex-1 rounded border px-2 py-1 text-xs outline-none"
               />
               <label className="text-muted flex cursor-pointer items-center gap-1.5 text-xs" title={t('docker.sudoHint')}>
@@ -314,14 +559,15 @@ export function DockerPanel() {
                   disabled={!hostId}
                   checked={sudoHosts.has(hostId)}
                   onChange={(e) => {
-                    const next = setSudo(hostId, e.target.checked)
-                    void load(hostId, next.has(hostId))
+                    // Lệnh theo dõi đang chạy được dựng với lựa chọn sudo CŨ — dừng, user mở lại nếu cần
+                    pauseFollow()
+                    reload(hostId, setSudo(hostId, e.target.checked).has(hostId))
                   }}
                 />
                 sudo
               </label>
-              <Button className="!px-2 !py-1 !text-xs" disabled={!hostId || busy} onClick={() => void load()} title={t('docker.refresh')}>
-                {busy ? '…' : '↻'}
+              <Button className="!px-2 !py-1 !text-xs" disabled={!hostId || busy || diskBusy} onClick={() => reload()} title={t('docker.refresh')}>
+                {busy || diskBusy ? '…' : '↻'}
               </Button>
             </>
           )}
@@ -345,36 +591,9 @@ export function DockerPanel() {
         </div>
 
         {/* ════ Một host ════ */}
-        {mode === 'host' && (
+        {mode === 'host' && view === 'containers' && (
           <>
-            {error && (
-              <div className="border-danger/60 mb-3 rounded border px-3 py-2 text-xs">
-                <p className="text-danger">{errorKey ? t(errorKey) : error.text}</p>
-                {errorKey && <p className="text-subtle mt-1 font-mono text-[10px] break-all">{error.text}</p>}
-                {error.code === 'permission' && !sudoHosts.has(hostId) && (
-                  <Button
-                    className="mt-2 !px-2 !py-1 !text-xs"
-                    onClick={() => {
-                      const next = setSudo(hostId, true)
-                      void load(hostId, next.has(hostId))
-                    }}
-                  >
-                    {t('docker.trySudo')}
-                  </Button>
-                )}
-                {error.code === 'sudo-password' && sudoHosts.has(hostId) && (
-                  <Button
-                    className="mt-2 !px-2 !py-1 !text-xs"
-                    onClick={() => {
-                      const next = setSudo(hostId, false)
-                      void load(hostId, next.has(hostId))
-                    }}
-                  >
-                    {t('docker.dropSudo')}
-                  </Button>
-                )}
-              </div>
-            )}
+            {error && renderError(error)}
 
             {summary.total > 0 && (
               <div className="mb-2">
@@ -513,23 +732,209 @@ export function DockerPanel() {
             ))}
 
             {logs && (
-              <div className="border-edge mt-2 rounded border">
-                <div className="border-edge bg-panel flex items-center gap-2 border-b px-2 py-1">
+              <div ref={logPane} className="border-edge mt-2 rounded border">
+                <div className="border-edge bg-panel flex flex-wrap items-center gap-2 border-b px-2 py-1">
                   <span className="text-subtle min-w-0 flex-1 truncate font-mono text-[10px]">
-                    docker logs --tail {LOG_TAIL} {logs.name}
+                    docker logs {logs.mode === 'follow' ? '-f ' : ''}--tail {LOG_TAIL} {logs.name}
                   </span>
-                  <button type="button" className="text-subtle hover:text-content cursor-pointer text-xs" title={t('docker.refresh')} onClick={() => void openLogs(logs.name)}>
-                    ↻
-                  </button>
-                  <button type="button" className="text-subtle hover:text-content cursor-pointer text-xs" onClick={() => setLogs(null)}>
+                  {logs.mode === 'follow' && (
+                    <span className={`flex items-center gap-1 text-[10px] ${logs.live === 'live' ? 'text-success' : 'text-subtle'}`}>
+                      {logs.live === 'live' && <span className="bg-success inline-block size-1.5 rounded-full" />}
+                      {t(logs.live === 'live' ? 'docker.followLive' : logs.live === 'starting' ? 'docker.followStarting' : 'docker.followEnded')}
+                    </span>
+                  )}
+                  {logs.mode === 'follow' && logs.live !== 'ended' ? (
+                    <button type="button" className="border-edge text-muted hover:text-content cursor-pointer rounded border px-1.5 py-0.5 text-[10px]" onClick={pauseFollow}>
+                      ⏸ {t('docker.followStop')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="border-edge text-muted hover:text-content cursor-pointer rounded border px-1.5 py-0.5 text-[10px]"
+                      title={t('docker.followHint')}
+                      onClick={() => void startFollow(logs.name)}
+                    >
+                      ▶ {t('docker.follow')}
+                    </button>
+                  )}
+                  {logs.mode === 'tail' && (
+                    <button type="button" className="text-subtle hover:text-content cursor-pointer text-xs" title={t('docker.refresh')} onClick={() => void openLogs(logs.name)}>
+                      ↻
+                    </button>
+                  )}
+                  <button type="button" className="text-subtle hover:text-content cursor-pointer text-xs" onClick={closeLogs}>
                     ✕
                   </button>
                 </div>
-                <pre className="text-muted max-h-72 overflow-auto p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap select-text">{logs.text ?? '…'}</pre>
+                <pre
+                  ref={logBox}
+                  onScroll={(e) => {
+                    const el = e.currentTarget
+                    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+                  }}
+                  className="text-muted max-h-72 overflow-auto p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap select-text"
+                >
+                  {logs.mode === 'tail'
+                    ? (logs.text ?? '…')
+                    : logs.lines.length > 0
+                      ? logs.lines.join('\n')
+                      : logs.live === 'starting'
+                        ? '…'
+                        : logs.live === 'live'
+                          ? t('docker.followWaiting')
+                          : ''}
+                </pre>
+                {logs.mode === 'follow' && (logs.note || logs.lines.length >= DOCKER_FOLLOW_MAX_LINES) && (
+                  <div className="border-edge text-subtle border-t px-2 py-1 text-[10px]">
+                    {logs.note && <span className="text-danger mr-2 font-mono break-all">{logs.note}</span>}
+                    {logs.lines.length >= DOCKER_FOLLOW_MAX_LINES && t('docker.followCapped', { n: DOCKER_FOLLOW_MAX_LINES })}
+                  </div>
+                )}
               </div>
             )}
 
             <p className="text-subtle mt-3 max-w-4xl text-[10px] leading-relaxed">{t('docker.note')}</p>
+          </>
+        )}
+
+        {/* ════ Một host — dung lượng ════ */}
+        {mode === 'host' && view === 'disk' && (
+          <>
+            {diskError && renderError(diskError)}
+            {disk === null && (
+              <p className="text-subtle border-edge rounded border px-3 py-8 text-center text-xs">{t(diskBusy ? 'docker.diskLoading' : 'docker.diskPick')}</p>
+            )}
+
+            {disk?.ok && (
+              <>
+                <div className="border-edge bg-input mb-2 rounded border px-3 py-2">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="text-content text-lg leading-none font-semibold tabular-nums">{formatDockerBytes(diskTotals.sizeBytes)}</span>
+                    <span className="text-muted text-[11px]">{t('docker.diskTotal')}</span>
+                    <span className="text-warning ml-auto text-sm font-medium tabular-nums">{formatDockerBytes(diskTotals.reclaimBytes)}</span>
+                    <span className="text-muted text-[11px]">{t('docker.diskReclaim')}</span>
+                  </div>
+                  <div className="bg-app mt-2 flex h-2 overflow-hidden rounded-sm">
+                    {disk.usage.map(
+                      (u) =>
+                        (u.sizeBytes ?? 0) > 0 && (
+                          <div
+                            key={u.label}
+                            className={`h-full ${DISK_BG[u.kind]}`}
+                            style={{ width: `${((u.sizeBytes ?? 0) / Math.max(1, diskTotals.sizeBytes)) * 100}%` }}
+                            title={`${DISK_KEY[u.kind] ? t(DISK_KEY[u.kind]!) : u.label}: ${formatDockerBytes(u.sizeBytes)}`}
+                          />
+                        )
+                    )}
+                  </div>
+                </div>
+
+                <div className="mb-3 grid gap-2 @2xl:grid-cols-2 @5xl:grid-cols-4">
+                  {disk.usage.map((u) => {
+                    const size = u.sizeBytes ?? 0
+                    const reclaim = Math.min(size, u.reclaimBytes ?? 0)
+                    const kindKey = DISK_KEY[u.kind]
+                    return (
+                      <div key={u.label} className="border-edge bg-input flex flex-col gap-1.5 rounded border px-2.5 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`inline-block size-2 shrink-0 rounded-sm ${DISK_BG[u.kind]}`} />
+                          <span className="text-content min-w-0 truncate text-xs font-medium">{kindKey ? t(kindKey) : u.label}</span>
+                          {u.total !== null && (
+                            <span className="text-subtle ml-auto text-[10px] whitespace-nowrap tabular-nums">
+                              {t('docker.diskInUse', { active: u.active ?? '?', total: u.total })}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-content text-base leading-none font-semibold tabular-nums">{formatDockerBytes(u.sizeBytes)}</span>
+                        {/* Phần vàng = Docker cho là bỏ được; phần còn lại đang có container dùng */}
+                        <span className="bg-app flex h-1.5 overflow-hidden rounded-sm">
+                          {size > 0 && <span className="bg-edge-strong h-full" style={{ width: `${((size - reclaim) / size) * 100}%` }} />}
+                          {size > 0 && reclaim > 0 && <span className="bg-warning h-full" style={{ width: `${(reclaim / size) * 100}%` }} />}
+                        </span>
+                        <span className={`text-[11px] tabular-nums ${reclaim > 0 ? 'text-warning' : 'text-subtle'}`}>
+                          {u.reclaimBytes === null ? '—' : t('docker.diskReclaimOf', { size: formatDockerBytes(u.reclaimBytes) })}
+                        </span>
+                        <div className="mt-auto flex flex-wrap gap-1 pt-0.5">
+                          {DOCKER_PRUNE_BY_KIND[u.kind].map((kind) => (
+                            <button
+                              key={kind}
+                              type="button"
+                              onClick={() => setPrune(kind)}
+                              title={dockerPruneCommand(kind, sudoHosts.has(hostId)) ?? undefined}
+                              className="border-edge text-muted hover:text-content hover:bg-hover cursor-pointer rounded border px-1.5 py-0.5 text-[10px]"
+                            >
+                              📋 {t(PRUNE_LABEL[kind])}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {disk.images.length > 0 && (
+                  <div className="border-edge mb-2 overflow-hidden rounded border">
+                    <div className="bg-panel border-edge flex items-center gap-2 border-b px-2.5 py-1.5">
+                      <span className="text-content text-xs font-medium">{t('docker.imagesTitle')}</span>
+                      <span className="text-subtle ml-auto text-[10px] tabular-nums">
+                        {images.length === disk.images.length ? images.length : `${images.length}/${disk.images.length}`}
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[560px] table-fixed text-[11px]">
+                        <colgroup>
+                          <col />
+                          <col className="w-[110px]" />
+                          <col className="hidden w-[130px] @3xl:table-column" />
+                          <col className="w-[200px]" />
+                        </colgroup>
+                        <thead className="text-subtle text-left">
+                          <tr>
+                            <th className="px-2 py-1 font-medium">{t('docker.colImage')}</th>
+                            <th className="px-2 py-1 font-medium">ID</th>
+                            <th className="hidden px-2 py-1 font-medium @3xl:table-cell">{t('docker.colCreated')}</th>
+                            <th className="px-2 py-1 text-right font-medium">{t('docker.colSize')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-edge/60 divide-y">
+                          {shownImages.map((i, index) => (
+                            <tr key={`${i.id}:${i.repository}:${i.tag}:${index}`} className="hover:bg-hover">
+                              <td className="px-2 py-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className={`truncate font-mono ${i.dangling ? 'text-subtle' : 'text-content'}`} title={`${i.repository}:${i.tag}`}>
+                                    {i.repository}
+                                    <span className="text-subtle">:{i.tag}</span>
+                                  </span>
+                                  {i.dangling && <span className="border-warning/60 text-warning shrink-0 rounded border px-1 text-[9px]">{t('docker.imgDangling')}</span>}
+                                </div>
+                              </td>
+                              <td className="text-subtle truncate px-2 py-1 font-mono">{i.id.replace(/^sha256:/, '').slice(0, 12)}</td>
+                              <td className="text-subtle hidden truncate px-2 py-1 @3xl:table-cell">{i.created || '—'}</td>
+                              <td className="px-2 py-1">
+                                <div className="flex items-center justify-end gap-1.5 font-mono">
+                                  <span className="text-content whitespace-nowrap">{formatDockerBytes(i.sizeBytes)}</span>
+                                  <span className="bg-edge inline-block h-1.5 w-20 shrink-0 overflow-hidden rounded-sm">
+                                    <span className="bg-accent block h-full rounded-sm" style={{ width: `${((i.sizeBytes ?? 0) / imageMax) * 100}%` }} />
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {images.length === 0 && <p className="text-subtle px-3 py-4 text-center text-xs">{t('procs.empty')}</p>}
+                    {!allImages && images.length > IMAGES_SHOWN && (
+                      <button type="button" className="text-muted hover:text-content hover:bg-hover border-edge w-full cursor-pointer border-t px-2 py-1 text-[11px]" onClick={() => setAllImages(true)}>
+                        {t('docker.imgShowAll', { n: images.length })}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            <p className="text-subtle mt-3 max-w-4xl text-[10px] leading-relaxed">{t('docker.diskNote')}</p>
           </>
         )}
 
@@ -549,7 +954,8 @@ export function DockerPanel() {
                     type="button"
                     onClick={() => {
                       setMode('host')
-                      pickHost(h.id)
+                      setView('containers')
+                      pickHost(h.id, 'containers')
                     }}
                     title={cell.status === 'error' ? cell.error : undefined}
                     className={`bg-input hover:bg-hover flex cursor-pointer flex-col gap-1 rounded border px-2.5 py-2 text-left ${
@@ -603,6 +1009,27 @@ export function DockerPanel() {
             void runAction(c.container, c.action)
           }}
           onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {prune && pruneCommand && (
+        <ConfirmModal
+          title={t('docker.pruneTitle')}
+          message={
+            <>
+              <code className="bg-app text-content block rounded px-2 py-1 font-mono text-xs break-all select-text">{pruneCommand}</code>
+              <div className="mt-2">{t(PRUNE_WARN[prune])}</div>
+              <div className="text-muted mt-2 text-xs">{t('docker.pruneNote', { host: host?.label ?? '' })}</div>
+              {isProduction && <div className="text-danger mt-2 font-medium">{t('docker.confirmProduction')}</div>}
+            </>
+          }
+          confirmLabel={t('docker.pruneCopy')}
+          onConfirm={() => {
+            const kind = prune
+            setPrune(null)
+            copyPrune(kind)
+          }}
+          onCancel={() => setPrune(null)}
         />
       )}
     </div>
