@@ -144,7 +144,7 @@ export function FilePane({
           onKeyDown={(e) => {
             if (e.key === 'Enter') void pane.navigate(pathInput.trim())
           }}
-          className="min-w-0 flex-1 rounded border border-edge bg-input px-2 py-0.5 font-mono text-[11px] text-content outline-none focus:border-accent"
+          className="ui-field min-w-0 flex-1 rounded border border-edge bg-input px-2 py-0.5 font-mono text-[11px] text-content outline-none focus:border-accent"
         />
         <PaneButton title={t('sftp.up')} onClick={() => void pane.navigate(parentPath(pane.path))}>
           ↑
@@ -170,7 +170,7 @@ export function FilePane({
               if (e.key === 'Enter') void submitPrompt()
               if (e.key === 'Escape') setPrompt(null)
             }}
-            className="min-w-0 flex-1 rounded border border-edge-strong bg-input px-2 py-0.5 text-[11px] text-content outline-none focus:border-accent"
+            className="ui-field min-w-0 flex-1 rounded border border-edge-strong bg-input px-2 py-0.5 text-[11px] text-content outline-none focus:border-accent"
           />
           <PaneButton title={t('sftp.ok')} onClick={() => void submitPrompt()}>✓</PaneButton>
           <PaneButton title={t('common.cancel')} onClick={() => setPrompt(null)}>✕</PaneButton>

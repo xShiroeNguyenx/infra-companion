@@ -43,11 +43,9 @@ interface HostSession {
  * balancer, câu hỏi thật là "lỗi 500 đang nổ ở máy nào" — tail từng máy một không trả lời được.
  * Bộ lọc áp lên NỘI DUNG dòng (không tính prefix), nên `/500/` không khớp nhầm vào tên máy.
  *
- * `embedded` = nhúng vào tab/trang (bỏ khung popup). `fill` = vùng log lấp đầy chiều cao còn lại
- * của chỗ nhúng thay vì tính theo `100vh` — cần cho panel đáy Workbench (cao 120–600px, không phải
- * cả cửa sổ). Chỉ có ý nghĩa khi `embedded`.
+ * `embedded` = nhúng vào tab/trang (bỏ khung popup).
  */
-export function LogTailModal({ onClose, embedded, fill }: { onClose?: () => void; embedded?: boolean; fill?: boolean }) {
+export function LogTailModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const t = useT()
   const allHosts = useDataStore((s) => s.hosts)
   // useMemo: lọc lại mỗi render là mảng mới → `hostLabel` đổi → effect onEvent bên dưới huỷ/đăng ký lại mỗi render
@@ -170,7 +168,7 @@ export function LogTailModal({ onClose, embedded, fill }: { onClose?: () => void
       headerExtra={embedded ? undefined : <OpenInTabButton kind="log-tail" onDone={onClose} />}
     >
       {/* Trong tab thì dùng hết chiều rộng — log dài, càng rộng càng đỡ phải cuộn ngang */}
-      <div className={embedded ? (fill ? 'flex h-full w-full flex-col' : 'w-full') : 'w-[760px] max-w-full'}>
+      <div className={embedded ? 'w-full' : 'w-[760px] max-w-full'}>
         <div className="mb-2 flex items-center gap-2">
           {/* Chọn NHIỀU máy: nút mở danh sách tick — <select multiple> vừa xấu vừa không hiện được số đã chọn */}
           <div className="relative shrink-0">
@@ -309,7 +307,7 @@ export function LogTailModal({ onClose, embedded, fill }: { onClose?: () => void
             setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 24)
           }}
           className={`border-edge bg-app overflow-auto rounded border p-2 font-mono text-[11px] leading-relaxed ${
-            embedded ? (fill ? 'min-h-0 flex-1' : 'h-[calc(100vh-16rem)]') : 'h-96'
+            embedded ? 'h-[calc(100vh-16rem)]' : 'h-96'
           }`}
         >
           {shown.length === 0 ? (

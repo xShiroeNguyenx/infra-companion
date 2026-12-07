@@ -140,7 +140,7 @@ export function KeyRotateModal({ onClose, embedded }: { onClose?: () => void; em
           </>
         )}
 
-        <div className="border-edge bg-input mb-2 max-h-48 overflow-y-auto rounded border p-2">
+        <div className="ui-well border-edge bg-input mb-2 max-h-48 overflow-y-auto rounded border p-2">
           {hosts.map((h) => (
             <label key={h.id} className="hover:bg-hover flex items-center gap-2 rounded px-2 py-1 text-xs select-none">
               <input type="checkbox" checked={selected.has(h.id)} onChange={() => toggle(h.id)} disabled={busy} />
@@ -152,7 +152,7 @@ export function KeyRotateModal({ onClose, embedded }: { onClose?: () => void; em
         </div>
 
         {queue.ids.length > 0 && (
-          <div className="border-edge bg-input mb-2 rounded border px-3 py-2">
+          <div className="ui-well border-edge bg-input mb-2 rounded border px-3 py-2">
             {/* Tên bước ghi MỘT lần ở đầu, thẳng cột với các nút bên dưới */}
             <div className={`${TRACK_GRID} text-subtle mb-1 text-[10px]`}>
               <span className="font-semibold tracking-wider uppercase">{t('rotate.progress', { done: results.length, total: queue.ids.length })}</span>

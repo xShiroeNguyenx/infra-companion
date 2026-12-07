@@ -71,7 +71,7 @@ export function KnownHostsModal({ onClose, embedded }: { onClose?: () => void; e
             {shown.map((entry) => (
               <div
                 key={entry.id}
-                className="border-edge bg-input mb-1.5 flex items-center gap-2 rounded border px-3 py-2"
+                className="ui-well border-edge bg-input mb-1.5 flex items-center gap-2 rounded border px-3 py-2"
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-content truncate text-xs font-medium">

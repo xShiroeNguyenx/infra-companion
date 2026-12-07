@@ -82,7 +82,7 @@ export function TunnelsTopology({
   )
 
   return (
-    <div className="border-edge bg-panel relative flex items-stretch rounded-lg border px-3" style={{ height }}>
+    <div className="ui-panel border-edge bg-panel relative flex items-stretch rounded-lg border px-3" style={{ height }}>
       {/* ── máy này ── */}
       <div className="relative w-28 shrink-0">
         <DiagramCaption>{t('tunnel.diagThisPc')}</DiagramCaption>

@@ -151,7 +151,7 @@ export function AiModal({
       </p>
 
       {answer ? (
-        <div className="border-edge bg-input rounded border p-3">
+        <div className="ui-well border-edge bg-input rounded border p-3">
           <MiniMarkdown source={answer.text} />
           {answer.command && (
             <div className="border-edge mt-2 border-t pt-2">
@@ -209,7 +209,7 @@ export function AiModal({
    */
   const composer = (
     <>
-      <div className="border-edge-strong bg-input focus-within:border-accent rounded-xl border px-2.5 pt-2 pb-1.5 transition-colors">
+      <div className="ui-field border-edge-strong bg-input focus-within:border-accent rounded-xl border px-2.5 pt-2 pb-1.5 transition-colors">
         <textarea
           ref={inputRef}
           value={input}

@@ -74,7 +74,7 @@ export function KeysModal({ onClose, embedded }: { onClose?: () => void; embedde
             {keys.map((key) => (
               <div
                 key={key.id}
-                className="flex min-w-0 items-center gap-2 rounded border border-edge bg-input px-3 py-2"
+                className="ui-well flex min-w-0 items-center gap-2 rounded border border-edge bg-input px-3 py-2"
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm text-content">{key.label}</div>

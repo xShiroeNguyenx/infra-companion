@@ -121,7 +121,7 @@ export function ToolsMenu({
           }}
           placeholder={t('menu.searchTools')}
           aria-label={t('menu.searchTools')}
-          className="border-edge bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2 py-1 text-[11px] outline-none"
+          className="ui-field border-edge bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2 py-1 text-[11px] outline-none"
         />
       </div>
 

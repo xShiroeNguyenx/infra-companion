@@ -198,7 +198,7 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('procs.filterPh')}
-            className="border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none"
+            className="ui-field border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none"
           />
           <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted select-none">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
@@ -214,7 +214,7 @@ export function ProcessesModal({ onClose, embedded }: { onClose?: () => void; em
 
         {/* Ai đang ăn CPU / RAM — theo cột đang sắp xếp. Bấm một user để lọc bảng theo user đó. */}
         {userParts.length > 0 && userTotal > 0 && (
-          <div className="border-edge bg-input mb-2 rounded border px-2 py-1.5">
+          <div className="ui-well border-edge bg-input mb-2 rounded border px-2 py-1.5">
             <div className="text-subtle mb-1 flex items-baseline gap-2 text-[10px]">
               <span className="font-semibold tracking-wider uppercase">{t(sortBy === 'cpu' ? 'procs.byUserCpu' : 'procs.byUserMem')}</span>
               <span className="min-w-0 flex-1 truncate">{t('procs.byUserNote', { n: rows?.length ?? 0 })}</span>

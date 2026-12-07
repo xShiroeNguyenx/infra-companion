@@ -108,7 +108,7 @@ export function RevealSecretModal({
           </>
         ) : (
           <>
-            <div className="mb-2 rounded border border-edge bg-input px-3 py-2">
+            <div className="ui-well mb-2 rounded border border-edge bg-input px-3 py-2">
               <div className="font-mono text-sm break-all select-all">{value}</div>
             </div>
             <p className="mb-3 text-[11px] text-warning/90">{t('reveal.autoHide', { n: remaining })}</p>

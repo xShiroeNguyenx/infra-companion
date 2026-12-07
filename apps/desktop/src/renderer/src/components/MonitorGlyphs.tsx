@@ -1,0 +1,174 @@
+import type { ReactNode } from 'react'
+
+/**
+ * Icon nét của hộp "Monitoring Dashboard" (chọn host + ngưỡng). Vẽ bằng `currentColor` nên theme nào
+ * cũng tự ăn màu chữ, nơi gọi đặt màu nhấn bằng `style={{ color }}`. Lưới 24×24, nét 1.8.
+ */
+export type MonGlyphId =
+  | 'pulse'
+  | 'layers'
+  | 'warn'
+  | 'cpu'
+  | 'ram'
+  | 'disk'
+  | 'bolt'
+  | 'net'
+  | 'webhook'
+  | 'link'
+  | 'save'
+  | 'external'
+  | 'grid'
+  | 'list'
+  | 'search'
+  | 'info'
+  | 'term'
+  | 'folder'
+  | 'check'
+  | 'dash'
+  | 'chevron'
+  | 'up'
+  | 'down'
+  | 'send'
+
+const dot = (cx: number, cy: number, r = 1.1): ReactNode => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
+
+const PATHS: Record<MonGlyphId, ReactNode> = {
+  pulse: <path d="M2.5 12h4l2.2-5.5 4.3 11 2.6-7.5 1.6 2h4.3" />,
+  layers: (
+    <>
+      <path d="M12 3.5 3 8l9 4.5L21 8z" />
+      <path d="m3 12.2 9 4.5 9-4.5" />
+      <path d="m3 16.4 9 4.5 9-4.5" />
+    </>
+  ),
+  warn: (
+    <>
+      <path d="M12 3.5 2.5 20h19z" />
+      <path d="M12 9.8v4.6" />
+      {dot(12, 17.2)}
+    </>
+  ),
+  cpu: (
+    <>
+      <rect x="6.5" y="6.5" width="11" height="11" rx="1.8" />
+      <rect x="9.6" y="9.6" width="4.8" height="4.8" rx="0.8" />
+      <path d="M10 3v3.5M14 3v3.5M10 17.5V21M14 17.5V21M3 10h3.5M3 14h3.5M17.5 10H21M17.5 14H21" />
+    </>
+  ),
+  ram: (
+    <>
+      <rect x="2.5" y="6.5" width="19" height="9.5" rx="1.6" />
+      <path d="M6 9.5v3.5M9.5 9.5v3.5M14.5 9.5v3.5M18 9.5v3.5" />
+      <path d="M5 16v2.8M8.5 16v2.8M12 16v2.8M15.5 16v2.8M19 16v2.8" />
+    </>
+  ),
+  disk: (
+    <>
+      <ellipse cx="12" cy="6" rx="7.5" ry="2.8" />
+      <path d="M4.5 6v12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V6" />
+      <path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8" />
+    </>
+  ),
+  bolt: <path d="M13.5 2.5 5 13.5h6.2L10.5 21.5 19 10.5h-6.2z" />,
+  net: (
+    <>
+      <circle cx="12" cy="5" r="2.3" />
+      <circle cx="5" cy="18.5" r="2.3" />
+      <circle cx="19" cy="18.5" r="2.3" />
+      <path d="M12 7.3v4.2M12 11.5 6.6 16.8M12 11.5l5.4 5.3" />
+    </>
+  ),
+  webhook: (
+    <>
+      <path d="M9.2 7.6a3.2 3.2 0 1 1 4.6 2.9l2.9 5.3" />
+      <path d="M5.4 12.6a3.2 3.2 0 1 0 4.2 4.6h6.2" />
+      <path d="M18.6 16.6a3.2 3.2 0 1 0-1.9-5.8L13.6 5.3" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+      <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+    </>
+  ),
+  save: (
+    <>
+      <path d="M5 3.5h11l3.5 3.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z" />
+      <path d="M7.5 3.5v4.5h7.5V3.5" />
+      <rect x="7" y="13" width="10" height="7.5" rx="0.8" />
+    </>
+  ),
+  external: (
+    <>
+      <path d="M14 3.5h6.5V10" />
+      <path d="m20.5 3.5-9 9" />
+      <path d="M18 14v5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V8a1.5 1.5 0 0 1 1.5-1.5H10" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      {dot(4.5, 6, 1.3)}
+      {dot(4.5, 12, 1.3)}
+      {dot(4.5, 18, 1.3)}
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5" />
+      {dot(12, 7.8)}
+    </>
+  ),
+  term: (
+    <>
+      <rect x="2.5" y="4.5" width="19" height="15" rx="2" />
+      <path d="m7 9.5 3 2.5-3 2.5M12.5 15H17" />
+    </>
+  ),
+  folder: <path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  dash: <path d="M6.5 12h11" />,
+  chevron: <path d="m9 6 6 6-6 6" />,
+  up: <path d="m7 14.5 5-5 5 5" />,
+  down: <path d="m7 9.5 5 5 5-5" />,
+  send: (
+    <>
+      <path d="M21 3 10.5 13.5" />
+      <path d="M21 3 14.5 21l-4-7.5L3 9.5z" />
+    </>
+  )
+}
+
+export function MonGlyph({ id, size = 16, className = '' }: { readonly id: MonGlyphId; readonly size?: number; readonly className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+      aria-hidden
+    >
+      {PATHS[id]}
+    </svg>
+  )
+}

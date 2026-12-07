@@ -87,7 +87,7 @@ export function WorkspacesModal({ onClose, embedded }: { onClose?: () => void; e
                         if (e.key === 'Enter') commitRename()
                         if (e.key === 'Escape') setEditingId(null)
                       }}
-                      className="border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-1.5 py-1 text-sm outline-none"
+                      className="ui-field border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-1.5 py-1 text-sm outline-none"
                     />
                   ) : (
                     <>

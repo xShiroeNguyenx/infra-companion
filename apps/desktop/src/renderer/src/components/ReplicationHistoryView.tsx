@@ -114,7 +114,7 @@ export function ReplicationHistoryView({ pairId, pairName }: { pairId: string; p
 
       <div className="flex flex-col gap-1.5">
         {(runs ?? []).map((run) => (
-          <div key={run.id} className="border-edge bg-panel rounded border">
+          <div key={run.id} className="ui-panel border-edge bg-panel rounded border">
             <div className="hover:bg-hover/40 flex items-center gap-2 px-2 py-1.5">
               <button className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left" onClick={() => void openRun(run)}>
                 <span className="text-content shrink-0 font-mono text-[11px]">

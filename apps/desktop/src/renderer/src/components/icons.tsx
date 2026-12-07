@@ -284,8 +284,8 @@ export function NavGlyph({ id, size = 20 }: { id: string; size?: number }) {
   )
 }
 
-/** Icon nhỏ cạnh tên nhóm công cụ (panel Công cụ). */
-export function CategoryGlyph({ id }: { id: string }) {
+/** Icon cạnh tên nhóm công cụ (panel Công cụ 16px, tiêu đề nhóm ở tab Tất cả tính năng lớn hơn). */
+export function CategoryGlyph({ id, size = 16 }: { id: string; size?: number }) {
   const body: Record<string, ReactNode> = {
     session: (
       <>
@@ -316,7 +316,7 @@ export function CategoryGlyph({ id }: { id: string }) {
     )
   }
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0" {...LINE} strokeWidth={1.9}>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0" {...LINE} strokeWidth={1.9}>
       {body[id] ?? <circle cx="12" cy="12" r="6" />}
     </svg>
   )

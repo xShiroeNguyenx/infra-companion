@@ -132,7 +132,7 @@ export function CompareView() {
         </div>
       )}
 
-      <div className="border-edge bg-input mb-2 grid max-h-32 grid-cols-3 gap-x-3 gap-y-0.5 overflow-y-auto rounded border p-2">
+      <div className="ui-well border-edge bg-input mb-2 grid max-h-32 grid-cols-3 gap-x-3 gap-y-0.5 overflow-y-auto rounded border p-2">
         {hosts.map((h) => (
           <label key={h.id} className="text-content flex cursor-pointer items-center gap-1.5 text-xs select-none">
             <input type="checkbox" checked={selected.has(h.id)} onChange={() => toggle(h.id)} />
@@ -150,7 +150,7 @@ export function CompareView() {
           setResults(null)
         }}
         placeholder={t('compare.pathPh')}
-        className="border-edge-strong bg-input text-content placeholder-subtle focus:border-accent mb-2 w-full rounded border px-2 py-1.5 font-mono text-xs outline-none"
+        className="ui-field border-edge-strong bg-input text-content placeholder-subtle focus:border-accent mb-2 w-full rounded border px-2 py-1.5 font-mono text-xs outline-none"
       />
 
       {/* Lịch sử đường dẫn đã compare — bấm để điền lại */}
@@ -358,7 +358,7 @@ function GroupView({ results }: { results: FileResult[] }) {
             </div>
             <div className="text-muted flex flex-wrap gap-1.5 px-2.5 py-1.5">
               {g.map((r) => (
-                <span key={r.hostId} className="border-edge bg-input rounded border px-1.5 py-0.5">
+                <span key={r.hostId} className="ui-well border-edge bg-input rounded border px-1.5 py-0.5">
                   {r.label}
                 </span>
               ))}

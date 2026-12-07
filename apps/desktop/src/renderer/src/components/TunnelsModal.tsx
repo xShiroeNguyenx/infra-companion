@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import { groupRows, type TunnelRuleDto, type TunnelStatus, type TunnelType } from '@infra/shared'
+import { type TunnelRuleDto, type TunnelStatus, type TunnelType } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { pinnedFirst, useTunnelFavoritesStore } from '../stores/favorites'
 import { Button, ConfirmModal, Field, ModalOrPanel, Select, TextInput } from './ui'
 import { BoltIcon } from './icons'
 import { OpenInTabButton } from './OpenInTabButton'
 import { TunnelsTopology } from './TunnelsTopology'
-import { ServerIcon } from './diagram'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 
@@ -42,6 +41,94 @@ const STATUS_DOT: Record<TunnelStatus, string> = {
 const routeOf = (r: Pick<TunnelRuleDto, 'type' | 'bindPort' | 'destHost' | 'destPort'>): string =>
   r.type === 'D' ? `SOCKS5 :${r.bindPort}` : `:${r.bindPort} → ${r.destHost}:${r.destPort}`
 
+/** Route kèm địa chỉ nghe khi KHÔNG phải loopback (`0.0.0.0:8080 → …` là mở cho cả mạng — phải thấy). */
+const fullRouteOf = (r: TunnelRuleDto): string => {
+  const bindHost = r.bindHost && r.bindHost !== '127.0.0.1' && r.bindHost !== 'localhost' ? r.bindHost : ''
+  return r.type === 'D' ? `SOCKS5 ${bindHost}:${r.bindPort}` : `${bindHost}:${r.bindPort} → ${r.destHost}:${r.destPort}`
+}
+
+/**
+ * Nút lục giác của danh sách gọn: viền + nền theo `--tone`, icon ở giữa. Vẽ bằng SVG (không
+ * clip-path) để viền đi đúng theo cạnh lục giác. Neon thêm quầng sáng (main.css `.ui-hexbtn`).
+ */
+function HexButton({ tone, title, pressed, onClick, children }: { tone: string; title: string; pressed?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className="ui-hexbtn relative grid h-7 w-[34px] shrink-0 place-items-center"
+      style={{ ['--tone' as string]: tone } as React.CSSProperties}
+    >
+      <svg viewBox="0 0 34 28" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+        <polygon points="8.5,1.5 25.5,1.5 32.5,14 25.5,26.5 8.5,26.5 1.5,14" strokeWidth="1.4" strokeLinejoin="round" />
+      </svg>
+      <span className="relative flex">{children}</span>
+    </button>
+  )
+}
+
+/**
+ * Nút Chạy/Dừng tròn có vòng trạng thái: tắt = vòng mờ + ▶; đang chạy = vòng sáng kín + ■;
+ * đang khởi động = cung vàng quay; lỗi = vòng đỏ + ▶ (bấm để thử lại). Vòng nói TRẠNG THÁI,
+ * không phải tiến độ — tunnel không có "đi được bao nhiêu phần trăm".
+ */
+function PlayButton({ status, title, onClick }: { status: TunnelStatus; title: string; onClick: () => void }) {
+  const running = status === 'active' || status === 'starting'
+  const tone = status === 'error' ? 'var(--c-danger)' : status === 'starting' ? 'var(--c-warning)' : 'var(--c-success)'
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      data-status={status}
+      className="ui-playbtn relative grid size-[30px] shrink-0 place-items-center rounded-full"
+      style={{ ['--tone' as string]: tone } as React.CSSProperties}
+    >
+      <svg viewBox="0 0 32 32" className="absolute inset-0 size-full" aria-hidden>
+        <circle cx="16" cy="16" r="13" strokeWidth="2" className="ui-playbtn-track" />
+        {status !== 'stopped' && (
+          <circle
+            cx="16"
+            cy="16"
+            r="13"
+            fill="none"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeDasharray={status === 'starting' ? '22 60' : '82 0'}
+            className={`ui-playbtn-ring ${status === 'starting' ? 'ui-playbtn-spin' : ''}`}
+          />
+        )}
+      </svg>
+      <svg viewBox="0 0 16 16" width="13" height="13" className="relative" aria-hidden style={{ fill: 'color-mix(in srgb, var(--tone) 80%, white)' }}>
+        {running ? <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" /> : <path d="M5 2.8v10.4a.6.6 0 0 0 .9.5l8-5.2a.6.6 0 0 0 0-1L5.9 2.3a.6.6 0 0 0-.9.5z" />}
+      </svg>
+    </button>
+  )
+}
+
+const GLYPH = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+
+/** Icon nét cho ba nút lục giác: sửa (bánh răng), chi tiết (cột sóng), xoá (thùng rác). */
+function HexGlyph({ id }: { id: 'edit' | 'details' | 'delete' }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden {...GLYPH}>
+      {id === 'edit' && (
+        <>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3.5v2.2M12 18.3v2.2M4.6 7.75l1.9 1.1M17.5 15.15l1.9 1.1M4.6 16.25l1.9-1.1M17.5 8.85l1.9-1.1" />
+          <circle cx="12" cy="12" r="6.6" />
+        </>
+      )}
+      {id === 'details' && <path d="M6 19v-4M10.7 19v-7.5M15.3 19V8.5M20 19V5" />}
+      {id === 'delete' && <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12M10.2 11v5.5M13.8 11v5.5" />}
+    </svg>
+  )
+}
+
 /**
  * Tunnel Dashboard: danh sách rule + trạng thái runtime + form thêm rule.
  *
@@ -69,6 +156,8 @@ export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => v
   const [confirmDelete, setConfirmDelete] = useState<TunnelRuleDto | null>(null)
   /** null = form đang TẠO MỚI; có giá trị = đang SỬA rule này (saveTunnel nhận id → UPDATE). */
   const [editingId, setEditingId] = useState<string | null>(null)
+  /** Bản gọn: tunnel đang mở dòng Chi tiết (route đầy đủ, host, lỗi) — một dòng một lúc. */
+  const [detailsId, setDetailsId] = useState<string | null>(null)
 
   const activeCount = tunnels.filter((rule) => tunnelStates[rule.id]?.status === 'active').length
   const hostLabel = (id: string): string => hosts.find((h) => h.id === id)?.label ?? t('tunnel.hostDeleted')
@@ -133,10 +222,8 @@ export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => v
     }
   }
 
-  /** Nút của một tunnel (ghim · tự bật · chạy/dừng · sửa · xoá) — dùng chung cho danh sách lẫn sơ đồ. */
-  const renderActions = (rule: TunnelRuleDto): React.ReactNode => {
-    const state = tunnelStates[rule.id]?.status ?? 'stopped'
-    const running = state === 'active' || state === 'starting'
+  /** ★ ghim + ⚡ tự bật — dùng chung cho mọi kiểu nút bên dưới. */
+  const renderToggles = (rule: TunnelRuleDto): React.ReactNode => {
     const pinned = favIds.includes(rule.id)
     return (
       <>
@@ -175,6 +262,52 @@ export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => v
       >
         <BoltIcon filled={rule.autoStart} />
       </button>
+      </>
+    )
+  }
+
+  /**
+   * Bản gọn (panel đáy): nút tròn Chạy/Dừng + ba nút lục giác Sửa · Chi tiết · Xoá — chỉ icon cho
+   * vừa hai cột; tên nút nằm ở tooltip + aria-label.
+   */
+  const renderIconActions = (rule: TunnelRuleDto, detailsOpen: boolean): React.ReactNode => {
+    const status = tunnelStates[rule.id]?.status ?? 'stopped'
+    const running = status === 'active' || status === 'starting'
+    return (
+      <span className="flex shrink-0 items-center gap-1">
+        {renderToggles(rule)}
+        <span className="mx-0.5">
+          <PlayButton
+            status={status}
+            title={running ? t('tunnel.stop') : t('tunnel.start')}
+            onClick={() => void (running ? stopTunnel(rule.id) : startTunnel(rule.id))}
+          />
+        </span>
+        <HexButton tone="var(--tone-blue)" title={t('tunnel.edit')} onClick={() => openEdit(rule)}>
+          <HexGlyph id="edit" />
+        </HexButton>
+        <HexButton
+          tone="var(--tone-violet)"
+          title={t('tunnel.details')}
+          pressed={detailsOpen}
+          onClick={() => setDetailsId(detailsOpen ? null : rule.id)}
+        >
+          <HexGlyph id="details" />
+        </HexButton>
+        <HexButton tone="var(--c-danger)" title={t('common.delete')} onClick={() => setConfirmDelete(rule)}>
+          <HexGlyph id="delete" />
+        </HexButton>
+      </span>
+    )
+  }
+
+  /** Nút của một tunnel (ghim · tự bật · chạy/dừng · sửa · xoá) — dùng chung cho danh sách lẫn sơ đồ. */
+  const renderActions = (rule: TunnelRuleDto): React.ReactNode => {
+    const state = tunnelStates[rule.id]?.status ?? 'stopped'
+    const running = state === 'active' || state === 'starting'
+    return (
+      <>
+      {renderToggles(rule)}
       <Button
         type="button"
         variant={running ? 'default' : 'primary'}
@@ -240,41 +373,48 @@ export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => v
                   {t('tunnel.new')}
                 </Button>
               </div>
-              <div className="grid items-start gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))' }}>
-                {groupRows(ordered, (rule) => rule.hostId).map((group) => {
-                  const statuses = group.items.map((rule) => tunnelStates[rule.id]?.status ?? 'stopped')
-                  const live = statuses.includes('active')
-                  return (
-                    <div key={group.key} className={`bg-input min-w-0 rounded border ${live ? 'border-success/60' : 'border-edge'}`}>
-                      <div className="border-edge flex items-center gap-2 border-b px-2 py-1">
-                        <ServerIcon live={live} />
-                        <span className="text-content min-w-0 flex-1 truncate text-xs font-medium" title={hostLabel(group.key)}>
-                          {hostLabel(group.key)}
-                        </span>
-                        <span className="text-subtle shrink-0 text-[10px]">{t('tunnel.ruleCount', { n: group.items.length })}</span>
-                      </div>
-                      {group.items.map((rule) => {
+              {/* MỘT danh sách chia 2 cột (đọc hết cột trái rồi sang phải), không gom theo host nữa:
+                  khối theo host làm panel thấp này phải cuộn ngang lẫn dọc, và host ít tunnel bỏ
+                  trắng gần hết khối. Tên host vẫn còn, mờ, ngay sau tên tunnel. Hẹp thì về 1 cột. */}
+              <div className="ui-tunlist border-edge bg-input divide-edge/70 grid divide-y overflow-hidden rounded-md border @2xl:grid-cols-2 @2xl:divide-x @2xl:divide-y-0">
+                {[ordered.slice(0, Math.ceil(ordered.length / 2)), ordered.slice(Math.ceil(ordered.length / 2))]
+                  .filter((half) => half.length > 0)
+                  .map((half, col) => (
+                    <div key={col} className="divide-edge/70 min-w-0 divide-y">
+                      {half.map((rule) => {
                         const status = tunnelStates[rule.id]?.status ?? 'stopped'
                         const detail = tunnelStates[rule.id]?.detail
                         const route = routeOf(rule)
+                        const open = detailsId === rule.id
                         return (
-                          <div key={rule.id} className="hover:bg-hover flex min-w-0 items-center gap-1.5 px-2 py-0.5">
-                            <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} />
-                            <span className="border-edge-strong text-muted shrink-0 rounded border px-1 font-mono text-[10px] leading-4" title={t(TYPE_KEY[rule.type])}>
-                              {rule.type}
-                            </span>
-                            {/* Một dòng: tên, lỗi (nếu có) thay chỗ route. Route đầy đủ nằm ở tooltip. */}
-                            <span className={`min-w-0 flex-1 truncate text-xs ${detail ? 'text-danger' : 'text-content'}`} title={detail ? `${route} — ${detail}` : route}>
-                              {rule.label || route}
-                              {detail ? ` — ${detail}` : ''}
-                            </span>
-                            {renderActions(rule)}
+                          <div key={rule.id} className="min-w-0">
+                            <div className="hover:bg-hover flex min-w-0 items-center gap-1.5 px-2.5 py-1">
+                              <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} />
+                              <span className="border-edge-strong text-muted shrink-0 rounded border px-1 font-mono text-[10px] leading-4" title={t(TYPE_KEY[rule.type])}>
+                                {rule.type}
+                              </span>
+                              {/* Tên (lỗi thay chỗ tên khi có) + host mờ. Route đầy đủ ở tooltip và ở Chi tiết. */}
+                              <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={detail ? `${route} — ${detail}` : `${hostLabel(rule.hostId)} · ${route}`}>
+                                <span className={`min-w-0 truncate text-xs ${detail ? 'text-danger' : 'text-content'}`}>
+                                  {rule.label || route}
+                                  {detail ? ` — ${detail}` : ''}
+                                </span>
+                                <span className="text-subtle min-w-0 shrink-[2] truncate text-[10px]">{hostLabel(rule.hostId)}</span>
+                              </span>
+                              {renderIconActions(rule, open)}
+                            </div>
+                            {open && (
+                              <div className="text-subtle space-y-0.5 pr-3 pb-2 pl-9 text-[11px]">
+                                <div className="text-muted font-mono">{fullRouteOf(rule)}</div>
+                                <div>{t('dashboard.tunnelVia', { host: hostLabel(rule.hostId) })}</div>
+                                {detail && <div className="text-danger break-words">{detail}</div>}
+                              </div>
+                            )}
                           </div>
                         )
                       })}
                     </div>
-                  )
-                })}
+                  ))}
               </div>
             </div>
           )}

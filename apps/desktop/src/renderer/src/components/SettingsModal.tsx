@@ -249,7 +249,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
   const themeOptions: Array<{ value: ThemeMode; label: string; swatch: string }> = [
     { value: 'dark', label: t('settings.themeDark'), swatch: '#0b0e14' },
-    { value: 'light', label: t('settings.themeLight'), swatch: '#f4f5f7' }
+    { value: 'light', label: t('settings.themeLight'), swatch: '#f4f5f7' },
+    { value: 'neon', label: t('settings.themeNeon'), swatch: 'linear-gradient(135deg, #8b5cf6, #22d3ee)' }
   ]
 
   // Theme Navigator: Dashboard mặc định tắt, "home" là mục menu đang nhớ (thường Hosts) — nhãn
@@ -379,7 +380,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 </Field>
 
                 <Field label={t('settings.theme')}>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     {themeOptions.map((opt) => (
                       <button
                         key={opt.value}

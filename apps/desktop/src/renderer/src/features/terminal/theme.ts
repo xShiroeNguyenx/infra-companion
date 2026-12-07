@@ -58,8 +58,17 @@ export const lightTerminalTheme: ITheme = {
   brightWhite: '#8c959f'
 }
 
+/** Theme Neon — bảng ANSI của dark, chỉ đổi nền/con trỏ/vùng chọn cho khớp nền tím-xanh đêm của app. */
+export const neonTerminalTheme: ITheme = {
+  ...darkTerminalTheme,
+  background: '#0a0b1e',
+  cursor: '#a78bfa',
+  cursorAccent: '#0a0b1e',
+  selectionBackground: '#3b2d7a'
+}
+
 export function terminalTheme(mode: ThemeMode, transparent = false): ITheme {
-  const base = mode === 'light' ? lightTerminalTheme : darkTerminalTheme
+  const base = mode === 'light' ? lightTerminalTheme : mode === 'neon' ? neonTerminalTheme : darkTerminalTheme
   // Nền trong suốt khi có ảnh nền — cần allowTransparency=true ở Terminal
   return transparent ? { ...base, background: 'rgba(0,0,0,0)' } : base
 }

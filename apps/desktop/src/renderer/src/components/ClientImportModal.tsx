@@ -119,7 +119,7 @@ export function ClientImportModal({ onClose }: { onClose: () => void }) {
             {preview.drafts.length === 0 ? (
               <p className="text-subtle py-6 text-center text-xs">{t('clientImport.empty')}</p>
             ) : (
-              <div className="border-edge bg-panel max-h-80 overflow-y-auto rounded border">
+              <div className="ui-panel border-edge bg-panel max-h-80 overflow-y-auto rounded border">
                 {groups.map(([groupPath, indexes]) => (
                   <div key={groupPath || '__root'}>
                     <div className="text-subtle bg-input sticky top-0 px-3 py-1 text-[10px] font-semibold tracking-wider uppercase">

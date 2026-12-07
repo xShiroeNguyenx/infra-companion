@@ -11,7 +11,7 @@ export interface WorkbenchBottomMeta {
 
 export const WORKBENCH_BOTTOM_TABS_META: readonly WorkbenchBottomMeta[] = [
   { id: 'monitor', icon: '📊', titleKey: 'workbench.bottomMonitor' },
-  { id: 'log', icon: '🪵', titleKey: 'workbench.bottomLog' },
+  { id: 'mcp', icon: '🔌', titleKey: 'workbench.bottomMcp' },
   { id: 'tunnels', icon: '🔀', titleKey: 'workbench.bottomTunnels' }
 ]
 

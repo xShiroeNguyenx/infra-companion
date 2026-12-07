@@ -58,7 +58,7 @@ export function CronTimeline({ jobs, locale }: { jobs: readonly CronTimelineJob[
   const stripBg = { backgroundImage: 'linear-gradient(to right, var(--c-edge) 1px, transparent 1px)', backgroundSize: '12.5% 100%' }
 
   return (
-    <div className="border-edge bg-input mb-2 rounded border p-2">
+    <div className="ui-well border-edge bg-input mb-2 rounded border p-2">
       <div className="text-subtle mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
         <span className="min-w-0 flex-1">
           {t('cron.tlToday', { date: today.toLocaleDateString(locale, { weekday: 'long', day: '2-digit', month: '2-digit' }) })}

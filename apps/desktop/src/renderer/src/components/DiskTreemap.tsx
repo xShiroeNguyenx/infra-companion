@@ -71,7 +71,7 @@ export function DiskTreemap({
         <span className="text-subtle text-[10px] font-semibold tracking-wider uppercase">{t('disk.mapTitle')}</span>
         <span className="text-subtle min-w-0 flex-1 truncate text-[10px]">{t('disk.mapHint')}</span>
       </div>
-      <div className="border-edge bg-input relative aspect-[5/2] w-full max-w-[1100px] overflow-hidden rounded border">
+      <div className="ui-well border-edge bg-input relative aspect-[5/2] w-full max-w-[1100px] overflow-hidden rounded border">
         {rects.map((rect) => {
           const tile = tiles[rect.index]!
           const share = tile.sizeKb / sum

@@ -97,7 +97,7 @@ export function ReplicationTopology({
 
   return (
     <div className="overflow-x-auto">
-      <div className="border-edge bg-panel relative flex min-w-[640px] items-stretch rounded-lg border px-3" style={{ height }}>
+      <div className="ui-panel border-edge bg-panel relative flex min-w-[640px] items-stretch rounded-lg border px-3" style={{ height }}>
         {/* ── master ── */}
         <div className="relative w-60 shrink-0">
           <DiagramCaption>{t('repl.masterLabel')}</DiagramCaption>

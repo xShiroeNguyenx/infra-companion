@@ -66,7 +66,7 @@ export function HostMapModal({ onClose }: { onClose: () => void }) {
           {groups.map((g) => {
             const busy = busyGroupId === g.id
             return (
-              <div key={g.id} className="border-edge bg-input mb-2 rounded border p-3">
+              <div key={g.id} className="ui-well border-edge bg-input mb-2 rounded border p-3">
                 <div className="flex items-center gap-2">
                   <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{g.name}</span>
                   <span className="text-subtle shrink-0 text-[10px]">

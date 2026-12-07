@@ -57,7 +57,7 @@ export function NetToolboxModal({ onClose }: { onClose: () => void }) {
           {busy && <span className="self-center text-xs text-warning">{t('net.running')}</span>}
         </div>
 
-        <div className="min-h-32 rounded border border-edge bg-input p-3">
+        <div className="ui-well min-h-32 rounded border border-edge bg-input p-3">
           {tab === 'ping' && ping && (
             <div>
               <div className="mb-2 text-xs">

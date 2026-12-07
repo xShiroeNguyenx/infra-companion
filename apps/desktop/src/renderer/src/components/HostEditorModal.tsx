@@ -637,7 +637,7 @@ export function HostEditorModal({
                       }
                       placeholder={t('host.expectPh')}
                       title={t('host.expectTip')}
-                      className="w-24 shrink-0 rounded border border-edge-strong bg-input px-1.5 py-1 text-[11px] text-content outline-none focus:border-accent"
+                      className="ui-field w-24 shrink-0 rounded border border-edge-strong bg-input px-1.5 py-1 text-[11px] text-content outline-none focus:border-accent"
                     />
                     <input
                       type={step.secret ? 'password' : 'text'}
@@ -654,7 +654,7 @@ export function HostEditorModal({
                             : t('host.stepPwAsk')
                           : t('host.stepSendPh')
                       }
-                      className="min-w-0 flex-1 rounded border border-edge-strong bg-input px-1.5 py-1 font-mono text-[11px] text-content outline-none focus:border-accent"
+                      className="ui-field min-w-0 flex-1 rounded border border-edge-strong bg-input px-1.5 py-1 font-mono text-[11px] text-content outline-none focus:border-accent"
                     />
                     <label
                       className="flex shrink-0 items-center gap-1 text-[10px] text-subtle select-none"

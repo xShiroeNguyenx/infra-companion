@@ -55,7 +55,7 @@ export function SnippetsModal({ onClose, embedded }: { onClose?: () => void; emb
             {snippets.map((snippet) => (
               <div
                 key={snippet.id}
-                className="flex min-w-0 items-center gap-2 rounded border border-edge bg-input px-3 py-2"
+                className="ui-well flex min-w-0 items-center gap-2 rounded border border-edge bg-input px-3 py-2"
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs text-content">{snippet.label}</div>

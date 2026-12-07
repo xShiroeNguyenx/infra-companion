@@ -73,6 +73,917 @@
   color-scheme: light;
 }
 
+/* Neon — theme TUỲ CHỌN dựa trên dark: nền tím-xanh đêm, accent tím, thẻ có viền phát sáng
+   (xem khối "Bề mặt dùng chung" bên dưới). Mọi chỗ chỉ phân biệt light/không-light vẫn coi
+   neon là nền tối. */
+:root[data-theme='neon'] {
+  --c-app: #0a0b1e;
+  --c-panel: #0e0f27;
+  --c-elevated: #15173a;
+  --c-input: #0b0c22;
+  --c-hover: #1f2152;
+  --c-edge: #262a5c;
+  --c-edge-strong: #383c7e;
+  --c-content: #e9e9ff;
+  --c-muted: #a9abd9;
+  --c-subtle: #7376ad;
+  --c-accent: #8b5cf6;
+  --c-accent-hover: #7c3aed;
+  --c-accent-fg: #c4b5fd;
+  --c-accent-soft: #2e1f6b;
+  --c-danger: #f43f5e;
+  --c-warning: #f59e0b;
+  --c-success: #22c55e;
+  --term-bg: #0a0b1e;
+  color-scheme: dark;
+}
+:root[data-bg='on'][data-theme='neon'] {
+  --c-panel: rgba(14, 15, 39, 0.62);
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Bề mặt dùng chung (thẻ, nút lọc, nhãn trạng thái, hộp thoại, nút).
+   Component chỉ gắn class `ui-*`; MỖI THEME quyết định nó trông ra sao. Dark/Light giữ đúng
+   vẻ phẳng hiện có (viền mảnh, nền panel); Neon thêm gradient, viền màu và quầng sáng.
+   Màu nhấn của từng thẻ đi qua biến `--tone` (đặt inline), mặc định là accent — để thẻ
+   "agent" tím, "việc chạy nền" xanh ngọc, "tài nguyên" cam như ảnh mẫu mà không cần class riêng.
+   Quầng sáng chỉ ở THẺ, không ở từng dòng của bảng/danh sách dài: box-shadow trên hàng trăm
+   phần tử làm máy yếu cuộn giật.
+   ────────────────────────────────────────────────────────────────────────── */
+:root {
+  --tone-violet: #a855f7;
+  --tone-cyan: #22d3ee;
+  --tone-amber: #f59e0b;
+  --tone-blue: #3b82f6;
+  --tone-pink: #ec4899;
+}
+.ui-card {
+  border: 1px solid var(--c-edge);
+  border-radius: 0.375rem;
+  background: var(--c-panel);
+}
+.ui-card-head {
+  border-bottom: 1px solid var(--c-edge);
+}
+.ui-pill {
+  border: 1px solid var(--c-edge-strong);
+  border-radius: 9999px;
+  color: var(--c-muted);
+}
+.ui-pill:hover {
+  background: var(--c-hover);
+  color: var(--c-content);
+}
+.ui-pill[aria-pressed='true'] {
+  border-color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 22%, transparent);
+  color: var(--c-content);
+}
+.ui-status {
+  border: 1px solid color-mix(in srgb, var(--tone, var(--c-muted)) 45%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--tone, var(--c-muted)) 14%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--c-muted)) 70%, var(--c-content));
+}
+
+:root[data-theme='neon'] .ui-card {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 42%, transparent);
+  border-radius: 0.875rem;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--c-elevated) 86%, var(--tone, var(--c-accent))),
+    var(--c-panel) 72%
+  );
+  box-shadow:
+    0 0 22px -6px color-mix(in srgb, var(--tone, var(--c-accent)) 45%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
+}
+:root[data-theme='neon'] .ui-card-head {
+  border-bottom-color: color-mix(in srgb, var(--tone, var(--c-accent)) 25%, transparent);
+}
+:root[data-theme='neon'] .ui-pill {
+  border-color: color-mix(in srgb, var(--c-accent) 35%, var(--c-edge));
+  background: color-mix(in srgb, var(--c-elevated) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-pill[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--c-accent) 80%, white);
+  background: linear-gradient(135deg, var(--c-accent), color-mix(in srgb, var(--c-accent) 55%, var(--tone-blue)));
+  color: #fff;
+  box-shadow: 0 0 16px -2px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-status {
+  box-shadow: 0 0 8px -2px color-mix(in srgb, var(--tone, var(--c-muted)) 60%, transparent);
+}
+/* Dòng trong thẻ (`ui-row`): chỉ Neon đổi — Dark/Light giữ class Tailwind sẵn có của từng dòng.
+   Viền + nền ngả theo `--tone` của THẺ CHỨA nó (biến CSS thừa kế), nên dòng trong thẻ agent
+   tự tím, trong thẻ tunnel tự xanh ngọc. Quầng sáng chỉ khi hover/được chọn (xem ghi chú trên). */
+:root[data-theme='neon'] .ui-row {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 28%, var(--c-edge));
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--c-input) 90%, var(--tone, var(--c-accent)));
+}
+:root[data-theme='neon'] .ui-row:is(button, a):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 60%, transparent);
+  box-shadow: 0 0 14px -5px color-mix(in srgb, var(--tone, var(--c-accent)) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-row[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 85%, white);
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--tone, var(--c-accent)) 75%, transparent);
+}
+/* Nút gạt nhiều lựa chọn (Trực tiếp / Xem lại, khoảng thời gian) */
+:root[data-theme='neon'] .ui-seg {
+  border-color: color-mix(in srgb, var(--c-accent) 35%, var(--c-edge));
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--c-elevated) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-seg > :is([aria-selected='true'], [aria-pressed='true']) {
+  border-radius: 9999px;
+  background: linear-gradient(135deg, var(--c-accent), color-mix(in srgb, var(--c-accent) 55%, var(--tone-blue)));
+  color: #fff;
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-input {
+  border-color: color-mix(in srgb, var(--c-accent) 30%, var(--c-edge));
+  border-radius: 9999px;
+}
+/* Ba hook dưới đây gắn hàng loạt vào className viết tay ở mọi công cụ (ô nhập, khung nhóm, hộp
+   nội dung), nên CHỈ có rule Neon — Dark/Light không có dòng CSS nào cho chúng, trông y như cũ.
+   - `ui-field`: ô nhập / chọn / khung soạn tin. Rule này là CSS không layer nên thắng cả
+     `focus:border-accent` của Tailwind → phải tự viết lại trạng thái focus ở đây.
+   - `ui-panel`: khung nhóm nền panel (bảng, sơ đồ, trạng thái trống).
+   - `ui-well`: hộp lõm nền input (log, kết quả, danh sách chọn).
+   Bo góc chỉ đổi cho chỗ đang dùng `rounded`/`rounded-md` mặc định (`[class~=…]` khớp đúng TỪ),
+   chỗ đã chọn bo to hơn (`rounded-xl` của khung soạn tin) giữ nguyên. Không quầng sáng ở trạng
+   thái nghỉ: những hộp này lặp nhiều trên một trang, sáng cả loạt là rối mắt và nặng khi cuộn. */
+:root[data-theme='neon'] .ui-field {
+  border-color: color-mix(in srgb, var(--c-accent) 32%, var(--c-edge-strong));
+  background-color: color-mix(in srgb, var(--c-input) 92%, var(--c-accent));
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='neon'] .ui-field:is([class~='rounded'], [class~='rounded-md']) {
+  border-radius: 0.5rem;
+}
+:root[data-theme='neon'] .ui-field:is(:focus, :focus-within) {
+  border-color: color-mix(in srgb, var(--c-accent) 85%, white);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--c-accent) 20%, transparent),
+    0 0 14px -4px color-mix(in srgb, var(--c-accent) 65%, transparent);
+}
+:root[data-theme='neon'] .ui-panel {
+  border-color: color-mix(in srgb, var(--c-accent) 30%, var(--c-edge));
+  background: linear-gradient(165deg, color-mix(in srgb, var(--c-panel) 88%, var(--c-accent)), var(--c-panel) 65%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+}
+:root[data-theme='neon'] .ui-panel:is([class~='rounded'], [class~='rounded-md']) {
+  border-radius: 0.75rem;
+}
+:root[data-theme='neon'] .ui-well {
+  border-color: color-mix(in srgb, var(--c-accent) 22%, var(--c-edge));
+  background-color: color-mix(in srgb, var(--c-input) 94%, var(--c-accent));
+}
+:root[data-theme='neon'] .ui-well:is([class~='rounded'], [class~='rounded-md']) {
+  border-radius: 0.5rem;
+}
+/* Ô tick / radio / thanh trượt gốc của trình duyệt: lấy màu nhấn tím thay cho xanh mặc định */
+:root[data-theme='neon'] {
+  accent-color: var(--c-accent);
+}
+/* Thanh đo: gradient từ mờ tới đậm theo màu ngưỡng (`--tone` đặt inline) */
+:root[data-theme='neon'] .ui-meter {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 45%, transparent), var(--tone));
+}
+:root[data-theme='neon'] .ui-progress {
+  background: linear-gradient(90deg, var(--c-accent), var(--tone-cyan));
+}
+/* Tab "Tất cả tính năng" (FeaturesTabView) ở Neon: tên trang chữ chuyển màu, ô tìm bo tròn phát
+   sáng, ảnh trang trí mờ dần sang trái, tiêu đề nhóm có vạch sáng, thẻ công cụ ngả theo màu riêng. */
+/* Vệt sáng đầu trang nằm ở nền CẢ trang (tràn hết bề ngang), không ở khối đầu trang — khối đó
+   bị giới hạn bề rộng nên tô nền cho nó là lộ hai cạnh. */
+:root[data-theme='neon'] .ui-features {
+  background:
+    radial-gradient(1000px 260px at 72% 0, color-mix(in srgb, var(--c-accent) 17%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--c-elevated) 55%, transparent), transparent 140px),
+    var(--c-app);
+}
+:root[data-theme='neon'] .ui-features-banner {
+  mask-image: linear-gradient(to right, transparent 0, #000 22%, #000 88%, transparent), linear-gradient(to bottom, transparent 0, #000 24%, #000 88%, transparent);
+  mask-composite: intersect;
+}
+:root[data-theme='neon'] .ui-features-logo {
+  border-color: color-mix(in srgb, var(--c-accent) 60%, transparent);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--c-accent) 45%, var(--c-elevated)), var(--c-elevated));
+  box-shadow: 0 0 18px -3px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-features-title {
+  font-size: 1.6rem;
+  background: linear-gradient(90deg, #c4b5fd, #e879f9 70%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-theme='neon'] .ui-features-search {
+  border-radius: 9999px;
+  border-color: color-mix(in srgb, var(--c-accent) 45%, var(--c-edge));
+  background: color-mix(in srgb, var(--c-input) 85%, transparent);
+  box-shadow: 0 0 14px -6px color-mix(in srgb, var(--c-accent) 70%, transparent);
+  padding-block: 0.5rem;
+}
+:root[data-theme='neon'] .ui-features-search kbd {
+  border-color: color-mix(in srgb, var(--c-accent) 40%, var(--c-edge));
+  background: var(--c-elevated);
+  color: var(--c-muted);
+}
+:root[data-theme='neon'] .ui-features-cat {
+  border-bottom: 1px solid;
+  border-image: linear-gradient(90deg, color-mix(in srgb, var(--c-accent) 75%, transparent), color-mix(in srgb, var(--tone-cyan) 25%, transparent) 55%, transparent) 1;
+}
+:root[data-theme='neon'] .ui-features-cat-icon {
+  color: #c4b5fd;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c-accent) 80%, transparent));
+}
+:root[data-theme='neon'] .ui-features-cat-title {
+  font-size: 1.05rem;
+}
+:root[data-theme='neon'] .ui-feature {
+  border-radius: 0.75rem;
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 30%, var(--c-edge));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--c-elevated) 88%, var(--tone, var(--c-accent))), var(--c-panel) 70%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='neon'] .ui-feature:hover,
+:root[data-theme='neon'] .ui-feature[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 80%, white);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--c-elevated) 70%, var(--tone, var(--c-accent))), var(--c-panel) 78%);
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--tone, var(--c-accent)) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-feature-icon {
+  width: 3rem;
+  height: 3rem;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone, var(--c-accent)) 50%, transparent));
+}
+:root[data-theme='neon'] .ui-feature-icon img {
+  width: 3rem;
+  height: 3rem;
+}
+:root[data-theme='neon'] .ui-feature-icon > span {
+  font-size: 1.75rem;
+}
+:root[data-theme='neon'] .ui-feature:hover .ui-feature-go {
+  color: color-mix(in srgb, var(--tone, var(--c-accent)) 60%, white);
+}
+/* Ô công cụ ở đầu Dashboard (ToolGrid): ô cao hơn, icon lớn có quầng, viền + nền theo màu của
+   từng công cụ (`--tone`), nổi lên khi rê chuột. Theme khác giữ ô phẳng 64px + emoji. */
+:root[data-theme='neon'] .ui-tool {
+  height: 6.25rem;
+  gap: 0.45rem;
+  border-radius: 0.875rem;
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 55%, transparent);
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c-elevated) 84%, var(--tone, var(--c-accent))), var(--c-panel) 80%);
+  box-shadow:
+    0 0 14px -5px color-mix(in srgb, var(--tone, var(--c-accent)) 60%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+  color: var(--c-content);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+:root[data-theme='neon'] .ui-tool:hover,
+:root[data-theme='neon'] .ui-tool[aria-pressed='true'] {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 90%, white);
+  box-shadow:
+    0 0 22px -4px color-mix(in srgb, var(--tone, var(--c-accent)) 80%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
+}
+:root[data-theme='neon'] .ui-tool-art {
+  width: 3rem;
+  height: 3rem;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone, var(--c-accent)) 55%, transparent));
+}
+/* Công cụ chưa có hình: emoji đặt trong khung CÙNG CỠ với hình để nhãn mọi ô thẳng một hàng */
+:root[data-theme='neon'] .ui-tool-emoji {
+  display: flex;
+  width: 3rem;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.85rem;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone, var(--c-accent)) 55%, transparent));
+}
+:root[data-theme='neon'] .ui-tool-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+:root[data-theme='neon'] .ui-tool-pin {
+  top: 0.4rem;
+  right: 0.45rem;
+  font-size: 12px;
+  filter: drop-shadow(0 0 4px #ec4899);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme='neon'] .ui-tool {
+    transition: none;
+  }
+  :root[data-theme='neon'] .ui-tool:hover,
+  :root[data-theme='neon'] .ui-tool[aria-pressed='true'] {
+    transform: none;
+  }
+}
+/* Phần tử chỉ hiện ở một phía: Neon có hình riêng (icon chồng máy, chấm trạng thái) */
+.ui-neon-only {
+  display: none;
+}
+:root[data-theme='neon'] .ui-neon-only {
+  display: revert-layer;
+}
+:root[data-theme='neon'] .ui-classic-only {
+  display: none;
+}
+/* Thẻ host ở Neon: vát góc trên-trái + dưới-phải, viền chuyển màu (màu đảo của nhóm → xanh), icon
+   chồng máy lớn bên trái. Viền + quầng làm như hàng thẻ xéo bên dưới (clip-path cắt mất border/bóng). */
+:root[data-theme='neon'] .ui-host-wrap {
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 30%, transparent));
+}
+:root[data-theme='neon'] .ui-host-wrap:has(> .ui-host-alert),
+:root[data-theme='neon'] .ui-host-wrap:has(> [aria-pressed='true']) {
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--tone) 70%, transparent));
+}
+:root[data-theme='neon'] .ui-host {
+  --cut: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  position: relative;
+  isolation: isolate;
+  pointer-events: auto;
+  min-height: 3.75rem;
+  padding: 0.6rem 0.75rem 0.6rem 3.4rem;
+  border: 0;
+  border-radius: 0;
+  clip-path: var(--cut);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 70%, transparent), color-mix(in srgb, var(--tone-blue) 40%, transparent));
+}
+:root[data-theme='neon'] .ui-host::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  clip-path: var(--cut);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-elevated) 80%, var(--tone)), var(--c-panel) 78%);
+}
+:root[data-theme='neon'] .ui-host:hover::before {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-elevated) 70%, var(--tone)), var(--c-panel) 85%);
+}
+:root[data-theme='neon'] .ui-host:is([aria-pressed='true'], .ui-host-alert) {
+  background: linear-gradient(135deg, var(--tone), color-mix(in srgb, var(--tone) 60%, white));
+}
+:root[data-theme='neon'] .ui-host-icon {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.6rem;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 55%, transparent));
+}
+:root[data-theme='neon'] .ui-host .ui-host-status {
+  font-size: 11px;
+}
+/* Nửa dưới Dashboard (Yêu thích, Lịch sử monitoring, Workspaces; danh sách Kết nối gần đây,
+   Tunnels, Phím tắt). Thẻ bấm được (`ui-dash-card`) KHÔNG dùng `ui-card`: nền của `ui-card` là CSS
+   ngoài layer nên đè mất `hover:bg-hover` của Tailwind ở Dark/Light. Lớp này chỉ có luật cho Neon. */
+:root[data-theme='neon'] .ui-dash-icon {
+  color: #c4b5fd;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c-accent) 80%, transparent));
+}
+:root[data-theme='neon'] .ui-dash-card {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 40%, var(--c-edge));
+  border-radius: 0.75rem;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c-elevated) 86%, var(--tone, var(--c-accent))), var(--c-panel) 75%);
+  box-shadow:
+    0 0 12px -7px color-mix(in srgb, var(--tone, var(--c-accent)) 60%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='neon'] .ui-dash-card:hover {
+  border-color: color-mix(in srgb, var(--tone, var(--c-accent)) 80%, white);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c-elevated) 70%, var(--tone, var(--c-accent))), var(--c-panel) 82%);
+  box-shadow:
+    0 0 18px -4px color-mix(in srgb, var(--tone, var(--c-accent)) 70%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+}
+:root[data-theme='neon'] .ui-dash-stack,
+:root[data-theme='neon'] .ui-dash-art {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone, var(--c-accent)) 55%, transparent));
+}
+/* Đầu trang Dashboard (`ui-dash-hero`): nền gradient + vệt sáng phía dưới chỗ sóng chạy qua,
+   nhãn tình trạng sáng theo màu chữ của chính nó (xanh lá / đỏ / xám), nút Terminal mới phát sáng. */
+:root[data-theme='neon'] .ui-dash-hero {
+  border-color: color-mix(in srgb, var(--c-accent) 42%, transparent);
+  background:
+    radial-gradient(560px 200px at 62% 130%, color-mix(in srgb, var(--c-accent) 24%, transparent), transparent 70%),
+    linear-gradient(165deg, color-mix(in srgb, var(--c-elevated) 84%, var(--c-accent)), var(--c-panel) 70%);
+  box-shadow:
+    0 0 28px -8px color-mix(in srgb, var(--c-accent) 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
+}
+:root[data-theme='neon'] .ui-dash-health {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  background: color-mix(in srgb, currentColor 9%, var(--c-input));
+  box-shadow: 0 0 14px -5px currentColor;
+}
+:root[data-theme='neon'] .ui-dash-health-dot,
+:root[data-theme='neon'] .ui-dash-ecg {
+  filter: drop-shadow(0 0 4px currentColor);
+}
+:root[data-theme='neon'] .ui-dash-new {
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--c-accent) 85%, transparent);
+}
+:root[data-theme='neon'] .ui-dash-dot.bg-success {
+  box-shadow: 0 0 7px var(--c-success);
+}
+:root[data-theme='neon'] .ui-dash-dot.bg-danger {
+  box-shadow: 0 0 7px var(--c-danger);
+}
+:root[data-theme='neon'] .ui-dash-spark {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tone, var(--c-accent)) 45%, transparent));
+}
+:root[data-theme='neon'] :is(.ui-dash-list, .ui-tunlist, .ui-mcplist) {
+  border-color: color-mix(in srgb, var(--c-accent) 32%, var(--c-edge));
+  border-radius: 0.75rem;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c-elevated) 88%, var(--c-accent)), var(--c-panel) 70%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+  overflow: hidden;
+}
+/* Đường kẻ giữa các dòng / giữa hai cột ngả tím cho hợp viền (Tailwind `divide-*` tô màu ở con) */
+:root[data-theme='neon'] :is(.ui-dash-list, .ui-tunlist, .ui-mcplist) > *,
+:root[data-theme='neon'] :is(.ui-dash-list, .ui-tunlist, .ui-mcplist) > * > * {
+  border-color: color-mix(in srgb, var(--c-accent) 18%, var(--c-edge));
+}
+/* Nút của danh sách tunnel gọn (panel đáy): Chạy/Dừng tròn có vòng trạng thái + nút lục giác
+   (Sửa · Chi tiết · Xoá). Màu đi qua `--tone` đặt inline. Mọi theme dùng hình này; Neon thêm quầng. */
+.ui-hexbtn {
+  color: color-mix(in srgb, var(--tone) 75%, var(--c-content));
+}
+.ui-hexbtn polygon {
+  fill: color-mix(in srgb, var(--tone) 12%, transparent);
+  stroke: color-mix(in srgb, var(--tone) 65%, transparent);
+  transition:
+    fill 0.15s,
+    stroke 0.15s;
+}
+.ui-hexbtn:hover polygon,
+.ui-hexbtn[aria-pressed='true'] polygon {
+  fill: color-mix(in srgb, var(--tone) 30%, transparent);
+  stroke: var(--tone);
+}
+.ui-playbtn-track {
+  fill: color-mix(in srgb, var(--tone) 12%, transparent);
+  stroke: color-mix(in srgb, var(--tone) 38%, transparent);
+  transition: fill 0.15s;
+}
+.ui-playbtn:hover .ui-playbtn-track {
+  fill: color-mix(in srgb, var(--tone) 26%, transparent);
+}
+.ui-playbtn-ring {
+  stroke: var(--tone);
+}
+.ui-playbtn-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ui-playbtn-rotate 1s linear infinite;
+}
+@keyframes ui-playbtn-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-playbtn-spin {
+    animation: none;
+  }
+}
+:root[data-theme='neon'] .ui-hexbtn {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tone) 55%, transparent));
+}
+:root[data-theme='neon'] .ui-hexbtn:is(:hover, [aria-pressed='true']) {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--tone) 85%, transparent));
+}
+:root[data-theme='neon'] .ui-playbtn {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 60%, transparent));
+}
+:root[data-theme='neon'] .ui-playbtn[data-status='active'] {
+  filter: drop-shadow(0 0 9px var(--tone));
+}
+/* Hộp "Monitoring Dashboard" (chọn host + ngưỡng). Mọi theme: nhãn nhóm trên thẻ host tô theo
+   `--tone` (màu nhóm). Neon: thẻ host + mục nhóm đang chọn sáng lên, ô tick / công tắc / nút Bắt
+   đầu có quầng, sóng sáng ở đầu hộp. Quầng chỉ ở thẻ ĐANG CHỌN, không ở cả lưới (xem ghi chú
+   `ui-row`: box-shadow trên hàng trăm phần tử làm máy yếu cuộn giật). */
+.ui-mon-badge {
+  border: 1px solid color-mix(in srgb, var(--tone, var(--c-accent)) 40%, transparent);
+  background: color-mix(in srgb, var(--tone, var(--c-accent)) 16%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--c-accent)) 65%, var(--c-content));
+}
+:root[data-theme='neon'] .ui-mon-host {
+  border-color: color-mix(in srgb, var(--c-accent) 22%, var(--c-edge));
+  border-radius: 0.75rem;
+  /* Nền trung tính (ám accent rất nhẹ), KHÔNG theo màu nhóm: cả lưới ám đủ màu thì thẻ đang chọn
+     hết nổi. Màu nhóm đã có ở icon chồng máy và nhãn nhóm. */
+  background: color-mix(in srgb, var(--c-input) 94%, var(--c-accent));
+}
+:root[data-theme='neon'] .ui-mon-host:hover {
+  border-color: color-mix(in srgb, var(--c-accent) 50%, transparent);
+}
+:root[data-theme='neon'] .ui-mon-host[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--c-accent) 85%, white);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c-accent) 26%, var(--c-input)), var(--c-input) 75%);
+  box-shadow:
+    0 0 16px -4px color-mix(in srgb, var(--c-accent) 75%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+}
+:root[data-theme='neon'] .ui-mon-scope[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--c-accent) 80%, white);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c-accent) 55%, transparent), color-mix(in srgb, var(--c-accent) 18%, transparent));
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-mon-scope-icon,
+:root[data-theme='neon'] .ui-mon-field-icon {
+  filter: drop-shadow(0 0 4px currentColor);
+}
+:root[data-theme='neon'] .ui-mon-check[data-on='true'] {
+  box-shadow: 0 0 8px -1px var(--c-accent);
+}
+:root[data-theme='neon'] .ui-mon-dot {
+  box-shadow: 0 0 6px currentColor;
+}
+:root[data-theme='neon'] .ui-mon-badge-tile,
+:root[data-theme='neon'] .ui-mon-tile {
+  border-color: color-mix(in srgb, var(--c-accent) 55%, transparent);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c-accent) 30%, var(--c-elevated)), var(--c-elevated));
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+:root[data-theme='neon'] .ui-mon-title {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--c-accent) 55%, transparent);
+}
+:root[data-theme='neon'] .ui-mon-wave {
+  filter: drop-shadow(0 0 6px var(--c-accent));
+}
+:root[data-theme='neon'] .ui-mon-hint,
+:root[data-theme='neon'] .ui-mon-summary {
+  border-color: color-mix(in srgb, var(--c-accent) 35%, var(--c-edge));
+  border-radius: 0.625rem;
+}
+:root[data-theme='neon'] .ui-switch[aria-checked='true'] {
+  background: linear-gradient(90deg, var(--c-accent), var(--tone-pink));
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--c-accent) 80%, transparent);
+}
+:root[data-theme='neon'] .ui-mon-start:not(:disabled) {
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--c-accent) 85%, transparent);
+}
+/* Màn "đang kết nối" của pane terminal (ConnectingScreen). Phần cho MỌI theme: hiện dần sau
+   150ms (kết nối nhanh thì không nháy cả màn hình), thanh chạy vòng (SSH không báo tiến độ nên
+   không có %), và co theo cỡ PANE bằng container query — split 4 pane thì mỗi pane chỉ còn đích
+   kết nối + thanh chạy. `!important` vì phải thắng luật hiện của `.ui-neon-only`. */
+.ui-connect {
+  container-type: size;
+  animation: ui-connect-in 0.2s ease-out 0.15s both;
+}
+@keyframes ui-connect-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ui-connect-fill {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  animation: ui-connect-slide 1.5s ease-in-out infinite;
+}
+@keyframes ui-connect-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-connect-fill {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}
+@container (max-width: 760px) or (max-height: 560px) {
+  .ui-connect .ui-connect-mascot {
+    display: none !important;
+  }
+}
+@container (max-height: 420px) {
+  .ui-connect .ui-connect-art,
+  .ui-connect .ui-connect-waves {
+    display: none !important;
+  }
+}
+@container (max-height: 260px) {
+  .ui-connect .ui-connect-actions,
+  .ui-connect .ui-connect-phase,
+  .ui-connect .ui-connect-pill {
+    display: none !important;
+  }
+}
+:root[data-theme='neon'] .ui-connect {
+  background:
+    radial-gradient(520px 300px at 50% 32%, color-mix(in srgb, var(--c-accent) 16%, transparent), transparent 70%),
+    color-mix(in srgb, var(--c-app) 94%, transparent);
+}
+:root[data-theme='neon'] .ui-connect-art {
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--tone-blue) 40%, transparent));
+}
+:root[data-theme='neon'] .ui-connect-target {
+  font-family: inherit;
+  font-size: 1.45rem;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--c-accent) 55%, transparent);
+}
+:root[data-theme='neon'] .ui-connect-pill {
+  border-color: color-mix(in srgb, var(--c-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  color: var(--c-content);
+  box-shadow: 0 0 12px -4px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-connect-bar {
+  height: 0.6rem;
+  max-width: 28rem;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--c-accent) 10%, transparent);
+  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-connect-fill {
+  background: linear-gradient(90deg, #7c3aed, #c084fc, #a5b4fc);
+  box-shadow: 0 0 10px #a855f7;
+}
+:root[data-theme='neon'] .ui-connect-btn {
+  min-width: 5.75rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.65rem;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='neon'] .ui-connect-btn:not([aria-pressed='true']) {
+  border-color: color-mix(in srgb, var(--c-accent) 40%, var(--c-edge));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-elevated) 85%, var(--c-accent)), var(--c-panel));
+  color: var(--c-content);
+}
+:root[data-theme='neon'] .ui-connect-btn:hover {
+  border-color: color-mix(in srgb, var(--c-accent) 85%, white);
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+:root[data-theme='neon'] .ui-connect-btn[aria-pressed='true'] {
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--tone) 80%, transparent);
+}
+/* Nhân vật cắt từ ảnh có nền tím nhạt hơn nền khung: mép trái + trên mờ dần để không lộ khung
+   chữ nhật của ảnh (mép phải + dưới áp sát góc khung nên để nguyên). */
+:root[data-theme='neon'] .ui-connect-mascot {
+  mask-image: linear-gradient(to right, transparent, #000 16%), linear-gradient(to bottom, transparent, #000 22%);
+  mask-composite: intersect;
+}
+/* Thanh công cụ + khung của tab terminal — chỉ Neon. Dark/Light giữ thanh 28px phẳng: ở đó mỗi
+   dòng terminal đều quý, nên phần nới rộng + khung chỉ dành cho người đã chọn Neon. */
+:root[data-theme='neon'] .ui-termbar {
+  height: 2.75rem;
+  gap: 0.55rem;
+  padding-inline: 0.75rem;
+  border-bottom-color: transparent;
+  background: transparent;
+  font-size: 12px;
+}
+:root[data-theme='neon'] .ui-termbtn,
+:root[data-theme='neon'] .ui-termseg {
+  border-radius: 0.6rem;
+}
+:root[data-theme='neon'] .ui-termbtn {
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border-color: color-mix(in srgb, var(--c-accent) 40%, var(--c-edge));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-elevated) 85%, var(--c-accent)), var(--c-panel));
+  color: var(--c-content);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='neon'] .ui-termbtn:hover:not(:disabled),
+:root[data-theme='neon'] .ui-termbtn[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--c-accent) 85%, white);
+  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+/* Nút đang BẬT: màu theo `--tone` đặt inline (Broadcast vàng, ghi log / ghi hình đỏ) */
+:root[data-theme='neon'] .ui-termbtn[aria-pressed='true'] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 18%, var(--c-panel));
+  color: color-mix(in srgb, var(--tone) 70%, white);
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--tone) 80%, transparent);
+}
+:root[data-theme='neon'] .ui-termseg {
+  background: color-mix(in srgb, var(--c-accent) 22%, var(--c-panel));
+  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-termseg > button {
+  padding: 0.3rem 0.6rem;
+}
+:root[data-theme='neon'] .ui-termframe {
+  margin: 0 0.75rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 60%, transparent);
+  border-radius: 0.9rem;
+  overflow: hidden;
+  box-shadow: 0 0 26px -6px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+/* Khe giữa các pane khi split: ngả tím cho hợp viền khung */
+:root[data-theme='neon'] .ui-termframe.bg-edge {
+  background: color-mix(in srgb, var(--c-accent) 35%, var(--c-edge));
+}
+/* Thanh tab ở Neon: tab bo góc trên, tab đang mở tô gradient tím → hồng có quầng. Quầng dùng
+   `filter` vì `box-shadow` của tab đã được đặt inline (sọc màu nhóm + vạch đang mở). */
+:root[data-theme='neon'] .ui-tabsbar {
+  height: 2.6rem;
+  padding-top: 0.3rem;
+  gap: 0.25rem;
+  border-bottom-color: color-mix(in srgb, var(--c-accent) 30%, var(--c-edge));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c-elevated) 60%, transparent), var(--c-panel));
+}
+:root[data-theme='neon'] .ui-tab {
+  border-radius: 0.65rem 0.65rem 0 0;
+}
+:root[data-theme='neon'] .ui-tab-home {
+  border-radius: 0.6rem;
+}
+:root[data-theme='neon'] .ui-tab:not([aria-selected='true']) {
+  background: color-mix(in srgb, var(--c-elevated) 55%, transparent);
+}
+:root[data-theme='neon'] .ui-tab:not([aria-selected='true']):hover {
+  background: color-mix(in srgb, var(--c-elevated) 70%, var(--c-accent));
+}
+:root[data-theme='neon'] .ui-tab[aria-selected='true'] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c-accent) 85%, #6366f1), #c026d3);
+  color: #fff;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c-accent) 65%, transparent));
+}
+:root[data-theme='neon'] .ui-tab[aria-selected='true'] :is(.text-subtle, button) {
+  color: rgb(255 255 255 / 0.85);
+}
+/* Hàng thẻ "xéo" (SectionCard `slant`) — chỉ Neon. clip-path cắt mất cả border lẫn box-shadow,
+   nên: viền = nền của thẻ (màu tone) lộ ra quanh lớp ::before nhỏ hơn 1px; quầng sáng =
+   drop-shadow ở LỚP BỌC (không bị cắt, và chạy theo đúng đường xéo). Hẹp → vát hai góc; đủ rộng
+   (cùng mốc @4xl với lưới 3 cột) → ba thẻ ghép khít, các đường xéo song song, khe đều. */
+:root[data-theme='neon'] .ui-slant-wrap {
+  --slant: 14px;
+  /* lớp bọc chồng lên mép thẻ bên cạnh (margin âm): chỉ phần thẻ thấy được mới nhận chuột */
+  pointer-events: none;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tone, var(--c-accent)) 45%, transparent));
+}
+:root[data-theme='neon'] .ui-card.ui-slant {
+  --cut: polygon(var(--slant) 0, 100% 0, 100% calc(100% - var(--slant)), calc(100% - var(--slant)) 100%, 0 100%, 0 var(--slant));
+  position: relative;
+  isolation: isolate;
+  pointer-events: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--tone, var(--c-accent)) 65%, transparent);
+  clip-path: var(--cut);
+}
+:root[data-theme='neon'] .ui-card.ui-slant::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  clip-path: var(--cut);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-elevated) 86%, var(--tone, var(--c-accent))), var(--c-panel) 72%);
+}
+@container (min-width: 56rem) {
+  :root[data-theme='neon'] .ui-slant-wrap {
+    --slant: 30px;
+  }
+  :root[data-theme='neon'] .ui-slant-wrap:has(> .ui-slant-middle, > .ui-slant-end) {
+    margin-left: calc(-1 * var(--slant));
+  }
+  :root[data-theme='neon'] .ui-card.ui-slant-start {
+    --cut: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+    padding-right: var(--slant);
+  }
+  :root[data-theme='neon'] .ui-card.ui-slant-middle {
+    --cut: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+    padding-inline: var(--slant);
+  }
+  :root[data-theme='neon'] .ui-card.ui-slant-end {
+    --cut: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%);
+    padding-left: var(--slant);
+  }
+}
+/* Hộp thoại + nút chính: mọi Modal/Button đã gắn class sẵn, nên 28 hộp thoại đổi theo cùng lúc */
+:root[data-theme='neon'] .ui-dialog {
+  border-color: color-mix(in srgb, var(--c-accent) 50%, transparent);
+  border-radius: 1rem;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c-elevated) 88%, var(--c-accent)), var(--c-elevated) 40%);
+  box-shadow:
+    0 0 40px -8px color-mix(in srgb, var(--c-accent) 55%, transparent),
+    0 25px 50px -12px rgb(0 0 0 / 0.6);
+}
+:root[data-theme='neon'] .ui-btn-primary {
+  background: linear-gradient(135deg, var(--c-accent), color-mix(in srgb, var(--c-accent) 55%, var(--tone-blue)));
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+:root[data-theme='neon'] .ui-btn-primary:hover {
+  filter: brightness(1.12);
+}
+:root[data-theme='neon'] .ui-btn {
+  border-radius: 0.5rem;
+}
+/* Nền app: hai vệt sáng tím/xanh rất mờ ở góc — có ảnh nền riêng thì nhường cho ảnh */
+:root[data-theme='neon']:not([data-bg='on']) .ui-app {
+  background:
+    radial-gradient(1200px 700px at 85% -10%, color-mix(in srgb, var(--c-accent) 16%, transparent), transparent 60%),
+    radial-gradient(900px 600px at -10% 110%, color-mix(in srgb, var(--tone-cyan) 9%, transparent), transparent 60%),
+    var(--c-app);
+}
+
+/* Nút "Theme Neon mới" (NeonPromo) — chỉ hiện cho người đang ở Tối/Sáng, nên màu tím-xanh viết CỨNG
+   chứ không theo `--c-accent` (accent của Tối là xanh dương, của Sáng là xanh nhạt: nút quảng cáo
+   Neon mà mang màu theme cũ thì không nói được gì). Viền gradient = hai lớp nền padding-box/border-box.
+   Nhấp nháy (`data-pulse`) chỉ khi CHƯA mở hộp lần nào, và tắt hẳn khi hệ điều hành bật giảm chuyển động. */
+.ui-neon-promo {
+  --promo-a: #8b5cf6;
+  --promo-b: #22d3ee;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--c-panel), var(--c-panel)) padding-box,
+    linear-gradient(90deg, var(--promo-a), var(--promo-b)) border-box;
+  color: color-mix(in srgb, var(--promo-a) 55%, var(--c-content));
+  box-shadow: 0 0 10px -3px color-mix(in srgb, var(--promo-a) 60%, transparent);
+  transition:
+    filter 0.15s,
+    box-shadow 0.15s;
+}
+.ui-neon-promo:hover,
+.ui-neon-promo[aria-expanded='true'] {
+  filter: brightness(1.15);
+  box-shadow: 0 0 16px -2px color-mix(in srgb, var(--promo-a) 75%, transparent);
+}
+.ui-neon-promo[data-pulse='true'] {
+  animation: neon-promo-pulse 1.8s ease-in-out infinite;
+}
+@keyframes neon-promo-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 8px -3px color-mix(in srgb, #8b5cf6 55%, transparent),
+      0 0 0 0 color-mix(in srgb, #8b5cf6 45%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 18px 0 color-mix(in srgb, #8b5cf6 80%, transparent),
+      0 0 0 4px color-mix(in srgb, #22d3ee 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-neon-promo[data-pulse='true'] {
+    animation: none;
+  }
+}
+.ui-neon-promo-pop {
+  border-color: color-mix(in srgb, #8b5cf6 55%, transparent);
+  box-shadow:
+    0 0 32px -8px color-mix(in srgb, #8b5cf6 60%, transparent),
+    0 20px 40px -12px rgb(0 0 0 / 0.55);
+}
+.ui-neon-promo-title {
+  background: linear-gradient(90deg, #a78bfa, #22d3ee);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Nền trắng của theme Sáng: tím nhạt + xanh ngọc nhạt gần như mất chữ → đậm lại cho đọc được */
+:root[data-theme='light'] .ui-neon-promo-title {
+  background-image: linear-gradient(90deg, #7c3aed, #0891b2);
+}
+.ui-neon-promo-cta {
+  background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+  color: #fff;
+  box-shadow: 0 0 14px -3px color-mix(in srgb, #8b5cf6 75%, transparent);
+}
+.ui-neon-promo-cta:hover {
+  filter: brightness(1.12);
+}
+
 html,
 body,
 #root {
@@ -174,6 +1085,15 @@ body,
 }
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+/* Neon: thanh cuộn ngả tím cho khớp viền — vẫn chỉ ::-webkit-scrollbar-* (xem cảnh báo trên) */
+:root[data-theme='neon'] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--c-accent) 38%, var(--c-edge-strong));
+  background-clip: content-box;
+}
+:root[data-theme='neon'] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--c-accent) 70%, var(--c-edge-strong));
+  background-clip: content-box;
 }
 
 /* ⚠️ SCROLLBAR TERMINAL — nguyên nhân "thanh to mãi không nhỏ":

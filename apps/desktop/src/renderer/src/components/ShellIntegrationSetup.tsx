@@ -48,7 +48,7 @@ export function ShellIntegrationSetup() {
   }
 
   return (
-    <div className="border-edge bg-input mx-3 my-2 rounded border p-3">
+    <div className="ui-well border-edge bg-input mx-3 my-2 rounded border p-3">
       <p className="text-content mb-1 text-xs font-medium">{t('shellSetup.title')}</p>
       <p className="text-subtle mb-2.5 text-[11px] leading-relaxed">{t('shellSetup.why')}</p>
 

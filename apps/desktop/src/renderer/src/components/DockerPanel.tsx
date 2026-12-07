@@ -551,7 +551,7 @@ export function DockerPanel() {
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder={t(view === 'disk' ? 'docker.filterImagesPh' : 'docker.filterPh')}
-                className="border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-40 flex-1 rounded border px-2 py-1 text-xs outline-none"
+                className="ui-field border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-40 flex-1 rounded border px-2 py-1 text-xs outline-none"
               />
               <label className="text-muted flex cursor-pointer items-center gap-1.5 text-xs" title={t('docker.sudoHint')}>
                 <input
@@ -807,7 +807,7 @@ export function DockerPanel() {
 
             {disk?.ok && (
               <>
-                <div className="border-edge bg-input mb-2 rounded border px-3 py-2">
+                <div className="ui-well border-edge bg-input mb-2 rounded border px-3 py-2">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="text-content text-lg leading-none font-semibold tabular-nums">{formatDockerBytes(diskTotals.sizeBytes)}</span>
                     <span className="text-muted text-[11px]">{t('docker.diskTotal')}</span>
@@ -835,7 +835,7 @@ export function DockerPanel() {
                     const reclaim = Math.min(size, u.reclaimBytes ?? 0)
                     const kindKey = DISK_KEY[u.kind]
                     return (
-                      <div key={u.label} className="border-edge bg-input flex flex-col gap-1.5 rounded border px-2.5 py-2">
+                      <div key={u.label} className="ui-well border-edge bg-input flex flex-col gap-1.5 rounded border px-2.5 py-2">
                         <div className="flex items-center gap-1.5">
                           <span className={`inline-block size-2 shrink-0 rounded-sm ${DISK_BG[u.kind]}`} />
                           <span className="text-content min-w-0 truncate text-xs font-medium">{kindKey ? t(kindKey) : u.label}</span>

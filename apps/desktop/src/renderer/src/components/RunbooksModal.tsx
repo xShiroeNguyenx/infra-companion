@@ -320,7 +320,7 @@ function RunbookDetail({
       )}
 
       {vars.length > 0 && (
-        <div className="border-edge bg-input mb-3 rounded border p-3">
+        <div className="ui-well border-edge bg-input mb-3 rounded border p-3">
           <div className="text-subtle mb-1.5 text-[10px] font-semibold tracking-wider uppercase">{t('runbooks.vars')}</div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {vars.map((name) => (

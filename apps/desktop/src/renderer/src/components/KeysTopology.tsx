@@ -63,7 +63,7 @@ export function KeysTopology({
   )
 
   return (
-    <div className="border-edge bg-panel relative flex items-stretch rounded-lg border px-3" style={{ height }}>
+    <div className="ui-panel border-edge bg-panel relative flex items-stretch rounded-lg border px-3" style={{ height }}>
       {/* ── key ── */}
       <div className="relative min-w-0 flex-[5]">
         <DiagramCaption>{t('keys.diagKeys')}</DiagramCaption>

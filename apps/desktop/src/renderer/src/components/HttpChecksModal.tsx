@@ -378,7 +378,7 @@ function CheckDetail({ check, locale }: { readonly check: HttpCheckDto; readonly
   const maxLatency = Math.max(50, ...points.map((p) => p.latencyMs ?? 0))
 
   return (
-    <div className="border-edge bg-input mt-3 rounded border p-3">
+    <div className="ui-well border-edge bg-input mt-3 rounded border p-3">
       <div className="mb-1.5 flex items-center justify-between text-[11px]">
         <span className="text-subtle">
           {t('http.chartTitle')} · {check.label}

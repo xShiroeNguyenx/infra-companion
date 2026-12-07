@@ -153,7 +153,7 @@ function MarketTab({ installed, onInstalled }: { installed: PluginInfoDto[]; onI
           const busy = busyId === p.id
           const canUpdate = local && semverGt(p.version, local.version)
           return (
-            <div key={p.id} className="border-edge bg-input mb-1.5 rounded border px-3 py-2">
+            <div key={p.id} className="ui-well border-edge bg-input mb-1.5 rounded border px-3 py-2">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -205,7 +205,7 @@ function PluginRow({
   const t = useT()
   const hasDetail = Boolean(p.error) || p.logTail.length > 0
   return (
-    <div className="border-edge bg-input mb-1.5 rounded border px-3 py-2">
+    <div className="ui-well border-edge bg-input mb-1.5 rounded border px-3 py-2">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

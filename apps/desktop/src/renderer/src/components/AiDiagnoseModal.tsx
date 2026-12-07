@@ -128,7 +128,7 @@ export function AiDiagnoseModal({
        * bên trái (chỗ Codex đặt model) và nút bắt đầu tròn bên phải. Ba tab cạnh nhau trong một
        * cột mà ô nhập mỗi tab một kiểu thì trông như ba app dán vào nhau.
        */
-      <div className="border-edge-strong bg-input focus-within:border-accent rounded-xl border px-2.5 pt-2 pb-1.5 transition-colors">
+      <div className="ui-field border-edge-strong bg-input focus-within:border-accent rounded-xl border px-2.5 pt-2 pb-1.5 transition-colors">
         <textarea
           ref={inputRef}
           autoFocus
@@ -224,7 +224,7 @@ function SessionLog() {
           {session.createdAt ? <span>{formatTime(session.createdAt)}</span> : null}
         </div>
       )}
-      <div className="border-edge bg-input rounded border px-3 py-2 text-xs">
+      <div className="ui-well border-edge bg-input rounded border px-3 py-2 text-xs">
         <span className="text-subtle">{session.hostLabel}</span>
         <p className="text-content mt-0.5">{session.symptom}</p>
       </div>
@@ -288,7 +288,7 @@ function SessionActions({
     <div className="space-y-2">
       {pending && (
         <div>
-          <pre className="border-edge-strong bg-input text-content overflow-x-auto rounded border px-2 py-1 font-mono text-[11px]">
+          <pre className="ui-well border-edge-strong bg-input text-content overflow-x-auto rounded border px-2 py-1 font-mono text-[11px]">
             {pending.command}
           </pre>
           <div className="mt-2 flex gap-2">
@@ -384,7 +384,7 @@ function StepCard({ index, step }: { index: number; step: DiagnoseStep }) {
           <MiniMarkdown source={step.reasoning} />
         </div>
       )}
-      <pre className="border-edge-strong bg-input text-content overflow-x-auto rounded border px-2 py-1 font-mono text-[11px]">
+      <pre className="ui-well border-edge-strong bg-input text-content overflow-x-auto rounded border px-2 py-1 font-mono text-[11px]">
         {step.command}
       </pre>
 

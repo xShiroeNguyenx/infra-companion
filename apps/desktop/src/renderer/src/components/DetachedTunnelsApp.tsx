@@ -65,7 +65,7 @@ export function DetachedTunnelsApp() {
           const on = state === 'active' || state === 'starting'
           const route = rule.type === 'D' ? `SOCKS5 :${rule.bindPort}` : `:${rule.bindPort} → ${rule.destHost}:${rule.destPort}`
           return (
-            <div key={rule.id} className="border-edge bg-input flex items-center gap-2 rounded border px-2 py-1.5">
+            <div key={rule.id} className="ui-well border-edge bg-input flex items-center gap-2 rounded border px-2 py-1.5">
               <span
                 className={`size-2 shrink-0 rounded-full ${
                   state === 'active'

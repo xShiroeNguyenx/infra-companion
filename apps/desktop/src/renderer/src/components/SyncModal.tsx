@@ -230,7 +230,7 @@ export function SyncModal({ onClose }: { onClose: () => void }) {
   )
 
   const channelCard = (channel: SyncChannelStatusDto) => (
-    <div key={channel.id} className="border-edge bg-input mb-2 rounded border px-3 py-2">
+    <div key={channel.id} className="ui-well border-edge bg-input mb-2 rounded border px-3 py-2">
       <div className="flex items-center gap-2">
         <div className="text-content min-w-0 flex-1 truncate text-xs font-medium">
           {channel.backend === 'gdrive'
@@ -376,7 +376,7 @@ export function SyncModal({ onClose }: { onClose: () => void }) {
   )
 
   const fileSection = (
-    <div className="mb-3 rounded border border-edge bg-input px-3 py-2">
+    <div className="ui-well mb-3 rounded border border-edge bg-input px-3 py-2">
       <button
         type="button"
         className="w-full text-left text-xs text-accent hover:underline"

@@ -109,7 +109,7 @@ function RuntimeCard({
       : t('localdev.rt.installNet')
 
   return (
-    <div className="border-edge bg-input rounded border p-3">
+    <div className="ui-well border-edge bg-input rounded border p-3">
       <div className="flex items-center gap-2">
         <span className={`size-2 shrink-0 rounded-full ${dot}`} />
         <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{rt.label}</span>

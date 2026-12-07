@@ -71,7 +71,7 @@ export function RecordingsModal({ onClose }: { onClose: () => void }) {
             </p>
           )}
           {list.map((rec) => (
-            <div key={rec.name} className="mb-1.5 flex items-center gap-2 rounded border border-edge bg-input px-3 py-2">
+            <div key={rec.name} className="ui-well mb-1.5 flex items-center gap-2 rounded border border-edge bg-input px-3 py-2">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs text-content">{rec.name}</div>
                 <div className="text-[10px] text-subtle">
@@ -233,7 +233,7 @@ function ReplayPlayer({
           <select
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
-            className="rounded border border-edge-strong bg-input px-1 py-0.5 text-[11px] text-content outline-none"
+            className="ui-field rounded border border-edge-strong bg-input px-1 py-0.5 text-[11px] text-content outline-none"
           >
             {SPEEDS.map((s) => (
               <option key={s} value={s}>

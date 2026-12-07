@@ -55,7 +55,7 @@ export function SitesPanel() {
       </div>
 
       {adding && (
-        <div className="border-edge bg-input space-y-2 rounded border p-3">
+        <div className="ui-well border-edge bg-input space-y-2 rounded border p-3">
           <div>
             <div className="text-subtle mb-1 text-[10px] font-semibold tracking-wide uppercase">
               {t('localdev.site.folder')}
@@ -165,7 +165,7 @@ export function SiteRow({ site, onDelete }: { site: LdSiteDto; onDelete?: () => 
   /** Còn :port trong URL, hoặc domain không tự phân giải ⇒ nút "mở không cần cổng" có ích. */
   const noPortUseful = site.httpPort !== 80 || !autoResolves(site.domain)
   return (
-    <div className="border-edge bg-input rounded border">
+    <div className="ui-well border-edge bg-input rounded border">
       <div className="group flex items-center gap-2 px-3 py-2">
         <span
           className={`size-2 shrink-0 rounded-full ${
@@ -325,7 +325,7 @@ function SiteEditBlock({ site, onDone }: { site: LdSiteDto; onDone: () => void }
         <label className="min-w-28">
           <span className="text-subtle mb-1 block text-[10px] tracking-wide uppercase">{t('localdev.site.kind')}</span>
           <select
-            className="border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-xs outline-none"
+            className="ui-field border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-xs outline-none"
             value={kind}
             onChange={(e) => setKind(e.target.value as (typeof KIND_OPTIONS)[number])}
           >
@@ -339,7 +339,7 @@ function SiteEditBlock({ site, onDone }: { site: LdSiteDto; onDone: () => void }
         <label className="min-w-24">
           <span className="text-subtle mb-1 block text-[10px] tracking-wide uppercase">{t('localdev.site.php')}</span>
           <select
-            className="border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-xs outline-none"
+            className="ui-field border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-xs outline-none"
             value={phpVersion}
             onChange={(e) => setPhpVersion(e.target.value)}
           >

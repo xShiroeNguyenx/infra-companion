@@ -97,7 +97,7 @@ export function CustomPaletteSection() {
               value={ioText}
               onChange={(e) => setIoText(e.target.value)}
               spellCheck={false}
-              className="border-edge-strong bg-input text-content h-32 w-full rounded border px-2 py-1.5 font-mono text-[10px] outline-none"
+              className="ui-field border-edge-strong bg-input text-content h-32 w-full rounded border px-2 py-1.5 font-mono text-[10px] outline-none"
             />
             <div className="mt-1.5 flex gap-2">
               <Button className="!px-2 !py-1 !text-xs" variant="primary" onClick={applyIo}>

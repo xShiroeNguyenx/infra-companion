@@ -281,7 +281,7 @@ function MasterStrip({ sample }: { sample: ReplSampleDto | null }) {
   const t = useT()
   if (!sample) return null
   return (
-    <div className="border-edge bg-panel mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 rounded border px-3 py-2">
+    <div className="ui-panel border-edge bg-panel mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 rounded border px-3 py-2">
       <span className="text-subtle text-[10px] font-medium tracking-wide uppercase">{t('repl.masterLabel')}</span>
       <Stat label={t('repl.stat.masterPos')} value={posText(sample.master?.file ?? null, sample.master?.position ?? null)} />
       {sample.masterVars?.binlogFormat && <Stat label="binlog_format" value={sample.masterVars.binlogFormat} />}
@@ -332,7 +332,7 @@ function ReplicaCard({
 
   if (!snapshot) {
     return (
-      <div ref={rootRef} className="border-edge bg-panel rounded border px-3 py-2">
+      <div ref={rootRef} className="ui-panel border-edge bg-panel rounded border px-3 py-2">
         <span className="text-content text-sm font-medium">{label}</span>
         <span className="text-subtle ml-2 text-xs">{t('repl.notMeasuredYet')}</span>
       </div>

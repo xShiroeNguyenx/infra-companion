@@ -178,7 +178,7 @@ export function BulkRunPanel() {
               if (e.key === 'Enter') void run()
             }}
             placeholder={t('bulk.cmdPh')}
-            className="border-edge-strong bg-input text-content placeholder-subtle focus:border-accent flex-1 rounded border px-3 py-2 font-mono text-xs outline-none"
+            className="ui-field border-edge-strong bg-input text-content placeholder-subtle focus:border-accent flex-1 rounded border px-3 py-2 font-mono text-xs outline-none"
           />
           <Button variant="primary" disabled={running || selected.size === 0 || !command.trim()} onClick={() => void run()}>
             {running ? t('bulk.runningBtn', { done: doneCount, total: resultList.length }) : t('bulk.runBtn', { n: selected.size })}
@@ -317,7 +317,7 @@ export function BulkRunPanel() {
                 </div>
               )}
               <div className="text-content mb-1.5 text-sm font-medium">{t('bulk.groupByOutput')}</div>
-              <div className="border-edge bg-input rounded border">
+              <div className="ui-well border-edge bg-input rounded border">
                 {groups.length === 0 && <p className="text-subtle px-3 py-3 text-xs">…</p>}
                 {groups.map((group, i) => (
                   <GroupBlock key={i} group={group} letter={GROUP_LETTERS[i] ?? '+'} total={groups.length} onPick={setFocusId} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   buildOffice,
   officeActors,
@@ -46,7 +46,9 @@ import { useUiStore } from '../stores/ui'
 import { useWatcherStore } from '../stores/watcher'
 import { Button } from './ui'
 import { ServerIcon } from './diagram'
+import { ServerStack } from './ServerStack'
 import { NavGlyph } from './icons'
+import { FilterPill, SectionCard, StatusPill, Surface, toneStyle, type Slant, type Tone } from './surface'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 // `?inline` ép thành data URI: bản đóng gói nạp renderer qua `file://` mà CSP là `img-src 'self' data:`
@@ -387,7 +389,7 @@ function StatIcon({ src }: { src: string }) {
 
 function StatCard({ value, label, sub, tone, children }: { value: ReactNode; label: string; sub?: string; tone?: 'danger' | 'success' | 'muted'; children?: ReactNode }) {
   return (
-    <div className="border-edge bg-panel flex min-w-0 items-center gap-2.5 rounded border px-3 py-2">
+    <Surface className="flex min-w-0 items-center gap-2.5 px-3 py-2">
       {children && <span className="-my-1 flex size-9 shrink-0 items-center justify-center">{children}</span>}
       <div className="min-w-0">
         <div className="flex items-baseline gap-1.5">
@@ -396,7 +398,7 @@ function StatCard({ value, label, sub, tone, children }: { value: ReactNode; lab
         </div>
         {sub && <div className={`mt-0.5 truncate text-[10px] ${tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-subtle'}`}>{sub}</div>}
       </div>
-    </div>
+    </Surface>
   )
 }
 
@@ -406,7 +408,12 @@ function Meter({ label, pct, text }: { label: string; pct: number | null; text?:
     <div className="flex items-center gap-2 text-[11px]">
       <span className="text-muted w-32 shrink-0 truncate">{label}</span>
       <span className="bg-input h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
-        {pct !== null && <span className={`block h-full rounded-full ${value > 90 ? 'bg-danger' : value > 70 ? 'bg-warning' : 'bg-success'}`} style={{ width: `${Math.min(100, value)}%` }} />}
+        {pct !== null && (
+          <span
+            className={`ui-meter block h-full rounded-full ${value > 90 ? 'bg-danger' : value > 70 ? 'bg-warning' : 'bg-success'}`}
+            style={toneStyle(value > 90 ? 'danger' : value > 70 ? 'warning' : 'success', { width: `${Math.min(100, value)}%` })}
+          />
+        )}
       </span>
       <span className="text-content w-14 shrink-0 text-right font-mono tabular-nums">{text ?? (pct === null ? '—' : `${Math.round(value)}%`)}</span>
     </div>
@@ -425,15 +432,12 @@ function Spark({ values }: { values: number[] }) {
   )
 }
 
-function Card({ title, count, children, className = '' }: { title: string; count?: number; children: ReactNode; className?: string }) {
+/** Thẻ của văn phòng = SectionCard dùng chung (theo theme). `tone` = màu nhấn ở theme Neon. */
+function Card({ title, count, tone, slant, children, className = '' }: { title: string; count?: number; tone?: Tone; slant?: Slant; children: ReactNode; className?: string }) {
   return (
-    <section className={`border-edge bg-panel flex min-w-0 flex-col rounded border ${className}`}>
-      <header className="border-edge flex items-center gap-2 border-b px-3 py-1.5">
-        <span className="text-content text-xs font-medium">{title}</span>
-        {count !== undefined && <span className="text-subtle text-[11px] tabular-nums">({count})</span>}
-      </header>
-      <div className="min-h-0 flex-1 p-2.5">{children}</div>
-    </section>
+    <SectionCard title={title} count={count} tone={tone} slant={slant} className={className}>
+      {children}
+    </SectionCard>
   )
 }
 
@@ -664,6 +668,11 @@ export function OfficePanel({
     .filter((desk) => officeDeskMatches(desk, filter, onlineOf(desk.host.id)))
     .filter((desk) => needle === '' || desk.host.label.toLowerCase().includes(needle))
   const shownDesks = showAllHosts ? visibleDesks : visibleDesks.slice(0, HOSTS_SHOWN)
+  // Màu đảo của từng máy — cùng công thức với IslandMap (màu nhóm, không có thì theo thứ tự đảo)
+  const deskColor = new Map<string, string>()
+  floor.rooms.forEach((room, i) => {
+    for (const desk of room.desks) deskColor.set(desk.host.id, room.color ?? ISLAND_COLORS[i % ISLAND_COLORS.length]!)
+  })
   const filterCount = (id: OfficeHostFilter): number => allDesks.filter((d) => officeDeskMatches(d, id, onlineOf(d.host.id))).length
   const filterRoom = groupFilter === null ? null : (floor.rooms.find((r) => roomKey(r) === groupFilter) ?? null)
 
@@ -740,7 +749,7 @@ export function OfficePanel({
   }
 
   const itemRow = (item: OfficeHistoryItem, withHost: boolean) => (
-    <li key={item.id} className="border-edge bg-input rounded border px-2 py-1">
+    <li key={item.id} className="ui-row border-edge bg-input rounded border px-2 py-1">
       <div className="flex items-center gap-1.5">
         <Figure kind={item.kind} state={item.ok === false ? 'error' : 'working'} size={14} />
         <span className="text-subtle shrink-0 font-mono text-[10px] tabular-nums">{clock(item.ts, true)}</span>
@@ -765,7 +774,7 @@ export function OfficePanel({
           type="button"
           disabled={!item.hostId}
           onClick={() => item.hostId && setSelected(item.hostId)}
-          className="border-edge bg-input enabled:hover:bg-hover w-full rounded border px-2 py-1 text-left enabled:cursor-pointer"
+          className="ui-row border-edge bg-input enabled:hover:bg-hover w-full rounded border px-2 py-1 text-left enabled:cursor-pointer"
         >
           <div className="flex items-center gap-1.5">
             {isEvent ? (
@@ -814,7 +823,7 @@ export function OfficePanel({
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="border-edge flex overflow-hidden rounded border text-xs" role="tablist">
+            <div className="ui-seg border-edge flex overflow-hidden rounded border text-xs" role="tablist">
               {(['live', 'replay'] as const).map((m) => (
                 <button
                   key={m}
@@ -862,7 +871,7 @@ export function OfficePanel({
 
         {/* ════ Thanh thời gian (xem lại) ════ */}
         {replay && (
-          <div className="border-warning/50 bg-input rounded border px-3 py-2">
+          <div className="ui-row border-warning/50 bg-input rounded border px-3 py-2" style={toneStyle('warning')}>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {bucket && (
                 <span className="text-content text-xs font-medium tabular-nums">
@@ -870,7 +879,7 @@ export function OfficePanel({
                 </span>
               )}
               {history && <span className="text-muted text-[11px]">{history.items.length === 0 ? t('office.replayEmpty') : t('office.replayCount', { n: bucketItems.length })}</span>}
-              <div className="border-edge ml-auto flex overflow-hidden rounded border text-[11px]">
+              <div className="ui-seg border-edge ml-auto flex overflow-hidden rounded border text-[11px]">
                 {RANGES.map((r) => (
                   <button
                     key={r.ms}
@@ -944,7 +953,7 @@ export function OfficePanel({
           <>
             {/* ════ Sơ đồ đảo + cột bên ════ */}
             <div className="grid gap-3 @5xl:grid-cols-[minmax(0,1fr)_340px]">
-              <section className="border-edge bg-panel min-w-0 rounded border p-2">
+              <Surface as="section" tone="violet" className="min-w-0 p-2">
                 <IslandMap
                   rooms={floor.rooms}
                   lobby={floor.lobby}
@@ -957,10 +966,10 @@ export function OfficePanel({
                   onPickHost={pickHost}
                   describe={describe}
                 />
-              </section>
+              </Surface>
 
-              <aside className="border-edge bg-panel flex max-h-[520px] min-w-0 flex-col rounded border @5xl:max-h-none @5xl:min-h-[320px]">
-                <header className="border-edge flex items-center gap-2 border-b px-3 py-1.5">
+              <Surface as="aside" tone="blue" className="flex max-h-[520px] min-w-0 flex-col @5xl:max-h-none @5xl:min-h-[320px]">
+                <header className="ui-card-head flex items-center gap-2 px-3 py-1.5">
                   {selectedDesk ? (
                     <>
                       <ServerIcon live={selectedDesk.actors.length > 0} size={16} />
@@ -984,7 +993,10 @@ export function OfficePanel({
                         <p className="text-subtle mb-2 text-[11px]">{groupName(selectedDesk) || t('office.ungrouped')}</p>
 
                         {selectedDesk.alert && (
-                          <div className={`mb-2 rounded border px-2.5 py-1.5 text-[11px] ${selectedDesk.alert === 'critical' ? 'border-danger/60 text-danger' : 'border-warning/60 text-warning'}`}>
+                          <div
+                            className={`ui-row mb-2 rounded border px-2.5 py-1.5 text-[11px] ${selectedDesk.alert === 'critical' ? 'border-danger/60 text-danger' : 'border-warning/60 text-warning'}`}
+                            style={toneStyle(selectedDesk.alert === 'critical' ? 'danger' : 'warning')}
+                          >
                             {t(replay ? 'office.alertPast' : selectedDesk.alert === 'critical' ? 'office.alertCritical' : 'office.alertWarning')}
                             <button type="button" className="ml-2 cursor-pointer underline" onClick={() => useTabsStore.getState().openToolTab('notifications')}>
                               {t('office.openNotifications')}
@@ -997,7 +1009,7 @@ export function OfficePanel({
                         ) : (
                           <ul className="mb-2 flex flex-col gap-1.5">
                             {selectedDesk.actors.map((actor) => (
-                              <li key={actor.id} className="border-edge bg-input rounded border px-2.5 py-1.5">
+                              <li key={actor.id} className="ui-row border-edge bg-input rounded border px-2.5 py-1.5">
                                 <div className="flex items-center gap-2">
                                   <ActorFigure actor={actor} />
                                   <span className={`min-w-0 flex-1 text-[11px] leading-snug ${actor.state === 'error' ? 'text-danger' : 'text-content'}`}>{describe(actor)}</span>
@@ -1037,7 +1049,7 @@ export function OfficePanel({
                     {!replay && !selectedDesk && (feed.length === 0 ? <p className="text-subtle text-xs leading-relaxed">{t('office.feedEmpty')}</p> : <ul className="flex flex-col gap-1">{feed.map(feedRow)}</ul>)}
                   </div>
                 </div>
-              </aside>
+              </Surface>
             </div>
 
             {/* ════ Agent · Job · Tài nguyên ════ (bản tổng quan ở Home dừng ở sơ đồ) */}
@@ -1047,6 +1059,8 @@ export function OfficePanel({
                   <Card
                     title={replay ? t('office.agentsTitlePast') : t('office.agentsTitle', { n: OFFICE_AGENT_RECENT_MS / 60_000 })}
                     count={cardAgents.length}
+                    tone="violet"
+                    slant="start"
                   >
                     {cardAgents.length === 0 ? (
                       <p className="text-subtle text-xs leading-relaxed">
@@ -1066,16 +1080,9 @@ export function OfficePanel({
                                 ? `${t('office.agentError')} · ${ago}`
                                 : ago
                               : t(agent.state === 'error' ? 'office.agentError' : agent.state === 'waiting' ? 'office.agentWaiting' : 'office.agentWorking')
-                          const tone =
-                            agent.state === 'error'
-                              ? 'bg-danger/15 text-danger'
-                              : gone
-                                ? 'bg-hover text-muted'
-                                : agent.state === 'waiting'
-                                  ? 'bg-warning/15 text-warning'
-                                  : 'bg-success/15 text-success'
+                          const tone: Tone | undefined = agent.state === 'error' ? 'danger' : gone ? undefined : agent.state === 'waiting' ? 'warning' : 'success'
                           return (
-                            <li key={agent.name} className="border-edge bg-input flex gap-2.5 rounded border px-2.5 py-2">
+                            <li key={agent.name} className="ui-row border-edge bg-input flex gap-2.5 rounded border px-2.5 py-2">
                               <span className="relative shrink-0">
                                 <img
                                   src={agentAvatar(agent.name)}
@@ -1090,9 +1097,9 @@ export function OfficePanel({
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
                                   <span className={`min-w-0 flex-1 truncate text-xs font-medium ${gone ? 'text-muted' : 'text-content'}`}>{agent.name}</span>
-                                  <span className={`shrink-0 rounded px-1.5 py-px text-[10px] ${tone}`} title={gone && agent.lastTs !== undefined ? clock(agent.lastTs, true) : undefined}>
+                                  <StatusPill tone={tone} title={gone && agent.lastTs !== undefined ? clock(agent.lastTs, true) : undefined}>
                                     {label}
-                                  </span>
+                                  </StatusPill>
                                 </div>
                                 <div className="text-muted mt-0.5 truncate text-[11px]">{agent.hostIds.length > 0 ? agent.hostIds.map(hostLabel).join(', ') : t('office.agentFleet')}</div>
                                 {(agent.command || agent.tool) && <code className="text-subtle mt-0.5 block truncate font-mono text-[10px]">{agent.command ?? agent.tool}</code>}
@@ -1104,14 +1111,14 @@ export function OfficePanel({
                     )}
                   </Card>
 
-                  <Card title={t(replay ? 'office.jobsTitlePast' : 'office.bgTitle')} count={replay ? pastJobs.length : bgCount}>
+                  <Card title={t(replay ? 'office.jobsTitlePast' : 'office.bgTitle')} count={replay ? pastJobs.length : bgCount} tone="cyan" slant="middle">
                     {replay ? (
                       pastJobs.length === 0 ? (
                         <p className="text-subtle text-xs leading-relaxed">{t('office.jobsEmptyPast')}</p>
                       ) : (
                         <ul className="flex flex-col gap-1.5">
                           {pastJobs.map((job) => (
-                            <li key={job.name} className="border-edge bg-input flex items-center gap-2.5 rounded border px-2.5 py-2">
+                            <li key={job.name} className="ui-row border-edge bg-input flex items-center gap-2.5 rounded border px-2.5 py-2">
                               <Figure kind="job" state={job.failed ? 'error' : 'working'} size={24} />
                               <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{job.name || t('office.pastJobUnnamed', { n: 1 })}</span>
                               <span className="text-muted shrink-0 text-[11px]">{t('office.islandHosts', { n: job.hosts.size })}</span>
@@ -1128,7 +1135,7 @@ export function OfficePanel({
                           <li key={tr.sessionId}>
                             <button
                               type="button"
-                              className="border-edge bg-input hover:border-accent/50 w-full rounded border px-2.5 py-2 text-left"
+                              className="ui-row border-edge bg-input hover:border-accent/50 w-full cursor-pointer rounded border px-2.5 py-2 text-left"
                               onClick={() => {
                                 const tabId = sftpTabOf[tr.sessionId]
                                 if (tabId) useTabsStore.getState().setActive(tabId)
@@ -1142,7 +1149,7 @@ export function OfficePanel({
                                 <span className="text-muted shrink-0 text-[11px] tabular-nums">{t('office.bgFiles', { n: tr.files })}</span>
                               </div>
                               <div className="bg-app mt-2 h-1.5 overflow-hidden rounded-full">
-                                {tr.pct !== null && <div className="bg-accent h-full rounded-full" style={{ width: `${tr.pct}%` }} />}
+                                {tr.pct !== null && <div className="ui-progress bg-accent h-full rounded-full" style={{ width: `${tr.pct}%` }} />}
                               </div>
                               <div className="text-subtle mt-1 flex flex-wrap gap-x-3 text-[10px] tabular-nums">
                                 {tr.bytesPerSec > 0 && <span>{fmtRate(tr.bytesPerSec)}</span>}
@@ -1160,7 +1167,7 @@ export function OfficePanel({
                           <li key={tun.id}>
                             <button
                               type="button"
-                              className="border-edge bg-input hover:border-accent/50 flex w-full items-center gap-2.5 rounded border px-2.5 py-2 text-left"
+                              className="ui-row border-edge bg-input hover:border-accent/50 flex w-full cursor-pointer items-center gap-2.5 rounded border px-2.5 py-2 text-left"
                               onClick={() => useUiStore.getState().setModal('tunnels')}
                             >
                               <span className={`shrink-0 ${tun.status === 'active' ? 'text-success' : 'text-warning'}`}>
@@ -1175,7 +1182,7 @@ export function OfficePanel({
                                   {tun.dest ? ` → ${tun.dest}` : ' (SOCKS)'}
                                 </code>
                               </span>
-                              {tun.status === 'starting' && <span className="text-warning shrink-0 text-[10px]">{t('office.bgStarting')}</span>}
+                              {tun.status === 'starting' && <StatusPill tone="warning">{t('office.bgStarting')}</StatusPill>}
                             </button>
                           </li>
                         ))}
@@ -1183,7 +1190,7 @@ export function OfficePanel({
                           const last = latestRuns[job.id]
                           const progress = officeJobProgress(runningSince[job.id] ?? null, last && last.status !== 'skipped' ? last.durationMs : null, now)
                           return (
-                            <li key={job.id} className="border-edge bg-input rounded border px-2.5 py-2">
+                            <li key={job.id} className="ui-row border-edge bg-input rounded border px-2.5 py-2">
                               <div className="flex items-center gap-2.5">
                                 <Figure kind="job" size={24} />
                                 <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{job.label}</span>
@@ -1209,7 +1216,7 @@ export function OfficePanel({
                     )}
                   </Card>
 
-                  <Card title={t('office.resTitle')}>
+                  <Card title={t('office.resTitle')} tone="amber" slant="end">
                     {replay ? (
                       <p className="text-subtle text-xs leading-relaxed">{t('office.resLiveOnly')}</p>
                     ) : !monitorActive || monitoredCount === 0 ? (
@@ -1243,29 +1250,28 @@ export function OfficePanel({
                 {/* ════ Dải thẻ host ════ */}
                 <div className="flex flex-wrap items-center gap-2">
                   {FILTERS.filter((f) => !(f.id === 'online' && (replay || !watcherOn))).map((f) => (
-                    <button
+                    <FilterPill
                       key={f.id}
-                      type="button"
-                      aria-pressed={filter === f.id}
+                      active={filter === f.id}
+                      count={filterCount(f.id)}
                       onClick={() => {
                         setFilter(f.id)
                         setShowAllHosts(false)
                       }}
-                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs ${filter === f.id ? 'border-accent bg-accent-soft/60 text-accent-fg' : 'border-edge text-muted hover:bg-hover'}`}
                     >
-                      {t(f.key)} <span className="tabular-nums">({filterCount(f.id)})</span>
-                    </button>
+                      {t(f.key)}
+                    </FilterPill>
                   ))}
                   {filterRoom && (
-                    <button type="button" onClick={() => setGroupFilter(null)} className="border-accent text-accent-fg hover:bg-hover cursor-pointer rounded-full border px-3 py-1 text-xs" title={t('office.filterGroupClear')}>
+                    <FilterPill active onClick={() => setGroupFilter(null)} title={t('office.filterGroupClear')}>
                       {t('office.filterGroup', { name: filterRoom.name || t('office.ungrouped') })} ✕
-                    </button>
+                    </FilterPill>
                   )}
                   <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={t('office.searchPh')}
-                    className="border-edge bg-input text-content placeholder:text-subtle ml-auto w-56 rounded border px-2.5 py-1 text-xs outline-none focus:border-[var(--c-accent)]"
+                    className="ui-input border-edge bg-input text-content placeholder:text-subtle ml-auto w-56 rounded border px-2.5 py-1 text-xs outline-none focus:border-[var(--c-accent)]"
                   />
                 </div>
 
@@ -1288,19 +1294,30 @@ export function OfficePanel({
                             : online === false
                               ? t('office.hostOffline')
                               : t('office.hostIdle')
+                      const live = desk.actors.length > 0 || online === true
+                      // Màu thẻ (theme Neon) = màu đảo của nhóm trên sơ đồ; có cảnh báo thì màu cảnh báo
+                      const hue = desk.alert === 'critical' ? 'var(--c-danger)' : desk.alert === 'warning' ? 'var(--c-warning)' : (deskColor.get(desk.host.id) ?? 'var(--c-accent)')
                       return (
+                        // Lớp bọc giữ quầng sáng: thẻ Neon bị clip-path vát góc nên tự nó không có bóng được
+                        <div key={desk.host.id} className="ui-host-wrap flex min-w-0" style={{ ['--tone' as string]: hue } as CSSProperties}>
                         <button
-                          key={desk.host.id}
                           type="button"
                           aria-pressed={on}
                           data-office-desk={desk.host.id}
                           onClick={() => pickHost(desk.host.id)}
-                          className={`bg-panel hover:bg-hover flex min-w-0 cursor-pointer flex-col gap-1 rounded border px-2.5 py-2 text-left ${
+                          className={`ui-host ${desk.alert ? 'ui-host-alert' : ''} bg-panel hover:bg-hover flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded border px-2.5 py-2 text-left ${
                             on ? 'border-accent' : desk.alert === 'critical' ? 'border-danger' : desk.alert === 'warning' ? 'border-warning' : 'border-edge'
                           }`}
                         >
+                          {/* Neon: icon chồng máy lớn nằm bên trái thẻ (CSS chừa chỗ); theme khác giữ icon nhỏ cạnh tên */}
+                          <ServerStack live={live} />
                           <div className="flex items-center gap-2">
-                            <ServerIcon live={desk.actors.length > 0 || online === true} size={18} />
+                            <span className="ui-classic-only">
+                              <ServerIcon live={live} size={18} />
+                            </span>
+                            <span
+                              className={`ui-neon-only size-1.5 shrink-0 rounded-full ${desk.alert === 'critical' || online === false ? 'bg-danger' : desk.alert === 'warning' ? 'bg-warning' : live ? 'bg-success' : 'bg-subtle'}`}
+                            />
                             <span className={`min-w-0 flex-1 truncate text-xs font-medium ${desk.actors.length > 0 || desk.alert ? 'text-content' : 'text-muted'}`}>{desk.host.label}</span>
                             <span className="flex shrink-0 items-center gap-0.5">
                               {desk.actors.slice(0, SEATS_SHOWN).map((actor) => (
@@ -1310,7 +1327,7 @@ export function OfficePanel({
                             </span>
                           </div>
                           <div
-                            className={`truncate text-[10px] ${
+                            className={`ui-host-status truncate text-[10px] ${
                               desk.alert === 'critical' ? 'text-danger' : desk.alert === 'warning' ? 'text-warning' : kindsHere.length > 0 || online === true ? 'text-success' : online === false ? 'text-danger' : 'text-subtle'
                             }`}
                           >
@@ -1327,6 +1344,7 @@ export function OfficePanel({
                             </>
                           )}
                         </button>
+                        </div>
                       )
                     })}
                   </div>

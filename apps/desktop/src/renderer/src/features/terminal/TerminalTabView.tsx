@@ -2,11 +2,12 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import { useDataStore } from '../../stores/data'
-import { useTabsStore, type AppTab } from '../../stores/tabs'
+import { useTabsStore, type AppTab, type Pane } from '../../stores/tabs'
 import { useToastsStore } from '../../stores/toasts'
 import { useUiStore } from '../../stores/ui'
 import { useSettingsStore, PANE_LAYOUTS, type PaneLayout } from '../../stores/settings'
@@ -14,6 +15,13 @@ import { hostColor, paneHostId } from '../../lib/groupColor'
 import { useT } from '../../i18n'
 import { LayoutGlyph } from '../../components/LayoutGlyph'
 import { TerminalPane } from './TerminalPane'
+import { ConnectingScreen } from './ConnectingScreen'
+import { TermGlyph } from './TermGlyph'
+
+/** Màu của nút đang BẬT (Broadcast vàng, ghi log/ghi hình đỏ) — Neon dùng làm viền + quầng. */
+function onTone(color: string): CSSProperties {
+  return { ['--tone' as string]: color } as CSSProperties
+}
 
 function statusDot(status: string): string {
   if (status === 'connected') return 'bg-success'
@@ -142,6 +150,7 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
   const setPaneLayout = useSettingsStore((s) => s.setPaneLayout)
   const paneFrame = useSettingsStore((s) => s.paneFrame)
   const togglePalette = useUiStore((s) => s.togglePalette)
+  const setModal = useUiStore((s) => s.setModal)
   const [logging, setLogging] = useState<Set<string>>(new Set())
   const [recording, setRecording] = useState<Set<string>>(new Set())
   // Dropdown chọn bố cục (chỉ mở được khi Split ON) — gắn cạnh nút Split, không chiếm chỗ toolbar
@@ -184,25 +193,27 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
   const activeLogging = activePane ? logging.has(activePane.sessionId) : false
   const activeRecording = activePane ? recording.has(activePane.sessionId) : false
 
-  const toggleLog = async (): Promise<void> => {
-    if (!activePane) return
-    const state = await window.infra.terminal.toggleLog(activePane.sessionId, activePane.title)
+  // Nhận pane cụ thể: nút trên thanh công cụ dùng pane đang chọn, nút trên màn "đang kết nối"
+  // dùng đúng pane của màn đó (split nhiều pane thì hai cái có thể khác nhau)
+  const toggleLog = async (target: Pane | undefined = activePane): Promise<void> => {
+    if (!target) return
+    const state = await window.infra.terminal.toggleLog(target.sessionId, target.title)
     setLogging((prev) => {
       const next = new Set(prev)
-      if (state.active) next.add(activePane.sessionId)
-      else next.delete(activePane.sessionId)
+      if (state.active) next.add(target.sessionId)
+      else next.delete(target.sessionId)
       return next
     })
     useToastsStore.getState().push(state.active ? `Đang ghi log: ${state.filePath}` : 'Đã dừng ghi log', 'info')
   }
 
-  const toggleRecord = async (): Promise<void> => {
-    if (!activePane) return
-    const state = await window.infra.terminal.toggleRecord(activePane.sessionId, activePane.title)
+  const toggleRecord = async (target: Pane | undefined = activePane): Promise<void> => {
+    if (!target) return
+    const state = await window.infra.terminal.toggleRecord(target.sessionId, target.title)
     setRecording((prev) => {
       const next = new Set(prev)
-      if (state.active) next.add(activePane.sessionId)
-      else next.delete(activePane.sessionId)
+      if (state.active) next.add(target.sessionId)
+      else next.delete(target.sessionId)
       return next
     })
     useToastsStore.getState().push(
@@ -282,16 +293,19 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
   return (
     <div className={`absolute inset-0 flex flex-col ${active ? '' : 'hidden'}`}>
       {/* Thanh công cụ chỉ hiện khi có nhiều pane hoặc để bật split/broadcast */}
-      <div className="border-edge bg-panel flex h-7 shrink-0 items-center gap-2 border-b px-2 text-[11px]">
+      {/* `ui-termbar` / `ui-termbtn` / `ui-termframe`: Dark/Light giữ thanh 28px phẳng như cũ,
+          Neon nới thanh, bo nút + quầng theo trạng thái và đóng khung vùng terminal (main.css). */}
+      <div className="ui-termbar border-edge bg-panel flex h-7 shrink-0 items-center gap-2 border-b px-2 text-[11px]">
         {multi ? (
           // Split ON: nút gộp/tách + phần ▼ chọn bố cục, gộp thành 1 segmented control liền mạch
           <div ref={splitRef} className="relative flex items-center">
-            <div className="border-accent bg-accent/15 text-accent flex items-stretch overflow-hidden rounded border">
+            <div className="ui-termseg border-accent bg-accent/15 text-accent flex items-stretch overflow-hidden rounded border">
               <button
-                className="hover:bg-accent/25 px-1.5 py-0.5"
+                className="hover:bg-accent/25 flex items-center gap-1 px-1.5 py-0.5"
                 title={t('tabs.splitTip')}
                 onClick={() => unmergeTab(tab.id)}
               >
+                <TermGlyph id="split" size={13} />
                 {t('tabs.splitOn')}
               </button>
               <span className="bg-accent/40 w-px self-stretch" aria-hidden="true" />
@@ -330,7 +344,7 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
           // Split (1 pane): mở menu chọn gộp tất cả HAY chọn lọc tab để gộp
           <div ref={splitRef} className="relative flex items-center">
             <button
-              className="border-edge-strong text-muted hover:bg-hover hover:text-content flex items-center gap-0.5 rounded border px-1.5 py-0.5 disabled:opacity-40"
+              className="ui-termbtn border-edge-strong text-muted hover:bg-hover hover:text-content flex items-center gap-1 rounded border px-1.5 py-0.5 disabled:opacity-40"
               title={t('tabs.splitTip')}
               disabled={!canMerge}
               aria-expanded={splitMenuOpen}
@@ -339,6 +353,7 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
                 setSplitMenuOpen((v) => !v)
               }}
             >
+              <TermGlyph id="split" size={13} />
               {t('tabs.split')}
               <span className="text-[7px] leading-none">▼</span>
             </button>
@@ -403,36 +418,45 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
           </div>
         )}
         <button
-          className={`rounded border px-1.5 py-0.5 ${
+          className={`ui-termbtn flex items-center gap-1 rounded border px-1.5 py-0.5 ${
             tab.broadcast
               ? 'border-warning bg-warning/15 text-warning'
               : 'border-edge-strong text-muted hover:bg-hover hover:text-content'
           }`}
+          aria-pressed={tab.broadcast}
+          style={tab.broadcast ? onTone('var(--c-warning)') : undefined}
           title={t('tabs.broadcastTip')}
           onClick={() => toggleBroadcast(tab.id)}
         >
+          <TermGlyph id="broadcast" size={13} />
           {tab.broadcast ? t('tabs.broadcastOn') : t('tabs.broadcastOff')}
         </button>
         <button
-          className={`rounded border px-1.5 py-0.5 ${
+          className={`ui-termbtn flex items-center gap-1 rounded border px-1.5 py-0.5 ${
             activeLogging
               ? 'border-danger bg-danger/15 text-danger'
               : 'border-edge-strong text-muted hover:bg-hover hover:text-content'
           }`}
+          aria-pressed={activeLogging}
+          style={activeLogging ? onTone('var(--c-danger)') : undefined}
           title={t('tabs.logTip')}
           onClick={() => void toggleLog()}
         >
+          <TermGlyph id="log" size={13} />
           {activeLogging ? t('tabs.logging') : t('tabs.log')}
         </button>
         <button
-          className={`rounded border px-1.5 py-0.5 ${
+          className={`ui-termbtn flex items-center gap-1 rounded border px-1.5 py-0.5 ${
             activeRecording
               ? 'border-danger bg-danger/15 text-danger'
               : 'border-edge-strong text-muted hover:bg-hover hover:text-content'
           }`}
+          aria-pressed={activeRecording}
+          style={activeRecording ? onTone('var(--c-danger)') : undefined}
           title={t('tabs.recordTip')}
           onClick={() => void toggleRecord()}
         >
+          <TermGlyph id="record" size={13} />
           {activeRecording ? t('tabs.recording') : t('tabs.record')}
         </button>
         {multi && <span className="text-subtle">{t('tabs.panes', { n: count })}</span>}
@@ -441,28 +465,26 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
         )}
         {/* Nút mở Command Palette — nhiều người không biết tổ hợp Ctrl+Shift+P */}
         <button
-          className="border-edge-strong text-muted hover:bg-hover hover:text-content ml-auto flex items-center gap-1 rounded border px-1.5 py-0.5"
+          className="ui-termbtn border-edge-strong text-muted hover:bg-hover hover:text-content ml-auto flex items-center gap-1 rounded border px-1.5 py-0.5"
           title={t('tabs.commandPalette')}
           onClick={() => togglePalette()}
         >
-          <svg viewBox="0 0 16 16" className="size-3" aria-hidden="true">
-            <path
-              d="M2.5 4l3 3-3 3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <line x1="8" y1="10.5" x2="13" y2="10.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <TermGlyph id="prompt" size={13} />
           {t('tabs.commandPaletteLabel')}
+        </button>
+        <button
+          className="ui-termbtn border-edge-strong text-muted hover:bg-hover hover:text-content flex items-center rounded border px-1.5 py-0.5"
+          title={t('settings.title')}
+          aria-label={t('settings.title')}
+          onClick={() => setModal('settings')}
+        >
+          <TermGlyph id="gear" size={13} />
         </button>
       </div>
 
       <div
         ref={gridRef}
-        className={`relative grid min-h-0 flex-1 ${paneFrame === 'mac' ? 'gap-1' : 'gap-px'} ${hasBackground ? '' : 'bg-edge'}`}
+        className={`ui-termframe relative grid min-h-0 flex-1 ${paneFrame === 'mac' ? 'gap-1' : 'gap-px'} ${hasBackground ? '' : 'bg-edge'}`}
         style={{
           gridTemplateColumns: frTemplate(colFr),
           gridTemplateRows: frTemplate(rowFr)
@@ -580,8 +602,18 @@ export function TerminalTabView({ tab, active }: { tab: AppTab; active: boolean 
                   <span className={`size-1.5 shrink-0 rounded-full ${statusDot(pane.status)}`} />
                 </div>
               )}
-              <div className="min-h-0 flex-1">
+              <div className="relative min-h-0 flex-1">
                 <TerminalPane tabId={tab.id} pane={pane} paneActive={isActive} tabVisible={active} slot={i} />
+                {pane.status === 'connecting' && (
+                  <ConnectingScreen
+                    pane={pane}
+                    logging={logging.has(pane.sessionId)}
+                    recording={recording.has(pane.sessionId)}
+                    onToggleLog={() => void toggleLog(pane)}
+                    onToggleRecord={() => void toggleRecord(pane)}
+                    onCancel={() => closePane(tab.id, pane.id)}
+                  />
+                )}
               </div>
             </div>
           )

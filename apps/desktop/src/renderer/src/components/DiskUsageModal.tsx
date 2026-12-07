@@ -61,7 +61,7 @@ function ago(ms: number, t: (key: I18nKey, params?: Record<string, string | numb
 function CommandBox({ command, t }: { readonly command: string; readonly t: (key: I18nKey) => string }) {
   const push = useToastsStore((s) => s.push)
   return (
-    <div className="border-edge bg-input mt-1.5 flex items-center gap-2 rounded border px-2 py-1">
+    <div className="ui-well border-edge bg-input mt-1.5 flex items-center gap-2 rounded border px-2 py-1">
       <code className="text-content min-w-0 flex-1 overflow-x-auto font-mono text-[11px] whitespace-nowrap">
         {command}
       </code>
@@ -293,7 +293,7 @@ export function DiskUsageModal({
 
         {/* df trước du: câu hỏi thật là "phân vùng nào sắp đầy", rồi mới tới "trong đó cái gì to" */}
         {result && result.filesystems.length > 0 && (
-          <div className="border-edge bg-input mb-2 rounded border px-3 py-2">
+          <div className="ui-well border-edge bg-input mb-2 rounded border px-3 py-2">
             <div className="text-subtle mb-1 text-[10px] font-semibold tracking-wider uppercase">
               {t('disk.filesystems')}
             </div>

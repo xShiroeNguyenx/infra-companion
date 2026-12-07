@@ -5,6 +5,7 @@ import { McpTopology, type McpTopologyNode } from './McpTopology'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import { useDataStore } from '../stores/data'
+import { MCP_OUTCOME_LABEL, MCP_OUTCOME_STYLE, ipcErrorText, mcpStatusView } from '../lib/mcpView'
 
 /**
  * F50 — MCP server của app, mở dạng TAB: sơ đồ "AI bên ngoài → máy này → host đang chia sẻ" ở
@@ -21,22 +22,6 @@ const ACCESS_LABEL: Record<McpHostAccess, I18nKey> = {
   data: 'mcp.accessData',
   ask: 'mcp.accessAsk',
   auto: 'mcp.accessAuto'
-}
-
-const OUTCOME_STYLE: Record<McpActivityDto['outcome'], string> = {
-  ok: 'text-success',
-  error: 'text-warning',
-  blocked: 'text-danger',
-  denied: 'text-danger',
-  pending: 'text-subtle'
-}
-
-const OUTCOME_LABEL: Record<McpActivityDto['outcome'], I18nKey> = {
-  ok: 'mcp.outcomeOk',
-  error: 'mcp.outcomeError',
-  blocked: 'mcp.outcomeBlocked',
-  denied: 'mcp.outcomeDenied',
-  pending: 'mcp.outcomePending'
 }
 
 const MAX_ACTIVITY_SHOWN = 100
@@ -65,7 +50,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 function Card({ title, extra, children, className = '' }: { title: string; extra?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`border-edge bg-panel rounded-lg border ${className}`}>
+    <section className={`ui-panel border-edge bg-panel rounded-lg border ${className}`}>
       <div className="border-edge flex min-h-10 flex-wrap items-center gap-2 border-b px-3 py-1.5">
         <span className="text-content text-sm font-medium">{title}</span>
         {extra}
@@ -137,7 +122,7 @@ export function McpPanel() {
     try {
       setState(await action())
     } catch (err) {
-      setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err))
+      setError(ipcErrorText(err))
     } finally {
       setBusy(false)
     }
@@ -185,16 +170,7 @@ export function McpPanel() {
   const portNumber = Number(portText)
   const portValid = Number.isInteger(portNumber) && portNumber >= 1024 && portNumber <= 65535
 
-  const statusText = !settings.enabled
-    ? t('mcp.statusOff')
-    : status.running
-      ? t('mcp.statusRunning', { url: status.url })
-      : status.errorCode === 'port-in-use'
-        ? t('mcp.errPortInUse', { port: settings.port })
-        : status.errorCode === 'no-token'
-          ? t('mcp.errNoToken')
-          : t('mcp.errFailed', { error: status.error ?? '' })
-  const statusClass = !settings.enabled ? 'text-subtle' : status.running ? 'text-success' : 'text-danger'
+  const { text: statusText, className: statusClass } = mcpStatusView(state, t)
   const setAccess = (hostId: string, access: McpHostAccess): void => void run(() => window.infra.mcp.setHostAccess({ [hostId]: access }))
 
   return (
@@ -245,7 +221,7 @@ export function McpPanel() {
               {activity.slice(0, MAX_ACTIVITY_SHOWN).map((entry, index) => (
                 <div key={`${entry.ts}-${index}`} className="border-edge border-b px-3 py-1.5 last:border-b-0">
                   <div className="flex flex-wrap items-center gap-x-2">
-                    <span className={`font-semibold ${OUTCOME_STYLE[entry.outcome]}`}>{t(OUTCOME_LABEL[entry.outcome])}</span>
+                    <span className={`font-semibold ${MCP_OUTCOME_STYLE[entry.outcome]}`}>{t(MCP_OUTCOME_LABEL[entry.outcome])}</span>
                     <span className="text-content">{entry.tool}</span>
                     {entry.hostLabel && <span className="text-muted">@ {entry.hostLabel}</span>}
                   </div>
@@ -313,7 +289,7 @@ export function McpPanel() {
             {/* Cấu hình client */}
             <div className="border-edge border-t pt-3">
               <div className="text-muted mb-1.5 text-xs">{t('mcp.connect')}</div>
-              <div className="bg-input border-edge flex rounded-md border p-0.5">
+              <div className="ui-well bg-input border-edge flex rounded-md border p-0.5">
                 {snippets.map((item) => (
                   <button
                     key={item.id}
@@ -329,7 +305,7 @@ export function McpPanel() {
               {snippet && (
                 <>
                   {snippet.title.includes('(') && <div className="text-subtle mt-1.5 font-mono text-[10px]">{snippet.title.replace(/^.*\((.*)\)$/, '$1')}</div>}
-                  <div className="border-edge-strong bg-input mt-1.5 rounded border">
+                  <div className="ui-well border-edge-strong bg-input mt-1.5 rounded border">
                     <pre className="text-content max-h-48 overflow-y-auto px-2 py-1.5 font-mono text-[11px] break-all whitespace-pre-wrap">{snippet.text}</pre>
                     <div className="border-edge flex items-center gap-2 border-t px-2 py-1">
                       <span className="text-subtle min-w-0 flex-1 text-[10px] leading-snug">{token ? t('mcp.snippetHasToken') : t('mcp.snippetNoToken')}</span>

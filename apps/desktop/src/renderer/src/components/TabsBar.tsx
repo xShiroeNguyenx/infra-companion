@@ -7,6 +7,7 @@ import { useTabsStore, type AppTab, type ToolTabKind } from '../stores/tabs'
 import { tabColor } from '../lib/groupColor'
 import { goToSection } from '../features/navigator/nav'
 import { RunSnippetModal } from './RunSnippetModal'
+import { NeonPromo } from './NeonPromo'
 import { useT } from '../i18n'
 
 /** Nhãn + icon của các tab CÔNG CỤ (tab không giữ session; xem TOOL_TAB_KINDS). */
@@ -167,7 +168,7 @@ export function TabsBar() {
   }, [menuOpen])
 
   return (
-    <div className="border-edge bg-panel flex h-9 shrink-0 items-stretch gap-px border-b pl-1 select-none">
+    <div className="ui-tabsbar border-edge bg-panel flex h-9 shrink-0 items-stretch gap-px border-b pl-1 select-none">
       {/* 🏠 CHÍNH LÀ Dashboard (home, không phải tab) — sáng khi không tab nào active.
           Theme Navigator KHÔNG có nút này: cột trái đã là menu, bấm mục nào cũng về vùng chính,
           còn Dashboard ở đó chỉ là một mục tuỳ chọn (mặc định tắt) nên 🏠 không có gì để trỏ tới. */}
@@ -176,7 +177,7 @@ export function TabsBar() {
           <button
             aria-selected={activeId === null}
             // Cùng kiểu "đang mở" với tab bên cạnh — bản `bg-app` cũ cũng chìm mất khi bật ảnh nền
-            className={`flex h-7 items-center rounded px-2 ${
+            className={`ui-tab ui-tab-home flex h-7 items-center rounded px-2 ${
               activeId === null ? 'bg-accent-soft text-content' : 'text-muted hover:bg-hover hover:text-content'
             }`}
             style={activeId === null ? { boxShadow: 'inset 0 -2px 0 var(--c-accent)' } : undefined}
@@ -240,7 +241,7 @@ export function TabsBar() {
              * biết mình có đang mở đúng tab không". Nay ĐỦ BỐN dấu hiệu độc lập với ảnh nền: nền
              * tô accent, vạch accent dưới, chữ đậm, nút ✕ luôn hiện.
              */
-            className={`group flex max-w-52 min-w-28 cursor-pointer items-center gap-2 rounded-t px-3 text-xs ${
+            className={`ui-tab group flex max-w-52 min-w-28 cursor-pointer items-center gap-2 rounded-t px-3 text-xs ${
               active ? 'bg-accent-soft text-content' : 'text-muted hover:bg-hover hover:text-content'
             } ${dragId === tab.id ? 'opacity-40' : ''}`}
             style={shadow ? { boxShadow: shadow } : undefined}
@@ -377,6 +378,9 @@ export function TabsBar() {
           </div>
         )}
       </div>
+
+      {/* Báo có theme Neon cho người đang dùng Tối/Sáng — tự ẩn khi đã thử, đã tắt, hoặc đang ở Neon */}
+      <NeonPromo />
 
       {runSnippet && <RunSnippetModal snippet={runSnippet} onClose={() => setRunSnippet(null)} />}
     </div>

@@ -66,7 +66,7 @@ export function WhatsNewHost({ locked }: { locked: boolean }) {
         <p className="text-muted mb-3 text-xs leading-relaxed">
           {initial.lastSeen ? t('whatsNew.updatedFrom', { from: initial.lastSeen, to: __APP_VERSION__ }) : t('whatsNew.updated', { to: __APP_VERSION__ })}
         </p>
-        <div className="border-edge bg-input max-h-[58vh] overflow-y-auto rounded border px-4 py-3">
+        <div className="ui-well border-edge bg-input max-h-[58vh] overflow-y-auto rounded border px-4 py-3">
           <MiniMarkdown source={__RELEASE_NOTES__} />
         </div>
         <div className="mt-3 flex items-center gap-3">

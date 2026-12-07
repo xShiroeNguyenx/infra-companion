@@ -113,7 +113,7 @@ export function ServicesModal({ onClose, embedded }: { onClose?: () => void; emb
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('svc.filterPh')}
-            className="border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none"
+            className="ui-field border-edge bg-input text-content placeholder-subtle focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none"
           />
           <Button className="!px-2 !py-1 !text-xs" disabled={!hostId || busy} onClick={() => void load()}>
             {busy ? '…' : '↻'}

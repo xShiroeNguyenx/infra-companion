@@ -75,7 +75,7 @@ export function LogsPanel() {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('localdev.log.filter')}
-          className="border-edge-strong bg-input text-content placeholder-subtle focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none"
+          className="ui-field border-edge-strong bg-input text-content placeholder-subtle focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none"
         />
         <label className="text-muted flex cursor-pointer items-center gap-1.5 text-xs select-none">
           <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />

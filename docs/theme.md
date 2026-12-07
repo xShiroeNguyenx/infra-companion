@@ -11,7 +11,7 @@
 |---|---|---|---|
 | **Infra mặc định** | Cây host theo nhóm, sổ ra tại chỗ, có khối tunnel/snippet/workspace bật tắt | Dashboard | Muốn xem tunnel/snippet thì bật khối → cột dài ra |
 | **Navigator** (kiểu Termius) | Menu 9 mục (Dashboard · Hosts · SFTP · Tunnels · Snippets · Keys · Workspaces · History · Tools — **Dashboard mặc định TẮT** từ v0.2.21, home = Hosts, thanh tab không có 🏠), không sổ gì; **sửa được** qua ⚙ (tick/kéo, Hosts khoá tick; `stores/navMenu.ts` + `visibleNavMenu`/`startupNavSection` ở shared) | Mục đang chọn (trang Hosts, History, Tunnels…); trang danh sách xếp **2 cột** khi vùng chính ≥ 48rem (container query `@3xl`) | Bấm mục nào là **rời terminal** để về vùng chính |
-| **Workbench** (kiểu VS Code, v0.2.20) | Activity bar 48px + panel phụ kéo được 200–520px (Hosts = Sidebar cũ `fluid`; Tunnels/Snippets/Workspaces = khối + Quản lý…; Keys/Tools gọn; History) | Dashboard; **panel đáy** (v0.2.22, `Ctrl+J`): Monitoring (card lưới, thay dock nổi ở theme này) · Xem log (`LogTailModal embedded fill`) · Tunnels (`TunnelsModal embedded`), kéo mép trên 120–600px | Pill AI chẩn đoán vẫn nổi (chưa vào panel đáy) |
+| **Workbench** (kiểu VS Code, v0.2.20) | Activity bar 48px + panel phụ kéo được 200–520px (Hosts = Sidebar cũ `fluid`; Tunnels/Snippets/Workspaces = khối + Quản lý…; Keys/Tools gọn; History) | Dashboard; **panel đáy** (v0.2.22, `Ctrl+J`): Monitoring (card lưới, thay dock nổi ở theme này) · AI (MCP) (`McpActivityPane`: nhật ký lệnh AI chạy qua MCP + bật/tắt; từ v0.7.0 thay cho tab Xem log, vì log thì `tail -F` ngay trong terminal phía trên) · Tunnels (`TunnelsModal embedded`), kéo mép trên 120–600px | Pill AI chẩn đoán vẫn nổi (chưa vào panel đáy) |
 
 Cách nối: `settings.layout` (`infra.layout`) → `App.tsx` chọn `<NavRail/>` hay `<Sidebar/>`,
 `HomeView` (`features/navigator/NavigatorHome.tsx`) chọn vùng chính; mục đang chọn ở `ui.navSection`;
@@ -49,7 +49,7 @@ hai chỗ đó + một ô chọn kèm hình xem trước trong `SettingsModal` (
 │🔑│   app-02 │                                  │
 │🪟│ ▸ Staging│                                  │
 │🕒│          ├──────────────────────────────────┤
-│⊞ │          │ 📊 Monitoring · 🪵 Log · 🔀 Tunnel│  ← panel đáy (Ctrl+J)
+│⊞ │          │ 📊 Monitoring · 🔌 MCP · 🔀 Tunnel│  ← panel đáy (Ctrl+J)
 │⚙ │          │  app-01 load 0.4  RAM 62%  ...   │
 └──┴──────────┴──────────────────────────────────┘
 ```

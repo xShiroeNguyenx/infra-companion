@@ -23,7 +23,10 @@ export function Modal({
   danger = false,
   closeOnBackdrop = true,
   headerExtra,
-  inline = false
+  inline = false,
+  header,
+  footer,
+  width
 }: {
   title: string
   children: ReactNode
@@ -39,6 +42,19 @@ export function Modal({
    * thấy nó thuộc pane nào, và đổi tab thì nó ẩn theo tab chứ không nằm đè lên tab khác.
    */
   inline?: boolean
+  /**
+   * Thay dòng tiêu đề mặc định bằng phần đầu tự vẽ (icon lớn + tiêu đề + mô tả). Nút đóng vẫn do
+   * Modal vẽ, nên hộp nào cũng có đường đóng. `title` vẫn bắt buộc để nói hộp này là gì.
+   */
+  header?: ReactNode
+  /** Dải nút cố định ở đáy: nội dung cuộn, dải này đứng yên (form dài vẫn thấy nút Bắt đầu). */
+  footer?: ReactNode
+  /**
+   * Bề rộng cố định của hộp (class Tailwind), thay cho `w-fit`. Cần khi nội dung dài phải cuộn: hộp
+   * `w-fit` không tính bề rộng thanh cuộn dọc vào kích thước của mình, nên nội dung rộng cố định
+   * sẽ tràn đúng bằng thanh cuộn và sinh thêm thanh cuộn ngang. Có `width` thì nội dung để `w-full`.
+   */
+  width?: string
 }) {
   useEffect(() => {
     if (!onClose) return
@@ -64,17 +80,17 @@ export function Modal({
     >
       {/* w-fit + min/max: form thường giữ tối thiểu 420px, nội dung rộng hơn (560–700px) tự nới ra, trần 92vw */}
       <div
-        className={`bg-elevated flex max-h-[92vh] w-fit max-w-[92vw] min-w-[min(420px,92vw)] flex-col overflow-hidden rounded-lg border shadow-2xl ${
+        className={`ui-dialog bg-elevated flex max-h-[92vh] ${width ?? 'w-fit'} max-w-[92vw] min-w-[min(420px,92vw)] flex-col overflow-hidden rounded-lg border shadow-2xl ${
           danger ? 'border-danger' : 'border-edge-strong'
         }`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div
-          className={`flex shrink-0 items-center gap-2 border-b px-4 py-2.5 text-sm font-semibold ${
-            danger ? 'border-danger/60 text-danger' : 'border-edge text-content'
-          }`}
+          className={`flex shrink-0 items-center gap-2 border-b ${
+            header ? 'relative isolate overflow-hidden px-5 py-3' : 'px-4 py-2.5 text-sm font-semibold'
+          } ${danger ? 'border-danger/60 text-danger' : 'border-edge text-content'}`}
         >
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {header ? <div className="min-w-0 flex-1">{header}</div> : <span className="min-w-0 flex-1 truncate">{title}</span>}
           {headerExtra}
           {/* Nút đóng nằm ở ĐÂY chứ không ở từng modal: trước đó không modal nào có, và những
               hộp thoại đặt `closeOnBackdrop={false}` (form dài, prompt bảo mật) thành ra không
@@ -92,6 +108,7 @@ export function Modal({
           )}
         </div>
         <div className="overflow-y-auto px-4 py-3">{children}</div>
+        {footer && <div className="border-edge shrink-0 border-t px-5 py-3">{footer}</div>}
       </div>
     </div>
   )
@@ -171,7 +188,7 @@ export function TextInput(props: React.ComponentPropsWithRef<'input'>) {
   return (
     <input
       {...props}
-      className={`border-edge-strong bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2.5 py-1.5 text-sm outline-none ${props.className ?? ''}`}
+      className={`ui-field border-edge-strong bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2.5 py-1.5 text-sm outline-none ${props.className ?? ''}`}
     />
   )
 }
@@ -180,7 +197,7 @@ export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   return (
     <textarea
       {...props}
-      className={`border-edge-strong bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2.5 py-1.5 font-mono text-xs outline-none ${props.className ?? ''}`}
+      className={`ui-field border-edge-strong bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2.5 py-1.5 font-mono text-xs outline-none ${props.className ?? ''}`}
     />
   )
 }
@@ -189,7 +206,7 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       {...props}
-      className={`border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-sm outline-none ${props.className ?? ''}`}
+      className={`ui-field border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-sm outline-none ${props.className ?? ''}`}
     />
   )
 }
@@ -206,7 +223,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`rounded px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${props.className ?? ''}`}
+      className={`ui-btn ui-btn-${variant} rounded px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${props.className ?? ''}`}
     />
   )
 }

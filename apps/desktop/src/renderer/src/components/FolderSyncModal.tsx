@@ -252,7 +252,7 @@ function PairRow({
   const conflicts = scan?.counts.conflict ?? 0
 
   return (
-    <div className="border-edge bg-input rounded border">
+    <div className="ui-well border-edge bg-input rounded border">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2">
         <span className={`size-2 shrink-0 rounded-full ${watching ? 'bg-success animate-pulse' : 'bg-edge-strong'}`} />
         <button type="button" onClick={onToggle} className="min-w-0 flex-1 text-left">

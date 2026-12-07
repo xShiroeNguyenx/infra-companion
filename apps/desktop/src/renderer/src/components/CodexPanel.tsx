@@ -153,7 +153,7 @@ export function CodexPanel({
             {showLog ? '▾' : '▸'} {t('codex.logToggle')} ({log.length})
           </button>
           {showLog && (
-            <pre className="border-edge bg-input text-muted mt-1.5 max-h-48 overflow-auto rounded border p-2 font-mono text-[10px] whitespace-pre-wrap">
+            <pre className="ui-well border-edge bg-input text-muted mt-1.5 max-h-48 overflow-auto rounded border p-2 font-mono text-[10px] whitespace-pre-wrap">
               {log.join('\n')}
             </pre>
           )}
@@ -180,7 +180,7 @@ export function CodexPanel({
          *
          * Viền sáng lên khi focus (`focus-within`) để biết con trỏ đang ở đây.
          */}
-        <div className="border-edge-strong bg-input focus-within:border-accent rounded-xl border px-2.5 pt-2 pb-1.5 transition-colors">
+        <div className="ui-field border-edge-strong bg-input focus-within:border-accent rounded-xl border px-2.5 pt-2 pb-1.5 transition-colors">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -439,7 +439,7 @@ function ItemView({ item }: { item: CodexItemDto }) {
   // command / patch / other: giữ nguyên định dạng, KHÔNG cắt dòng — đây là lệnh và diff, đọc
   // không hết thì không đánh giá được.
   return (
-    <pre className="border-edge bg-input text-content overflow-x-auto rounded border px-2.5 py-2 font-mono text-[11px] whitespace-pre-wrap">
+    <pre className="ui-well border-edge bg-input text-content overflow-x-auto rounded border px-2.5 py-2 font-mono text-[11px] whitespace-pre-wrap">
       {item.text}
     </pre>
   )
@@ -853,7 +853,7 @@ function LoginBox() {
       {loginError && <p className="text-danger mt-1.5 text-xs break-words">{loginError}</p>}
 
       {loginHint && (
-        <div className="border-edge bg-input mt-2 rounded border p-2">
+        <div className="ui-well border-edge bg-input mt-2 rounded border p-2">
           {loginHint.userCode && (
             <>
               <p className="text-subtle text-[11px]">{t('codex.deviceCodeLabel')}</p>

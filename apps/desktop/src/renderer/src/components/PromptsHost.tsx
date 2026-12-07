@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { HostKeyQuestion, McpApprovalQuestion, PasswordQuestion, PluginPromptDto } from '@infra/shared'
 import { Button, Field, Modal, TextInput } from './ui'
 import { useT } from '../i18n'
+import { useUiStore } from '../stores/ui'
 
 type Question =
   | { type: 'hostkey'; q: HostKeyQuestion }
@@ -35,6 +36,12 @@ export function PromptsHost() {
     }
   }, [])
 
+  // Panel đáy Workbench (tab AI/MCP) đếm số lệnh đang chờ duyệt — đếm từ chính hàng đợi này.
+  const mcpPending = queue.filter((item) => item.type === 'mcp').length
+  useEffect(() => {
+    useUiStore.getState().setMcpPendingApprovals(mcpPending)
+  }, [mcpPending])
+
   const current = queue[0]
   if (!current) return null
 
@@ -53,7 +60,7 @@ export function PromptsHost() {
       <Modal title={t('mcp.approveTitle')} onClose={() => finish(q.requestId, false)} closeOnBackdrop={false}>
         <div className="w-[520px] max-w-full">
           <p className="text-muted mb-3 text-xs leading-relaxed">{t('mcp.approveDesc', { client: q.client, host: q.hostLabel })}</p>
-          <pre className="border-edge-strong bg-input text-content mb-2 max-h-48 overflow-auto rounded border px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">
+          <pre className="ui-well border-edge-strong bg-input text-content mb-2 max-h-48 overflow-auto rounded border px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">
             {q.command}
           </pre>
           <p className="text-warning mb-3 text-xs leading-relaxed">{t('mcp.approveReason', { reason: q.reason })}</p>
@@ -153,7 +160,7 @@ export function PromptsHost() {
         </p>
       )}
 
-      <div className="border-edge-strong bg-input mb-3 rounded border px-3 py-2 font-mono text-[11px]">
+      <div className="ui-well border-edge-strong bg-input mb-3 rounded border px-3 py-2 font-mono text-[11px]">
         <div className="text-subtle">{q.keyType}</div>
         <div className="text-content break-all">{q.fingerprint}</div>
         {mismatch && q.knownFingerprint && (

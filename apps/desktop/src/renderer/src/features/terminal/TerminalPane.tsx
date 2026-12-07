@@ -932,14 +932,8 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
         </div>
       )}
 
-      {pane.status === 'connecting' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-app/80">
-          <div className="flex items-center gap-3 text-sm text-muted">
-            <span className="size-2 animate-pulse rounded-full bg-warning" />
-            {pane.subtitle ?? pane.title}…
-          </div>
-        </div>
-      )}
+      {/* Trạng thái "đang kết nối" do TerminalTabView vẽ (ConnectingScreen): màn đó có nút ghi
+          log/ghi hình/huỷ, mà trạng thái ghi log thuộc về thanh công cụ của tab. */}
 
       {pane.status === 'exited' && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60">

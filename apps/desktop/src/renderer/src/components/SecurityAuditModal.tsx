@@ -149,7 +149,7 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
         <p className="text-subtle mb-3 text-[11px] leading-relaxed">{t('sec.hint')}</p>
 
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="border-edge bg-input max-h-28 min-w-56 flex-1 overflow-y-auto rounded border p-1">
+          <div className="ui-well border-edge bg-input max-h-28 min-w-56 flex-1 overflow-y-auto rounded border p-1">
             {hosts.length === 0 && <p className="text-subtle px-2 py-1 text-[10px] italic">{t('sec.noHosts')}</p>}
             {hosts.map((h) => (
               <label key={h.id} className="text-muted hover:bg-hover flex cursor-pointer items-center gap-2 rounded px-2 py-0.5 text-xs">

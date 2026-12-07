@@ -214,7 +214,7 @@ function JobRow({
         : t('jobs.nHosts', { n: job.hostIds.length })
 
   return (
-    <div className="border-edge bg-input rounded border">
+    <div className="ui-well border-edge bg-input rounded border">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2">
         <span className={`size-2 shrink-0 rounded-full ${dot}`} />
         <span className="shrink-0 text-sm leading-none">{KIND_ICON[job.kind]}</span>
@@ -510,7 +510,7 @@ function JobForm({
       </p>
 
       <Field label={needHosts ? t('jobs.hosts', { n: hostIds.size }) : t('jobs.hostsOptional', { n: hostIds.size })}>
-        <div className="border-edge bg-input max-h-40 overflow-y-auto rounded border p-1">
+        <div className="ui-well border-edge bg-input max-h-40 overflow-y-auto rounded border p-1">
           {kind === 'inventory' && hostIds.size === 0 && <p className="text-subtle px-2 py-1 text-[10px] italic">{t('jobs.allSshHostsHint')}</p>}
           {hosts.map((h) => (
             <label key={h.id} className="text-muted hover:bg-hover flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs">

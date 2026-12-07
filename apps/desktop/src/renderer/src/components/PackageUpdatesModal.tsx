@@ -234,7 +234,7 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
 
         {results.length === 0 ? (
           <>
-            <div className="border-edge bg-input mb-2 max-h-64 overflow-y-auto rounded border p-2">
+            <div className="ui-well border-edge bg-input mb-2 max-h-64 overflow-y-auto rounded border p-2">
               {hosts.map((h) => (
                 <label key={h.id} className="hover:bg-hover flex items-center gap-2 rounded px-2 py-1 text-xs select-none">
                   <input type="checkbox" checked={selected.has(h.id)} onChange={() => toggle(h.id)} />

@@ -285,7 +285,7 @@ export function MouseCursorSection() {
                       max={c.width - 1}
                       value={c.hotX}
                       onChange={(e) => updateCustomCursor(c.id, { hotX: Number(e.target.value) })}
-                      className="border-edge-strong bg-input text-content w-12 rounded border px-1 py-1 text-xs outline-none"
+                      className="ui-field border-edge-strong bg-input text-content w-12 rounded border px-1 py-1 text-xs outline-none"
                     />
                   </span>
                   <span className="text-subtle flex shrink-0 items-center gap-1 text-[10px]">
@@ -296,7 +296,7 @@ export function MouseCursorSection() {
                       max={c.height - 1}
                       value={c.hotY}
                       onChange={(e) => updateCustomCursor(c.id, { hotY: Number(e.target.value) })}
-                      className="border-edge-strong bg-input text-content w-12 rounded border px-1 py-1 text-xs outline-none"
+                      className="ui-field border-edge-strong bg-input text-content w-12 rounded border px-1 py-1 text-xs outline-none"
                     />
                   </span>
                   <button

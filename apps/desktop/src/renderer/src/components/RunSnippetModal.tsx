@@ -62,7 +62,7 @@ export function RunSnippetModal({ snippet, onClose }: { snippet: SnippetDto; onC
         ))}
 
         <Field label={t('runSnippet.targets', { n: targets.size })}>
-          <div className="border-edge bg-input max-h-40 overflow-y-auto rounded border p-1">
+          <div className="ui-well border-edge bg-input max-h-40 overflow-y-auto rounded border p-1">
             {panes.length === 0 && (
               <p className="text-subtle px-2 py-3 text-center text-xs">{t('runSnippet.noSession')}</p>
             )}

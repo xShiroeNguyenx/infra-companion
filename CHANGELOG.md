@@ -5,6 +5,88 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.7.0] — 2026-12-07
+
+### Changed
+
+- **The *All features* page has a new layout** in every colour mode.
+  - The page opens with a title, a one-line introduction and a larger search box. **Ctrl+K** (⌘K on a Mac) jumps to the search box while the page is open, and **Esc** clears it.
+  - Each group has an icon, a short description, the number of tools and an arrow to fold it away. Folded groups are remembered on this computer. While you search, every group opens so no match is hidden.
+  - Each tool is a card with a larger icon, its name, the first two lines of its description and an arrow. Hover a card to read the whole description.
+- **The top of the Dashboard is a header block** in every colour mode: a server icon, the title and today's date, a status label, then quick connect (with a `>_` prompt) and a larger **+ New terminal** button.
+  - The label reads *Needs attention (n)* in red when the *Needs attention* strip has entries.
+  - It reads *Systems stable* in green when nothing is wrong and the uptime watcher is on.
+  - It reads *No alerts* in grey when nothing is wrong but the uptime watcher is off. In that case the app cannot know whether a server stopped answering, so it does not claim the system is stable.
+- **The lower half of the Dashboard has a new layout** in every colour mode. Each section has an icon and a clearer heading.
+  - **Favorites** are cards with a server icon, the name and `user@host`, coloured like the host's group. While the uptime watcher runs, a dot shows whether the host answers.
+  - **Monitoring history** cards show the latest Load as a large number, coloured blue, amber or red by level, above a 24-hour area chart. Every card uses the same 24-hour axis, and periods when monitoring was off stay empty instead of being joined by a line.
+  - **Recent connections** has a range picker (24 hours, 7 days, 30 days, all) that the app remembers, and the heading counts the hosts you connected to in that range. This replaces the *today / 7 days* counts. Each row has a ✓, the address and a clock or a date. History only records successful connections, so there is no failure count.
+  - **Workspaces** are cards showing how many tabs, panes and SFTP tabs each one has.
+  - **Tunnels**: the icon colour shows the state. Each row has **▶ Start / ■ Stop**, a button that opens a terminal to the tunnel's host, and an arrow that shows the route, the host and the error if the tunnel failed.
+- **A new connecting screen in the terminal**, in every colour mode. While a pane connects it shows the target (`user@host:port`), the saved host name and a moving bar. The bar has no percentage, because SSH does not report its progress. After a few seconds the screen also shows how long you have been waiting.
+  - It has **Log**, **Record** and **Cancel** buttons. Logging or recording from here captures the session from the first byte, including the server's greeting at login.
+  - It appears only after a short moment, so a connection that opens at once does not flash it.
+  - In a small pane, such as one of four split panes, it keeps only the target, the bar and the buttons.
+- **The terminal toolbar** has line icons on Split, Broadcast, Log, Record and Commands instead of emoji, plus a **⚙** button that opens Settings.
+- **The Tunnels tab in the Workbench bottom panel** is one list in two columns instead of blocks grouped by host. It falls back to one column when the panel is narrow. The host a tunnel goes through is shown in small text after its name.
+  - **▶ Start / ■ Stop** is a round button with a ring that shows the state: green when running, amber and turning while starting, red when it failed, no ring when stopped.
+  - **Edit**, **Details** and **Delete** are hexagon buttons. **Details** opens a line under the tunnel with its route, the host and the error if it failed.
+- **The Workbench bottom panel shows what an AI is doing instead of a log viewer.** The *Log* tab is replaced by 🔌 **AI (MCP)**. It lists each command an outside AI (Claude Code, Codex…) runs on your servers through the MCP server, newest first, as it happens. You can watch it without leaving the terminal.
+  - The top line says whether the MCP server runs or why it does not, and how many hosts you share. It also warns when you share none. **Turn on / Turn off** and **Settings…** (opens the MCP page) sit next to it.
+  - Click a line to read the whole command, why it was blocked or failed, and the full date.
+  - When commands are waiting for your approval, the tab title shows how many in amber. You still answer them in the approval prompt.
+  - *Watch a log* is still in *All features* and the command palette. If the bottom panel was last left on *Log*, it now opens on *Monitoring*.
+- **The Monitoring dialog, where you choose hosts and alert thresholds, has a new layout** in every colour mode.
+  - The header has an icon and a one-line description. The buttons stay at the bottom while the rest scrolls: a summary of how many hosts are selected and the Load / RAM / Disk thresholds, then **Save thresholds**, **Open in tab** and **Start monitoring (n)**.
+  - Hosts are cards in a grid, or rows in a compact list (the app remembers which). Each one has a checkbox, a server icon, the name, the group, a 24-hour Load sparkline when there is monitoring history, and a status: *Monitoring*, *Connecting* or *Collection failed*. *Online* and *Offline* appear only while the uptime watcher runs, because without it the app does not know.
+  - A column on the left lists all hosts, each group, hosts without a group and each workspace, with how many are selected in each. Click one to show only those hosts. It replaces the quick-select buttons. **Select all** and **Clear** act on the hosts shown.
+  - You can search by host or group name, show only selected or unselected hosts, and filter by status.
+  - Each threshold has an icon and ▲▼ buttons (the arrow keys work too), and shows *Off* when empty. ▲ on an empty threshold starts from a suggested value.
+  - *Alert when offline* is a switch with a one-line explanation. Per-host thresholds and service checks fold away under their own headings. The webhook has its own row with **Send test**.
+
+### Added
+
+- **A Neon colour mode to try out**, next to Dark and Light: Settings → Appearance → **Neon**. The background is deep night blue-violet, the accent is violet, and cards have a coloured border with a soft glow. The infra office is fully Neon:
+  - The agents card glows violet, the tunnels & transfers card cyan and the resources card amber. In a wide window the three cards have slanted sides and fit together like pieces. In a narrow window they stack and get two cut corners instead. The rows inside each card take the card's colour and light up on hover.
+  - The island map and the side panel have glowing frames.
+  - *Live / Replay* and the time ranges are pill switches.
+  - The host filters are glowing pills.
+  - Host cards have cut corners, a large stacked-server icon and a status dot before the name. Each card takes the colour of its group's island on the map. A card lights up when selected, and glows red or amber when the server has an alert.
+  - Resource bars and the transfer progress bar use gradients.
+
+  The tool tiles at the top of the Dashboard are taller and each has its own colour and glow. A tile lifts slightly when you hover it. 34 tools get new glowing artwork, used both on the Dashboard and on the *All features* page. The security and data tools, Codex, Plugins and the character keep their emoji in the same tile.
+
+  On the *All features* page:
+  - The title is a gradient.
+  - The search box is a glowing pill.
+  - Artwork sits at the top right when the window is wide.
+  - Each tool card glows in its own colour on hover.
+
+  The Dashboard header gets a violet gradient with a glow, a glowing stacked-server icon, a light wave running behind it and a glowing **+ New terminal** button. Its status label glows in its own colour.
+
+  In the lower half of the Dashboard, the cards have coloured borders that glow on hover. Favorites and monitoring cards use the same stacked-server icon as the office, and workspaces get artwork.
+
+  The terminal gets a Neon frame:
+  - The tab bar has rounded tabs, and the open tab has a violet-to-pink gradient with a glow.
+  - The toolbar is taller with rounded buttons. A button that is on glows in its colour: amber for Broadcast, red for Log and Record.
+  - The terminal area sits in a rounded frame with a violet glow.
+  - The connecting screen has a glowing server illustration, light waves along the bottom and a character in the corner when the pane is large enough.
+
+  The tunnel list and the AI (MCP) list in the Workbench bottom panel have a violet-tinted frame, and the tunnel list's round and hexagon buttons glow in their colour.
+
+  In the Monitoring dialog the selected host cards glow violet, the chosen item in the left column lights up, and a light wave runs behind the header.
+
+  In every tool and dialog, text boxes, drop-down lists and message boxes have rounded corners and a violet-tinted border, and glow while you type in them. Tables, diagrams and empty states sit in a panel with a soft violet gradient, and result and log boxes get a violet-tinted border. Checkboxes, radio buttons, sliders and scrollbars are violet. Some parts of the tools, such as their toolbar buttons and tables, still use the plain Dark look.
+
+  Every dialog gets rounded corners with a violet glow, and primary buttons a violet gradient. The terminal uses a matching background, cursor and selection colour. Dark and Light look as before, except that the small status labels in the infra office (*waiting for approval*, *blocked or failed*, *opening…*) are now rounded pills with a thin border in every mode. Custom palette colours are stored separately for Neon, as they already were for Dark and Light.
+- **A *New Neon theme* button at the right end of the tab bar**, shown only while you use Dark or Light. It pulses until you open it for the first time, then stays still.
+  - It opens a preview with **Try Neon**, **Later** and **Don't show again**.
+  - **Try Neon** turns the whole app Neon behind the preview, which then offers **Keep Neon** or **Back to Dark** (or Light). Clicking elsewhere keeps Neon.
+  - Once you have tried Neon or chosen *Don't show again*, the button does not come back. You can still switch in Settings → Appearance → *Color mode*.
+  - It does not pulse when your system is set to reduce motion.
+
+---
+
 ## [0.6.8] — 2026-12-07
 
 ### Changed

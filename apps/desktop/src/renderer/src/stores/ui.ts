@@ -89,11 +89,14 @@ const WORKBENCH_PANEL_DEFAULT = 230
 
 /**
  * Panel ĐÁY của theme Workbench (dưới terminal, kiểu VS Code `Ctrl+J`): chỗ ở cố định cho những
- * thứ vốn nổi lơ lửng góc phải — Monitoring, Xem log, Tunnels. Tab đang chọn, đang mở/đóng và
- * chiều cao đều nhớ qua localStorage.
+ * thứ đang chạy mà user muốn liếc thấy trong lúc gõ lệnh — Monitoring, AI gọi qua MCP, Tunnels.
+ * Tab đang chọn, đang mở/đóng và chiều cao đều nhớ qua localStorage.
+ *
+ * Từng có tab `log` (Xem log): đã bỏ vì trùng với `tail -F` ngay trong terminal phía trên, và mở ra
+ * lần nào cũng trống. Ai còn lưu `log` thì `readBottomTab` không nhận ra → tự về `monitor`.
  */
-export type WorkbenchBottomTab = 'monitor' | 'log' | 'tunnels'
-export const WORKBENCH_BOTTOM_TABS: readonly WorkbenchBottomTab[] = ['monitor', 'log', 'tunnels']
+export type WorkbenchBottomTab = 'monitor' | 'mcp' | 'tunnels'
+export const WORKBENCH_BOTTOM_TABS: readonly WorkbenchBottomTab[] = ['monitor', 'mcp', 'tunnels']
 export const WORKBENCH_BOTTOM_MIN = 120
 export const WORKBENCH_BOTTOM_MAX = 600
 const WORKBENCH_BOTTOM_DEFAULT = 240
@@ -135,6 +138,13 @@ interface UiState {
   closeWorkbenchBottom: () => void
   toggleWorkbenchBottom: () => void
   setWorkbenchBottomHeight: (px: number) => void
+  /**
+   * Số lệnh MCP đang chờ user duyệt = số câu hỏi loại `mcp` còn trong hàng đợi của PromptsHost.
+   * Lấy từ hàng đợi chứ không đếm mục `pending` trong nhật ký: mục đó chỉ nói AI đã được bảo
+   * chờ, câu hỏi có thể đã được trả lời ngay sau đó.
+   */
+  mcpPendingApprovals: number
+  setMcpPendingApprovals: (n: number) => void
   /** Theme Navigator: mục đang chọn ở cột trái (nhớ qua localStorage để mở lại đúng chỗ). */
   navSection: NavSection
   setNavSection: (s: NavSection) => void
@@ -394,6 +404,8 @@ export const useUiStore = create<UiState>((set) => ({
     save(WB_BOTTOM_HEIGHT_KEY, String(workbenchBottomHeight))
     set({ workbenchBottomHeight })
   },
+  mcpPendingApprovals: 0,
+  setMcpPendingApprovals: (n) => set({ mcpPendingApprovals: n }),
   aiDiagnoseMin: false,
   // "Thu nhỏ" giờ = đóng DOCK nhưng giữ pill: phiên vẫn chạy nền và pill là thứ duy nhất còn
   // báo "AI đang chờ bạn duyệt lệnh" khi dock đã cất đi.

@@ -636,7 +636,7 @@ export default function App() {
   return (
     // isolate: App root là stacking context riêng → ảnh nền ở z âm nằm trên nền bg-app
     // nhưng dưới MỌI nội dung & overlay (modal/prompt/palette) mà không cần nâng z nội dung
-    <div className="bg-app text-content relative isolate flex h-screen flex-col">
+    <div className="ui-app bg-app text-content relative isolate flex h-screen flex-col">
       {bgImage && (
         <div
           aria-hidden

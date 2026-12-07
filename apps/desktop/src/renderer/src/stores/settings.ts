@@ -3,7 +3,11 @@ import { DEFAULT_GUARD_PATTERNS } from '../lib/commandGuard'
 import { CURSOR_CUSTOM_MAX, currentAccent, isCustomCursor, resolveCursor, type CustomCursor } from '../lib/cursors'
 import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, isValidShortcut, type ShortcutAction } from '../lib/shortcuts'
 
-export type ThemeMode = 'dark' | 'light'
+/**
+ * Chế độ màu. `neon` = nền tím-xanh đêm, thẻ có viền phát sáng — dựa trên dark (mọi chỗ chỉ
+ * phân biệt `light` hay không vẫn đúng), là theme TUỲ CHỌN để user thử trước khi tính thay dark.
+ */
+export type ThemeMode = 'dark' | 'light' | 'neon'
 /**
  * Theme BỐ CỤC của app (khác với chế độ màu dark/light):
  * - `infra`     — giao diện gốc: cột trái liệt kê host theo nhóm và sổ ra tại chỗ; Dashboard là trang chủ
@@ -109,7 +113,7 @@ const TERM_LH_DEFAULT = 1.2
 
 function readTheme(): ThemeMode {
   const v = localStorage.getItem(THEME_KEY)
-  return v === 'light' ? 'light' : 'dark'
+  return v === 'light' || v === 'neon' ? v : 'dark'
 }
 
 /** Theme bố cục — mặc định `infra` (giao diện cũ), giá trị lạ trong localStorage cũng về đó. */
@@ -288,10 +292,10 @@ function readCustomCursors(): CustomCursor[] {
 }
 
 function readCustomColors(): CustomColors {
-  const out: CustomColors = { dark: {}, light: {} }
+  const out: CustomColors = { dark: {}, light: {}, neon: {} }
   try {
     const raw = JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) || '{}') as Record<string, unknown>
-    for (const theme of ['dark', 'light'] as const) {
+    for (const theme of ['dark', 'light', 'neon'] as const) {
       const m = raw[theme]
       if (m && typeof m === 'object') {
         for (const v of CUSTOM_PALETTE_VARS) {
@@ -714,7 +718,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const { theme, customColors } = get()
     const next: CustomColors = {
       dark: { ...customColors.dark },
-      light: { ...customColors.light }
+      light: { ...customColors.light },
+      neon: { ...customColors.neon }
     }
     if (hex && HEX_RE.test(hex)) next[theme][varName] = hex
     else delete next[theme][varName]
@@ -724,7 +729,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   resetCustomColors: () => {
     const { theme, customColors } = get()
-    const next: CustomColors = { dark: { ...customColors.dark }, light: { ...customColors.light } }
+    const next: CustomColors = { dark: { ...customColors.dark }, light: { ...customColors.light }, neon: { ...customColors.neon } }
     next[theme] = {}
     localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(next))
     applyCustomTheme(theme, next)
@@ -761,7 +766,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const accentColor = typeof accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : null
 
     const { theme, customColors } = get()
-    const next: CustomColors = { dark: { ...customColors.dark }, light: { ...customColors.light } }
+    const next: CustomColors = { dark: { ...customColors.dark }, light: { ...customColors.light }, neon: { ...customColors.neon } }
     next[theme] = colors
     localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(next))
     applyCustomTheme(theme, next)

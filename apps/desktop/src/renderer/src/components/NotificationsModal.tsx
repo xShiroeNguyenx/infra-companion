@@ -218,7 +218,7 @@ export function NotificationsModal({ onClose, embedded }: { onClose?: () => void
 
         {/* ── tổng quan 14 ngày + host báo nhiều nhất ── */}
         {events.length > 0 && (
-          <div className="border-edge bg-input mb-3 rounded border px-2.5 py-2">
+          <div className="ui-well border-edge bg-input mb-3 rounded border px-2.5 py-2">
             <div className="text-subtle mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px]">
               <span className="font-semibold tracking-wider uppercase">{t('events.overview', { n: OVERVIEW_DAYS })}</span>
               <span className="min-w-0 flex-1 truncate">{t('events.overviewHint')}</span>
@@ -303,7 +303,7 @@ export function NotificationsModal({ onClose, embedded }: { onClose?: () => void
                   <DayStrip items={group.items} />
                   <span className="text-subtle shrink-0 text-[10px] tabular-nums">24</span>
                 </div>
-                <div className="border-edge bg-panel divide-edge/70 divide-y rounded border">
+                <div className="ui-panel border-edge bg-panel divide-edge/70 divide-y rounded border">
                   {group.items.map((ev) => (
                     <EventRow
                       key={ev.id}

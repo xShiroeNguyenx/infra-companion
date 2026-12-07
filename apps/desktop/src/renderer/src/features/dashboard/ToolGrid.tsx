@@ -6,6 +6,8 @@ import { useTabsStore } from '../../stores/tabs'
 import { useToolUsageStore, TOOL_GRID_SLOTS } from '../../stores/toolUsage'
 import { useWatcherStore } from '../../stores/watcher'
 import { TOOLS, openTool, splitMenuLabel, toolKey, type ToolEntry } from '../../lib/toolCatalog'
+import { toneStyle } from '../../components/surface'
+import { TOOL_ART } from '../../lib/toolArt'
 
 /**
  * Lưới công cụ ở đầu Dashboard — **MỘT hàng** gồm {@link TOOL_GRID_SLOTS} ô + ô "Tất cả".
@@ -56,6 +58,7 @@ interface GridItem {
 }
 
 function Tile({
+  id,
   icon,
   label,
   title,
@@ -63,6 +66,7 @@ function Tile({
   pinned,
   onClick
 }: {
+  readonly id: string
   readonly icon: string
   readonly label: string
   readonly title: string
@@ -70,13 +74,16 @@ function Tile({
   readonly pinned?: boolean
   readonly onClick: () => void
 }) {
+  const look = TOOL_ART[id]
   return (
     <button
       type="button"
       title={title}
       aria-label={title}
+      aria-pressed={active}
       onClick={onClick}
-      className={`relative flex h-16 w-full min-w-0 flex-col items-center justify-center gap-1 rounded border px-1 ${
+      style={toneStyle(look?.tone)}
+      className={`ui-tool relative flex h-16 w-full min-w-0 flex-col items-center justify-center gap-1 rounded border px-1 ${
         active
           ? 'border-accent bg-accent-soft/40 text-content'
           : 'border-edge bg-panel text-muted hover:bg-hover hover:text-content'
@@ -84,10 +91,17 @@ function Tile({
     >
       {/* Dấu ghim nhỏ ở góc: cho biết ô này ở đây vì user CHỐT, không phải vì đang dùng nhiều
           — nếu không thì thứ tự lưới trông như tự nhảy vô cớ. */}
-      {pinned && <span className="text-warning absolute top-0.5 right-1 text-[9px] leading-none">📌</span>}
-      <span className="text-2xl leading-none">{icon}</span>
+      {pinned && <span className="ui-tool-pin text-warning absolute top-0.5 right-1 text-[9px] leading-none">📌</span>}
+      {look?.art ? (
+        <>
+          <img src={look.art} alt="" width={40} height={40} className="ui-neon-only ui-tool-art" draggable={false} />
+          <span className="ui-classic-only text-2xl leading-none">{icon}</span>
+        </>
+      ) : (
+        <span className="ui-tool-emoji text-2xl leading-none">{icon}</span>
+      )}
       {/* Ô hẹp thì cắt bớt — tooltip/aria vẫn giữ tên đầy đủ của menu */}
-      <span className="w-full truncate text-center text-[10px] leading-tight">{label}</span>
+      <span className="ui-tool-label w-full truncate text-center text-[10px] leading-tight">{label}</span>
     </button>
   )
 }
@@ -174,6 +188,7 @@ export function ToolGrid() {
         {shown.map((it) => (
           <Tile
             key={it.id}
+            id={it.id}
             icon={it.icon}
             label={it.label}
             title={it.title}
@@ -184,6 +199,7 @@ export function ToolGrid() {
         ))}
         <Tile
           key="all-features"
+          id="all-features"
           icon={allFeatures.icon}
           label={t('dashboard.toolAll')}
           title={allFeatures.name}

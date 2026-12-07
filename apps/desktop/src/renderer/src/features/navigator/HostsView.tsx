@@ -133,7 +133,7 @@ export function HostsView({ active }: { active: boolean }) {
             }}
             placeholder={t('sidebar.searchPlaceholder')}
             aria-label={t('sidebar.searchPlaceholder')}
-            className="border-edge bg-input text-content placeholder-subtle focus:border-accent w-56 rounded border px-2.5 py-1.5 text-xs outline-none sm:w-80"
+            className="ui-field border-edge bg-input text-content placeholder-subtle focus:border-accent w-56 rounded border px-2.5 py-1.5 text-xs outline-none sm:w-80"
           />
           {isQuick && (
             <button
@@ -169,7 +169,7 @@ export function HostsView({ active }: { active: boolean }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto max-w-[1400px] space-y-5">
           {nothingAtAll ? (
-            <div className="border-edge bg-panel rounded-md border px-6 py-12 text-center">
+            <div className="ui-panel border-edge bg-panel rounded-md border px-6 py-12 text-center">
               <div className="text-4xl">🖥</div>
               <p className="text-content mt-2 text-sm font-medium">{t('sidebar.empty')}</p>
               <p className="text-subtle mt-1 text-xs">{t('hosts.emptyHint')}</p>
@@ -512,7 +512,7 @@ function GroupDetail({
         </div>
       </div>
       {hosts.length === 0 ? (
-        <div className="border-edge bg-panel rounded-md border px-6 py-10 text-center">
+        <div className="ui-panel border-edge bg-panel rounded-md border px-6 py-10 text-center">
           <p className="text-subtle text-xs">{t('group.empty')}</p>
           <Button variant="primary" className="mt-3 !text-xs" onClick={onAddHost}>
             {t('sidebar.addHost')}

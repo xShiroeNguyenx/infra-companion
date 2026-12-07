@@ -63,7 +63,7 @@ export function TermFontSection() {
         <select
           value={known.has(current) ? current : ''}
           onChange={(e) => setTermFontFamily(buildFontStack(e.target.value))}
-          className="border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-sm outline-none"
+          className="ui-field border-edge-strong bg-input text-content focus:border-accent w-full rounded border px-2 py-1.5 text-sm outline-none"
         >
           {/* Giá trị hiện tại không nằm trong danh sách (stack tự khai, hoặc font đã bị xoá
               khỏi máy) → vẫn phải hiện ra, nếu không dropdown trông như đang chọn cái khác */}
