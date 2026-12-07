@@ -1,54 +1,76 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   buildOffice,
   officeActors,
+  officeAgents,
   officeAlerts,
   officeAlertsAt,
   officeBulkReduce,
   officeCarrying,
+  officeDeskMatches,
+  officeFeed,
   officeHistoryActors,
   officeHistoryBuckets,
   officeHistoryItems,
   officeHistoryLatestBucket,
   officeHistoryWindow,
+  officeIslandBlocks,
+  officeIslandLayout,
+  officeJobProgress,
   officeNextExpiry,
-  officeRoute,
+  officeRecentAgents,
+  officeResources,
+  OFFICE_AGENT_RECENT_MS,
   type AppEventDto,
   type McpActivityDto,
   type OfficeActor,
   type OfficeActorKind,
+  type OfficeAgent,
   type OfficeBulkEntry,
   type OfficeDesk,
+  type OfficeFeedItem,
   type OfficeHistoryItem,
+  type OfficeHostFilter,
+  type OfficeRoom,
   type OfficeSessionInput,
   type TransferQueueSessionDto
 } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { useEventsStore } from '../stores/events'
 import { useJobsStore } from '../stores/jobs'
+import { useMonitorStore } from '../stores/monitor'
 import { useTabsStore } from '../stores/tabs'
+import { useUiStore } from '../stores/ui'
+import { useWatcherStore } from '../stores/watcher'
 import { Button } from './ui'
-import { ComputerIcon, ServerIcon } from './diagram'
+import { ServerIcon } from './diagram'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
+// `?inline` ép thành data URI: bản đóng gói nạp renderer qua `file://` mà CSP là `img-src 'self' data:`
+import agentBlueUrl from '../assets/office/agent-blue.webp?inline'
+import agentVioletUrl from '../assets/office/agent-violet.webp?inline'
+import hubRobotUrl from '../assets/office/hub-robot.webp?inline'
 
 /** Màu theo LOẠI người — cố định, không theo theme: phân biệt "ai" quan trọng hơn hợp tông. */
 const KIND_COLOR: Record<OfficeActorKind, string> = { you: 'var(--c-accent)', ai: '#a78bfa', job: '#2dd4bf' }
-const KIND_KEY: Record<OfficeActorKind, I18nKey> = { you: 'office.kindYou', ai: 'office.kindAi', job: 'office.kindJob' }
-/** Xem lại: "job đang chạy" là sai thì — job đó đã chạy xong từ lâu. */
-const KIND_KEY_PAST: Record<OfficeActorKind, I18nKey> = { you: 'office.kindYou', ai: 'office.kindAi', job: 'office.kindJobPast' }
 const KINDS: readonly OfficeActorKind[] = ['you', 'ai', 'job']
+/** Màu đảo khi nhóm chưa đặt màu riêng — xoay vòng theo thứ tự nhóm. */
+const ISLAND_COLORS = ['#a78bfa', '#f59e0b', '#38bdf8', '#2dd4bf', '#f472b6', '#84cc16'] as const
+const BLOCK_IDLE = '#64748b'
+/** Hình đại diện agent. App không biết trước có những agent nào nên gán theo TÊN: cùng tên luôn ra cùng hình. */
+const AGENT_AVATARS = [agentVioletUrl, agentBlueUrl] as const
+function agentAvatar(name: string): string {
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0
+  return AGENT_AVATARS[hash % AGENT_AVATARS.length]!
+}
 
-/** Giữ bao nhiêu lời gọi MCP gần nhất — chỉ cần đủ phủ khoảng thời gian AI còn "ghé". */
+/** Giữ bao nhiêu lời gọi MCP gần nhất — đủ phủ khoảng AI còn "ghé" và đủ cho cột hoạt động. */
 const MCP_KEEP = 200
-/** Quá chừng này người đến/đi trong một nhịp (mở workspace 30 pane, job chạy cả fleet) thì xếp chỗ luôn, không diễn. */
-const WALK_BURST = 12
-/** Tốc độ đi (px/giây) và trần thời gian một lượt — bàn ở xa cũng không bắt người xem chờ. */
-const WALK_SPEED = 320
-const WALK_MAX_MS = 2600
-const WALK_MIN_MS = 500
+const FEED_SHOWN = 40
 const SEATS_SHOWN = 6
-const DOOR = 'door'
+/** Dải thẻ host: hiện chừng này thẻ trước, phần còn lại sau nút "Hiện cả". */
+const HOSTS_SHOWN = 60
 
 const HOUR = 3_600_000
 /** Các khoảng xem lại. Số ô cố định nên khoảng càng dài thì mỗi ô càng rộng (1 giờ → 75 giây/ô, 7 ngày → 3,5 giờ/ô). */
@@ -61,16 +83,17 @@ const RANGES: ReadonlyArray<{ ms: number; key: I18nKey }> = [
 const BUCKETS = 48
 /** Cảnh báo nổ ra TRƯỚC khoảng xem lại vẫn có thể còn đỏ trong khoảng đó — đọc lùi thêm chừng này. */
 const ALERT_LOOKBACK_MS = 24 * HOUR
-/** Danh sách việc ở cột chi tiết: hiện chừng này dòng mới nhất. */
+/** Danh sách việc ở cột bên: hiện chừng này dòng mới nhất. */
 const ITEMS_SHOWN = 150
 
-interface Walker {
-  key: string
-  actor: OfficeActor
-  /** Các điểm dừng theo thứ tự: 'door' hoặc id host. */
-  path: string[]
-  arriving: boolean
-}
+const FILTERS: ReadonlyArray<{ id: OfficeHostFilter; key: I18nKey }> = [
+  { id: 'all', key: 'office.filterAll' },
+  { id: 'online', key: 'office.filterOnline' },
+  { id: 'job', key: 'office.filterJob' },
+  { id: 'you', key: 'office.filterYou' },
+  { id: 'ai', key: 'office.filterAi' },
+  { id: 'alert', key: 'office.filterAlert' }
+]
 
 interface History {
   from: number
@@ -83,10 +106,27 @@ interface History {
  * Hình người 2D vài nét. Ba loại khác nhau ở cái ĐẦU để mù màu vẫn phân biệt được. Hai dấu phụ:
  * cái hộp trên tay = phiên SFTP đang truyền file; tia chớp = lượt lệnh hàng loạt.
  */
-function Figure({ kind, state = 'working', size = 18, box, bolt }: { kind: OfficeActorKind; state?: OfficeActor['state']; size?: number; box?: boolean; bolt?: boolean }) {
+function Figure({
+  kind,
+  state = 'working',
+  size = 18,
+  box,
+  bolt,
+  x,
+  y
+}: {
+  kind: OfficeActorKind
+  state?: OfficeActor['state']
+  size?: number
+  box?: boolean
+  bolt?: boolean
+  /** Chỉ dùng khi lồng trong một SVG khác. */
+  x?: number
+  y?: number
+}) {
   const color = KIND_COLOR[kind]
   return (
-    <svg width={size} height={size} viewBox="0 0 18 18" aria-hidden className={`shrink-0 ${state === 'waiting' ? 'opacity-50' : ''}`}>
+    <svg x={x} y={y} width={size} height={size} viewBox="0 0 18 18" aria-hidden className={`shrink-0 ${state === 'waiting' ? 'opacity-50' : ''}`}>
       {/* thân */}
       <path d="M4 17v-3.2a5 5 0 0 1 10 0V17z" fill={color} />
       {kind === 'you' && <circle cx="9" cy="5" r="3.2" fill={color} />}
@@ -115,55 +155,6 @@ function ActorFigure({ actor, size }: { actor: OfficeActor; size?: number }) {
   return <Figure kind={actor.kind} state={actor.state} size={size} box={Boolean(actor.carrying)} bolt={actor.session === 'bulk'} />
 }
 
-/**
- * Một người đang đi: đo vị trí cửa/bàn trong mặt bằng rồi chạy MỘT animation (Web Animations API)
- * qua các điểm dừng. Không có vòng rAF nào của mình — animation xong là gỡ, màn hình lại đứng yên.
- */
-function WalkerFigure({ walker, floor, onDone }: { walker: Walker; floor: RefObject<HTMLDivElement | null>; onDone: (walker: Walker) => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    const root = floor.current
-    if (!el || !root) {
-      onDone(walker)
-      return
-    }
-    const base = root.getBoundingClientRect()
-    const stops: Array<{ x: number; y: number }> = []
-    for (const id of walker.path) {
-      const target = root.querySelector(id === DOOR ? '[data-office-door]' : `[data-office-desk="${CSS.escape(id)}"]`)
-      if (!target) continue
-      const r = target.getBoundingClientRect()
-      stops.push({ x: r.left - base.left + r.width / 2 - 9, y: r.top - base.top + r.height / 2 - 9 })
-    }
-    // Bàn đích không có trên màn hình (bị lọc, host vừa xoá) → không có gì để diễn
-    if (stops.length < 2) {
-      onDone(walker)
-      return
-    }
-    const lengths = stops.slice(1).map((p, i) => Math.hypot(p.x - stops[i]!.x, p.y - stops[i]!.y))
-    const total = lengths.reduce((a, b) => a + b, 0) || 1
-    let travelled = 0
-    const frames = stops.map((p, i) => {
-      if (i > 0) travelled += lengths[i - 1]!
-      return { transform: `translate(${p.x}px, ${p.y}px)`, offset: travelled / total }
-    })
-    const duration = Math.min(WALK_MAX_MS, Math.max(WALK_MIN_MS, (total / WALK_SPEED) * 1000))
-    const animation = el.animate(frames, { duration, easing: 'linear', fill: 'forwards' })
-    animation.onfinish = () => onDone(walker)
-    return () => animation.cancel()
-    // Chỉ chạy một lần cho mỗi walker: đường đi đã chốt lúc tạo
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  return (
-    <div ref={ref} className="office-walker pointer-events-none absolute top-0 left-0 z-10">
-      <span className="block">
-        <ActorFigure actor={walker.actor} />
-      </span>
-    </div>
-  )
-}
-
 function useReducedMotion(): boolean {
   const [reduced] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
   return reduced
@@ -178,50 +169,325 @@ function dayClock(ts: number): string {
   const d = new Date(ts)
   return `${two(d.getDate())}/${two(d.getMonth() + 1)} ${clock(ts)}`
 }
+/** 83 000 ms → "01:23"; trên một giờ → "1:02:03". */
+function span(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  const h = Math.floor(s / 3600)
+  return h > 0 ? `${h}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`
+}
+/** Kbps → chuỗi gọn, cùng cách viết với Monitoring. */
+function rate(kbps: number): string {
+  return kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mb/s` : `${kbps} Kb/s`
+}
+const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+/** Một khối máy chủ kiểu isometric: ba mặt cùng màu, khác độ đậm. (x, y) là tâm đáy. */
+function Cube({ x, y, color, lit }: { x: number; y: number; color: string; lit: boolean }) {
+  const w = 9
+  const h = 11
+  const top = `${x},${y - h - w / 2} ${x + w},${y - h} ${x},${y - h + w / 2} ${x - w},${y - h}`
+  const left = `${x - w},${y - h} ${x},${y - h + w / 2} ${x},${y + w / 2} ${x - w},${y}`
+  const right = `${x + w},${y - h} ${x},${y - h + w / 2} ${x},${y + w / 2} ${x + w},${y}`
+  return (
+    <>
+      <polygon points={left} fill={color} fillOpacity={lit ? 0.62 : 0.4} />
+      <polygon points={right} fill={color} fillOpacity={lit ? 0.42 : 0.26} />
+      <polygon points={top} fill={color} fillOpacity={lit ? 0.95 : 0.62} />
+      {/* hai vạch khe đĩa ở mặt trái — đủ để đọc ra "máy chủ" chứ không phải cái hộp */}
+      <path d={`M${x - w + 2},${y - h + 4.5} L${x - 2},${y - h + 8.5} M${x - w + 2},${y - h + 8} L${x - 2},${y - h + 12}`} stroke="var(--c-app)" strokeOpacity="0.55" strokeWidth="1" />
+    </>
+  )
+}
+
+interface IslandMapProps {
+  rooms: OfficeRoom[]
+  lobby: OfficeActor[]
+  people: number
+  selected: string | null
+  groupFilter: string | null
+  animate: boolean
+  /** Xem lại: số việc là của ô thời gian đang chọn, không phải việc đang chạy. */
+  past: boolean
+  onPickGroup: (key: string) => void
+  onPickHost: (hostId: string) => void
+  describe: (actor: OfficeActor) => string
+}
+
+/** Khoá của một nhóm trong bộ lọc: id nhóm, hoặc chuỗi rỗng cho "chưa thuộc nhóm nào". */
+const roomKey = (room: OfficeRoom): string => room.groupId ?? ''
 
 /**
- * "Văn phòng hạ tầng": mỗi nhóm host là một phòng, mỗi host một bàn, mỗi việc ĐANG xảy ra là một
- * người ngồi ở bàn đó — phiên terminal/SFTP/VNC của bạn (đang truyền file thì bê thêm cái hộp),
- * lượt lệnh hàng loạt, AI gọi qua MCP, job hẹn giờ đang chạy. Người mới đến đi từ cửa (máy này)
- * tới bàn, ghé gate nếu host nằm sau jump host; xong việc thì đi về.
- *
- * Chế độ **Xem lại** dựng cùng mặt bằng cho một ô thời gian đã qua, từ lịch sử app có lưu: kéo
- * thanh thời gian tới 2 giờ sáng là thấy lúc đó ai đã làm gì ở máy nào. Ở chế độ này không có ai
- * đi lại — đó là ảnh chụp của quá khứ, không phải việc đang diễn ra.
- *
- * Chỉ dùng những gì app ĐÃ biết: không mở thêm kết nối nào tới server, không hỏi server xem ai
- * đang đăng nhập. Người vào server bằng công cụ khác sẽ không hiện ở đây — ghi rõ ở chú thích.
- *
- * Chuyển động chỉ có khi có người đến/đi, và chỉ khi tab này đang hiện; lúc yên thì không vẽ lại gì.
+ * Sơ đồ đảo: máy này ở giữa, mỗi nhóm host là một nền nối về đó. Toạ độ tính sẵn trong viewBox
+ * (hàm thuần `officeIslandLayout`), không đo DOM. Chỉ đường nối và viền của đảo ĐANG CÓ VIỆC mới
+ * chuyển động (class CSS); đảo yên thì là hình tĩnh.
  */
-export function OfficePanel() {
+function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past, onPickGroup, onPickHost, describe }: IslandMapProps) {
+  const t = useT()
+  const layout = useMemo(() => officeIslandLayout(rooms.length), [rooms.length])
+  const { hub } = layout
+  const islands = rooms.map((room, i) => {
+    const spot = layout.spots[i]!
+    const blocks = officeIslandBlocks(room.desks)
+    const alert = room.desks.some((d) => d.alert === 'critical') ? 'critical' : room.desks.some((d) => d.alert === 'warning') ? 'warning' : null
+    const counts: Record<OfficeActorKind, number> = { you: 0, ai: 0, job: 0 }
+    for (const desk of room.desks) for (const actor of desk.actors) counts[actor.kind] += 1
+    return { room, spot, blocks, alert, counts, color: room.color ?? ISLAND_COLORS[i % ISLAND_COLORS.length]!, busy: room.people > 0 }
+  })
+
+  return (
+    <div className="overflow-x-auto">
+      <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="block w-full min-w-[640px]" role="img" aria-label={t('office.title')}>
+        {/* Đường nối vẽ trước để nằm dưới mọi đảo */}
+        {islands.map(({ room, spot, color, busy }) => {
+          // Nối mép với mép (đỉnh máy này ↔ đáy đảo phía trên, đáy máy này ↔ nhãn đảo phía dưới):
+          // đường không chạy đè lên khối máy chủ hay chữ
+          const up = spot.y < hub.y
+          const y0 = up ? hub.y - 54 : hub.y + 50
+          const y1 = up ? spot.y + 43 : spot.y - 80
+          const mid = (y0 + y1) / 2
+          return (
+            <path
+              key={`link:${roomKey(room)}`}
+              d={`M${hub.x},${y0} C${hub.x},${mid} ${spot.x},${mid} ${spot.x},${y1}`}
+              fill="none"
+              stroke={color}
+              strokeWidth={busy ? 1.8 : 1.2}
+              strokeOpacity={busy ? 0.85 : 0.28}
+              className={busy && animate ? 'link-flow' : busy ? '' : 'link-idle'}
+            />
+          )
+        })}
+
+        {islands.map(({ room, spot, blocks, alert, counts, color, busy }) => {
+          const { x: cx, y: cy } = spot
+          const key = roomKey(room)
+          const picked = groupFilter === key
+          const edge = alert === 'critical' ? 'var(--c-danger)' : alert === 'warning' ? 'var(--c-warning)' : color
+          const cols = Math.min(4, blocks.length)
+          const rowsN = Math.ceil(blocks.length / 4)
+          const cubes = blocks
+            .map((desk, k) => {
+              const u = (k % 4) - (cols - 1) / 2
+              const v = Math.floor(k / 4) - (rowsN - 1) / 2
+              return { desk, x: cx + (u - v) * 17, y: cy + (u + v) * 8 + 4, depth: u + v }
+            })
+            .sort((a, b) => a.depth - b.depth)
+          const kinds = KINDS.filter((kind) => counts[kind] > 0)
+          return (
+            <g key={key}>
+              {/* Nền đảo: bấm để lọc dải thẻ host theo nhóm này */}
+              <g className="cursor-pointer" onClick={() => onPickGroup(key)}>
+                <title>{t('office.islandHint')}</title>
+                <polygon points={`${cx - 78},${cy} ${cx},${cy + 36} ${cx},${cy + 43} ${cx - 78},${cy + 7}`} fill={color} fillOpacity="0.3" />
+                <polygon points={`${cx + 78},${cy} ${cx},${cy + 36} ${cx},${cy + 43} ${cx + 78},${cy + 7}`} fill={color} fillOpacity="0.18" />
+                <polygon
+                  points={`${cx},${cy - 36} ${cx + 78},${cy} ${cx},${cy + 36} ${cx - 78},${cy}`}
+                  fill={color}
+                  fillOpacity={busy ? 0.2 : 0.09}
+                  stroke={edge}
+                  strokeOpacity={busy || alert || picked ? 0.95 : 0.5}
+                  strokeWidth={picked ? 2.4 : 1.3}
+                />
+                {(busy || alert) && (
+                  <polygon
+                    points={`${cx},${cy - 41} ${cx + 88},${cy} ${cx},${cy + 41} ${cx - 88},${cy}`}
+                    fill="none"
+                    stroke={edge}
+                    strokeWidth="1.2"
+                    strokeOpacity="0.5"
+                    className={animate ? 'office-pulse' : ''}
+                  />
+                )}
+              </g>
+
+              {cubes.map(({ desk, x, y }) => {
+                const lit = desk.actors.length > 0 || desk.alert !== null
+                const fill = desk.alert === 'critical' ? 'var(--c-danger)' : desk.alert === 'warning' ? 'var(--c-warning)' : desk.actors.length > 0 ? color : BLOCK_IDLE
+                return (
+                  <g key={desk.host.id} data-office-block={desk.host.id} className="cursor-pointer" onClick={() => onPickHost(desk.host.id)}>
+                    <title>{desk.host.label}</title>
+                    <Cube x={x} y={y} color={fill} lit={lit} />
+                    {selected === desk.host.id && <circle cx={x} cy={y - 20} r="3" fill="var(--c-content)" />}
+                  </g>
+                )
+              })}
+
+              {/* Nhãn nhóm */}
+              <g className="cursor-pointer" onClick={() => onPickGroup(key)}>
+                <rect x={cx - 76} y={cy - 80} width="152" height="32" rx="6" fill="var(--c-panel)" fillOpacity="0.94" stroke={edge} strokeOpacity={picked ? 1 : 0.55} strokeWidth={picked ? 1.8 : 1} />
+                <text x={cx - 68} y={cy - 66} fontSize="11" fontWeight="600" fill="var(--c-content)">
+                  {clip(room.name || t('office.ungrouped'), 21)}
+                </text>
+                <text x={cx - 68} y={cy - 54} fontSize="9" fill="var(--c-muted)">
+                  {t('office.islandHosts', { n: room.desks.length })}
+                  {room.desks.length > blocks.length ? ` · ${t('office.islandDrawn', { n: blocks.length })}` : ''}
+                </text>
+                {room.production && (
+                  <text x={cx + 68} y={cy - 66} fontSize="7.5" fontWeight="700" textAnchor="end" fill="var(--c-danger)">
+                    PRODUCTION
+                  </text>
+                )}
+                {kinds.map((kind, k) => {
+                  const right = cx + 68 - (kinds.length - 1 - k) * 25
+                  return (
+                    <g key={kind}>
+                      <Figure kind={kind} size={11} x={right - 20} y={cy - 63} />
+                      <text x={right} y={cy - 54} fontSize="9" fontWeight="600" textAnchor="end" fill="var(--c-content)">
+                        {counts[kind]}
+                      </text>
+                    </g>
+                  )
+                })}
+              </g>
+            </g>
+          )
+        })}
+
+        {/* Máy này: tâm của sơ đồ, mọi kết nối đi từ đây */}
+        <g>
+          {people > 0 && (
+            <ellipse cx={hub.x} cy={hub.y + 22} rx="74" ry="34" fill="none" stroke="#a78bfa" strokeWidth="1.2" strokeOpacity="0.5" className={animate ? 'office-pulse' : ''} />
+          )}
+          {/* Hình có sẵn bệ đứng; mờ đi khi không có việc nào đang chạy */}
+          <image href={hubRobotUrl} x={hub.x - 58} y={hub.y - 62} width="116" height="116" opacity={people > 0 ? 1 : 0.6} />
+          {/* Chữ đặt BÊN PHẢI máy này: phía trên và phía dưới là chỗ của các đường nối */}
+          <text x={hub.x + 74} y={hub.y - 1} fontSize="12" fontWeight="600" fill="var(--c-content)">
+            {t('office.hub')}
+          </text>
+          <text x={hub.x + 74} y={hub.y + 13} fontSize="9.5" fill={people > 0 ? 'var(--c-success)' : 'var(--c-subtle)'}>
+            {people > 0 ? t(past ? 'office.replayCount' : 'office.hubBusy', { n: people }) : t('office.hubIdle')}
+          </text>
+          {/* AI gọi tool cấp fleet (không gắn máy nào) đứng ngay cạnh máy này */}
+          {lobby.slice(0, 4).map((actor, i) => (
+            <g key={actor.id}>
+              <title>{describe(actor)}</title>
+              <Figure kind={actor.kind} state={actor.state} size={15} x={hub.x - 88 - i * 17} y={hub.y - 8} />
+            </g>
+          ))}
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+function StatCard({ value, label, sub, tone, children }: { value: ReactNode; label: string; sub?: string; tone?: 'danger' | 'success' | 'muted'; children?: ReactNode }) {
+  return (
+    <div className="border-edge bg-panel flex min-w-0 items-center gap-2.5 rounded border px-3 py-2">
+      {children && <span className="flex size-7 shrink-0 items-center justify-center">{children}</span>}
+      <div className="min-w-0">
+        <div className="flex items-baseline gap-1.5">
+          <span className={`text-lg leading-none font-semibold tabular-nums ${tone === 'danger' ? 'text-danger' : tone === 'muted' ? 'text-subtle' : 'text-content'}`}>{value}</span>
+          <span className="text-content truncate text-xs">{label}</span>
+        </div>
+        {sub && <div className={`mt-0.5 truncate text-[10px] ${tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-subtle'}`}>{sub}</div>}
+      </div>
+    </div>
+  )
+}
+
+function Meter({ label, pct, text }: { label: string; pct: number | null; text?: string }) {
+  const value = pct ?? 0
+  return (
+    <div className="flex items-center gap-2 text-[11px]">
+      <span className="text-muted w-32 shrink-0 truncate">{label}</span>
+      <span className="bg-input h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
+        {pct !== null && <span className={`block h-full rounded-full ${value > 90 ? 'bg-danger' : value > 70 ? 'bg-warning' : 'bg-success'}`} style={{ width: `${Math.min(100, value)}%` }} />}
+      </span>
+      <span className="text-content w-14 shrink-0 text-right font-mono tabular-nums">{text ?? (pct === null ? '—' : `${Math.round(value)}%`)}</span>
+    </div>
+  )
+}
+
+/** Đường load của một host (30 mẫu gần nhất của Monitoring). Hình tĩnh — chỉ đổi khi có mẫu mới. */
+function Spark({ values }: { values: number[] }) {
+  if (values.length < 2) return null
+  const max = Math.max(...values, 0.01)
+  const points = values.map((v, i) => `${((i / (values.length - 1)) * 100).toFixed(1)},${(18 - (v / max) * 15).toFixed(1)}`).join(' ')
+  return (
+    <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="h-4 w-full" aria-hidden>
+      <polyline points={points} fill="none" stroke="var(--c-accent-fg)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+function Card({ title, count, children, className = '' }: { title: string; count?: number; children: ReactNode; className?: string }) {
+  return (
+    <section className={`border-edge bg-panel flex min-w-0 flex-col rounded border ${className}`}>
+      <header className="border-edge flex items-center gap-2 border-b px-3 py-1.5">
+        <span className="text-content text-xs font-medium">{title}</span>
+        {count !== undefined && <span className="text-subtle text-[11px] tabular-nums">({count})</span>}
+      </header>
+      <div className="min-h-0 flex-1 p-2.5">{children}</div>
+    </section>
+  )
+}
+
+/**
+ * "Văn phòng hạ tầng", bố cục trung tâm điều khiển: máy này ở giữa, mỗi nhóm host là một đảo nối
+ * về đó; quanh sơ đồ là thẻ đếm, agent đang gọi, job đang chạy, tài nguyên của các máy đang được
+ * theo dõi, dòng hoạt động và dải thẻ host có bộ lọc.
+ *
+ * Mọi thứ trên màn hình là việc ĐANG xảy ra thật mà app biết: phiên terminal/SFTP/VNC của bạn,
+ * lượt lệnh hàng loạt, AI gọi qua MCP, job hẹn giờ. Không mở thêm kết nối nào tới server và không
+ * có con số trang trí: thứ app không đo được (tiến độ của agent, CPU của agent) thì không vẽ; số
+ * ước lượng (thời gian còn lại của job) thì ghi rõ là ước lượng; tài nguyên chỉ tính trên các máy
+ * đang bật Monitoring và nói rõ là bao nhiêu máy.
+ *
+ * Chế độ **Xem lại** dựng cùng màn hình cho một ô thời gian đã qua, từ lịch sử app có lưu.
+ *
+ * Chuyển động chỉ có ở đảo đang có việc (đường nối chảy, viền nhịp). Đồng hồ 1 giây chỉ chạy
+ * trong lúc có job đang chạy; lúc yên thì không có timer nào và không vẽ lại gì.
+ *
+ * `variant="overview"` là bản gọn nhúng ở trang Home: thẻ đếm + sơ đồ đảo + cột bên (hoạt động
+ * gần đây / chi tiết máy). Không có Xem lại, thẻ agent/job/tài nguyên hay dải thẻ host; bấm đảo
+ * thì báo cho nơi nhúng (`onPickGroup`) chứ không lọc dải thẻ host vì ở đó không có dải ấy.
+ */
+export function OfficePanel({
+  variant = 'full',
+  pickedGroup = null,
+  onPickGroup,
+  onOpenFull
+}: {
+  readonly variant?: 'full' | 'overview'
+  /** overview: đảo nơi nhúng đang mở (để tô viền). Chuỗi rỗng = các máy chưa thuộc nhóm nào. */
+  readonly pickedGroup?: string | null
+  /** overview: bấm một đảo → nơi nhúng tự xử lý (Home mở danh sách host của nhóm đó). */
+  readonly onPickGroup?: (key: string) => void
+  /** overview: nút "Xem đầy đủ" mở tab Văn phòng. */
+  readonly onOpenFull?: () => void
+} = {}) {
+  const overview = variant === 'overview'
   const t = useT()
   const hosts = useDataStore((s) => s.hosts)
   const groups = useDataStore((s) => s.groups)
   const tabs = useTabsStore((s) => s.tabs)
   const jobs = useJobsStore((s) => s.jobs)
   const runningJobs = useJobsStore((s) => s.running)
+  const runningSince = useJobsStore((s) => s.runningSince)
+  const latestRuns = useJobsStore((s) => s.latest)
   const events = useEventsStore((s) => s.events)
+  const monitorActive = useMonitorStore((s) => s.active)
+  const monitorData = useMonitorStore((s) => s.data)
+  const watcherOn = useWatcherStore((s) => s.enabled)
+  const watcherStatuses = useWatcherStore((s) => s.statuses)
   const reducedMotion = useReducedMotion()
 
   const [mcp, setMcp] = useState<McpActivityDto[]>([])
   const [bulk, setBulk] = useState<OfficeBulkEntry[]>([])
   const [queues, setQueues] = useState<Record<string, TransferQueueSessionDto>>({})
   const [now, setNow] = useState(() => Date.now())
-  const [onlyBusy, setOnlyBusy] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
-  const [walkers, setWalkers] = useState<Walker[]>([])
-  /** Người đang trên đường tới bàn — chưa vẽ vào ghế cho tới khi đi tới nơi. */
-  const [arriving, setArriving] = useState<Set<string>>(() => new Set())
+  const [filter, setFilter] = useState<OfficeHostFilter>('all')
+  /** null = mọi nhóm; chuỗi rỗng = các máy chưa thuộc nhóm nào. */
+  const [groupFilter, setGroupFilter] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [showAllHosts, setShowAllHosts] = useState(false)
   const [mode, setMode] = useState<'live' | 'replay'>('live')
   const [rangeMs, setRangeMs] = useState(24 * HOUR)
   const [history, setHistory] = useState<History | null>(null)
   const [histBusy, setHistBusy] = useState(false)
   const [histError, setHistError] = useState<string | null>(null)
   const [bucketIdx, setBucketIdx] = useState(0)
-  const floorRef = useRef<HTMLDivElement>(null)
-  const seen = useRef<Map<string, OfficeActor> | null>(null)
-  const walkSeq = useRef(0)
   const histGen = useRef(0)
 
   useEffect(() => {
@@ -233,9 +499,6 @@ export function OfficePanel() {
       .activity()
       .then((list) => {
         if (!alive) return
-        // Danh sách ban đầu về SAU lần vẽ đầu: AI vốn đã ngồi sẵn không phải "vừa đến" — xoá mốc
-        // so sánh để lượt tính kế tiếp chỉ ghi nhận, không cho họ đi bộ vào lại
-        seen.current = null
         setMcp(list.slice(-MCP_KEEP))
         setNow(Date.now())
       })
@@ -250,7 +513,7 @@ export function OfficePanel() {
       setBulk((cur) => officeBulkReduce(cur, event, at))
       setNow(at)
     })
-    // Hàng đợi truyền SFTP: phiên nào đang có việc thì người ở bàn đó bê thêm cái hộp
+    // Hàng đợi truyền SFTP: phiên nào đang có việc thì người ở máy đó bê thêm cái hộp
     void window.infra.sftp
       .queueGet()
       .then((snapshot) => {
@@ -267,13 +530,33 @@ export function OfficePanel() {
     }
   }, [])
 
-  // MỘT timer hẹn đúng lúc người kế tiếp (AI ghé, Bulk nán lại) rời đi — không interval, không ai thì không có timer
+  // Thẻ agent ghi "x phút trước" và tự rời đi sau 10 phút: nhích đồng hồ mỗi 30 giây, chỉ khi có
+  // lời gọi MCP trong cửa sổ đó và đang xem trực tiếp
+  const hasRecentCalls = !overview && mode === 'live' && mcp.some((entry) => now - entry.ts <= OFFICE_AGENT_RECENT_MS)
+  useEffect(() => {
+    if (!hasRecentCalls) return
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [hasRecentCalls])
+
+  // MỘT timer hẹn đúng lúc người kế tiếp (AI ghé, Bulk nán lại) rời đi — không ai thì không có timer
   useEffect(() => {
     const ms = officeNextExpiry(mcp, now, bulk)
     if (ms === null) return
     const timer = setTimeout(() => setNow(Date.now()), ms)
     return () => clearTimeout(timer)
   }, [mcp, bulk, now])
+
+  const replay = mode === 'replay'
+
+  // Đồng hồ 1 giây cho "đã chạy bao lâu" — chỉ tồn tại trong lúc có job đang chạy và đang xem trực tiếp
+  // Bản tổng quan không có thẻ job nên không cần đồng hồ này
+  const jobsRunning = runningJobs.size > 0 && !overview
+  useEffect(() => {
+    if (replay || !jobsRunning) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [replay, jobsRunning])
 
   const loadHistory = async (range = rangeMs): Promise<void> => {
     const my = ++histGen.current
@@ -307,10 +590,8 @@ export function OfficePanel() {
   const pickMode = (next: 'live' | 'replay'): void => {
     if (next === mode) return
     setMode(next)
-    // Hai chế độ là hai tập người khác hẳn nhau: không ai "vừa đến" hay "vừa đi" khi chuyển qua lại
-    seen.current = null
-    setWalkers([])
-    setArriving(new Set())
+    // "Online" là trạng thái lúc này — không có nghĩa gì với một ô thời gian đã qua
+    if (next === 'replay' && filter === 'online') setFilter('all')
     if (next === 'replay') void loadHistory()
     else setNow(Date.now())
   }
@@ -318,7 +599,6 @@ export function OfficePanel() {
   const buckets = useMemo(() => (history ? officeHistoryBuckets(history.items, history.from, history.to, BUCKETS) : []), [history])
   const bucket = buckets[Math.min(bucketIdx, buckets.length - 1)] ?? null
   const bucketItems = useMemo(() => (history && bucket ? officeHistoryWindow(history.items, bucket.from, bucket.to) : []), [history, bucket])
-  const replay = mode === 'replay'
 
   const sessions: OfficeSessionInput[] = []
   for (const tab of tabs) {
@@ -340,73 +620,43 @@ export function OfficePanel() {
     }
   }
 
-  const liveActors = officeActors({
-    sessions,
-    mcp,
-    jobs,
-    runningJobIds: runningJobs,
-    sshHostIds: hosts.filter((h) => h.protocol === 'ssh').map((h) => h.id),
-    bulk,
-    now
-  })
+  const sshHostIds = hosts.filter((h) => h.protocol === 'ssh').map((h) => h.id)
+  const liveActors = officeActors({ sessions, mcp, jobs, runningJobIds: runningJobs, sshHostIds, bulk, now })
   const actors = replay ? officeHistoryActors(bucketItems) : liveActors
   const alerts = replay ? (history && bucket ? officeAlertsAt(history.events, bucket.to) : new Map()) : officeAlerts(events)
   const floor = buildOffice(hosts, groups, actors, alerts)
-  const actorKey = liveActors.map((a) => a.id).join('|')
-
-  // Ai vừa đến, ai vừa đi → cho đi bộ. Lần tính đầu tiên chỉ ghi nhận (người đã ngồi sẵn thì
-  // không diễn lại cảnh đi vào mỗi lần mở tab). Đang xem lại thì không ghi nhận gì: lúc quay về
-  // "trực tiếp" mốc so sánh là null nên mọi người hiện sẵn ở bàn.
-  useEffect(() => {
-    if (replay) return
-    const prev = seen.current
-    const next = new Map(liveActors.map((a) => [a.id, a]))
-    seen.current = next
-    if (!prev) return
-    // Tab đang ẩn (display:none) thì không đo được vị trí và cũng không ai xem
-    if (reducedMotion || !floorRef.current || floorRef.current.offsetParent === null) return
-    const added = liveActors.filter((a) => !prev.has(a.id) && a.hostId !== null)
-    const removed = [...prev.values()].filter((a) => !next.has(a.id) && a.hostId !== null)
-    if (added.length + removed.length === 0 || added.length + removed.length > WALK_BURST) return
-    const fresh: Walker[] = [
-      ...added.map((actor) => ({
-        key: `w${++walkSeq.current}`,
-        actor,
-        path: [DOOR, ...officeRoute(actor.hostId!, hosts, groups), actor.hostId!],
-        arriving: true
-      })),
-      ...removed.map((actor) => ({
-        key: `w${++walkSeq.current}`,
-        actor,
-        path: [actor.hostId!, ...officeRoute(actor.hostId!, hosts, groups).reverse(), DOOR],
-        arriving: false
-      }))
-    ]
-    setWalkers((cur) => [...cur, ...fresh])
-    if (added.length > 0) setArriving((cur) => new Set([...cur, ...added.map((a) => a.id)]))
-    // liveActors/hosts/groups được đọc ở thời điểm actorKey đổi — đó chính là lúc cần so
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actorKey, replay])
-
-  const walkDone = (walker: Walker): void => {
-    setWalkers((cur) => cur.filter((w) => w.key !== walker.key))
-    if (walker.arriving)
-      setArriving((cur) => {
-        if (!cur.has(walker.actor.id)) return cur
-        const next = new Set(cur)
-        next.delete(walker.actor.id)
-        return next
-      })
-  }
+  const agents = officeAgents(actors)
+  // Thẻ agent (trực tiếp) giữ 10 phút; người trên đảo và thẻ đếm "đang gọi" vẫn chỉ là lúc này
+  const cardAgents: Array<OfficeAgent & { lastTs?: number; live?: boolean }> = replay ? agents : officeRecentAgents(mcp, now)
+  const totalPeople = floor.counts.you + floor.counts.ai + floor.counts.job
 
   const allDesks = floor.rooms.flatMap((r) => r.desks)
   const selectedDesk = allDesks.find((d) => d.host.id === selected) ?? null
   const groupName = (desk: OfficeDesk): string => groups.find((g) => g.id === desk.host.groupId)?.name ?? ''
   const hostLabel = (hostId: string | null): string => (hostId ? (hosts.find((h) => h.id === hostId)?.label ?? '?') : '')
-  const rooms = floor.rooms
-    .map((room) => ({ ...room, desks: onlyBusy ? room.desks.filter((d) => d.actors.length > 0 || d.alert) : room.desks }))
-    .filter((room) => room.desks.length > 0)
-  const totalPeople = floor.counts.you + floor.counts.ai + floor.counts.job
+  const onlineOf = (hostId: string): boolean | undefined => (watcherOn ? watcherStatuses[hostId]?.ok : undefined)
+  const onlineCount = watcherOn ? hosts.filter((h) => watcherStatuses[h.id]?.ok === true).length : 0
+  const watched = watcherOn ? hosts.filter((h) => watcherStatuses[h.id] !== undefined).length : 0
+  const busyHosts = allDesks.filter((d) => d.actors.length > 0).length
+
+  // Dải thẻ host: lọc theo nhóm (bấm đảo), theo loại việc, theo ô tìm
+  const needle = query.trim().toLowerCase()
+  const visibleDesks = floor.rooms
+    .filter((room) => groupFilter === null || roomKey(room) === groupFilter)
+    .flatMap((room) => room.desks)
+    .filter((desk) => officeDeskMatches(desk, filter, onlineOf(desk.host.id)))
+    .filter((desk) => needle === '' || desk.host.label.toLowerCase().includes(needle))
+  const shownDesks = showAllHosts ? visibleDesks : visibleDesks.slice(0, HOSTS_SHOWN)
+  const filterCount = (id: OfficeHostFilter): number => allDesks.filter((d) => officeDeskMatches(d, id, onlineOf(d.host.id))).length
+  const filterRoom = groupFilter === null ? null : (floor.rooms.find((r) => roomKey(r) === groupFilter) ?? null)
+
+  const resources = officeResources(Object.values(monitorData).map((d) => d.sample))
+  const monitoredCount = Object.keys(monitorData).length
+
+  const feed = useMemo(
+    () => (replay ? [] : officeFeed({ mcp, jobs, jobRuns: Object.values(latestRuns), events, limit: FEED_SHOWN })),
+    [replay, mcp, jobs, latestRuns, events]
+  )
 
   const describe = (actor: OfficeActor): string => {
     if (actor.id.startsWith('past:')) {
@@ -431,10 +681,34 @@ export function OfficePanel() {
     return t('office.aiCalled', { name: actor.name, tool: what })
   }
 
-  // Xem lại: việc của bàn đang chọn, hoặc của cả ô khi chưa chọn bàn nào — mới nhất trước
+  // Xem lại: việc của máy đang chọn, hoặc của cả ô khi chưa chọn máy nào — mới nhất trước
   const listed = replay ? (selectedDesk ? bucketItems.filter((i) => i.hostId === selectedDesk.host.id) : bucketItems) : []
   const listedShown = listed.slice(-ITEMS_SHOWN).reverse()
   const bucketMax = Math.max(1, ...buckets.map((b) => b.counts.you + b.counts.ai + b.counts.job))
+
+  // Xem lại: job trong ô, gộp theo tên (một job chạy trên 5 máy là một thẻ)
+  const pastJobs = useMemo(() => {
+    const map = new Map<string, { name: string; hosts: Set<string>; failed: boolean }>()
+    for (const item of bucketItems) {
+      if (item.kind !== 'job') continue
+      const cur = map.get(item.name) ?? { name: item.name, hosts: new Set<string>(), failed: false }
+      if (item.hostId) cur.hosts.add(item.hostId)
+      if (item.ok === false) cur.failed = true
+      map.set(item.name, cur)
+    }
+    return [...map.values()]
+  }, [bucketItems])
+  const liveJobs = jobs.filter((job) => runningJobs.has(job.id))
+
+  const pickHost = (hostId: string): void => setSelected((cur) => (cur === hostId ? null : hostId))
+  const pickGroup = (key: string): void => {
+    if (onPickGroup) {
+      onPickGroup(key)
+      return
+    }
+    setGroupFilter((cur) => (cur === key ? null : key))
+    setShowAllHosts(false)
+  }
 
   const itemRow = (item: OfficeHistoryItem, withHost: boolean) => (
     <li key={item.id} className="border-edge bg-input rounded border px-2 py-1">
@@ -452,14 +726,65 @@ export function OfficePanel() {
     </li>
   )
 
-  return (
-    <div className="@container flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl:flex-row @5xl:overflow-hidden">
-        {/* ════ Mặt bằng ════ */}
-        <div className="min-w-0 p-4 @5xl:flex-1 @5xl:overflow-y-auto">
-          <p className="text-muted mb-3 max-w-4xl text-xs leading-relaxed">{t('office.desc')}</p>
+  const feedRow = (item: OfficeFeedItem) => {
+    const isEvent = item.kind === 'alert' || item.kind === 'recover'
+    const title = isEvent ? item.name : item.kind === 'job' ? item.name || t('office.pastJobUnnamed', { n: 1 }) : item.name
+    const text = item.kind === 'job' ? t('office.feedJobHosts', { text: item.text }) : item.text
+    return (
+      <li key={item.id}>
+        <button
+          type="button"
+          disabled={!item.hostId}
+          onClick={() => item.hostId && setSelected(item.hostId)}
+          className="border-edge bg-input enabled:hover:bg-hover w-full rounded border px-2 py-1 text-left enabled:cursor-pointer"
+        >
+          <div className="flex items-center gap-1.5">
+            {isEvent ? (
+              <span className={`inline-block size-2 shrink-0 rounded-full ${item.kind === 'alert' ? 'bg-danger' : 'bg-success'}`} />
+            ) : (
+              <Figure kind={item.kind as OfficeActorKind} state={item.ok === false ? 'error' : item.ok === null ? 'waiting' : 'working'} size={14} />
+            )}
+            <span className="text-subtle shrink-0 font-mono text-[10px] tabular-nums">{clock(item.ts)}</span>
+            <span className={`min-w-0 flex-1 truncate text-[11px] ${item.kind === 'alert' ? 'text-danger' : 'text-content'}`}>
+              {isEvent ? `${t(item.kind === 'alert' ? 'office.feedAlert' : 'office.feedRecover')}: ${title}` : title}
+            </span>
+            {!isEvent && item.ok !== null && <span className={`shrink-0 text-[10px] ${item.ok ? 'text-success' : 'text-danger'}`}>{item.ok ? '✓' : '✗'}</span>}
+            {!isEvent && item.ok === null && <span className="text-warning shrink-0 text-[10px]">{t('office.agentWaiting')}</span>}
+          </div>
+          {(text || item.hostId) && (
+            <div className="text-muted mt-0.5 truncate font-mono text-[10px]">
+              {item.hostId ? `${hostLabel(item.hostId)}${text ? ' · ' : ''}` : ''}
+              {text}
+            </div>
+          )}
+        </button>
+      </li>
+    )
+  }
 
-          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+  const summary = replay
+    ? t('office.replayBanner')
+    : totalPeople === 0
+      ? t('office.summaryIdle')
+      : t('office.summaryBusy', { you: floor.counts.you, ai: agents.length, job: liveJobs.length, hosts: busyHosts })
+
+  return (
+    // Bản tổng quan nằm trong trang Home: trang đó tự cuộn và tự canh lề
+    <div className={overview ? '@container' : '@container flex min-h-0 flex-1 flex-col overflow-y-auto'}>
+      <div className={`flex flex-col gap-3 ${overview ? '' : 'p-4'}`}>
+        {/* ════ Chế độ + câu tóm tắt ════ */}
+        {overview ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h2 className="text-subtle text-[10px] font-semibold tracking-wider uppercase">🏢 {t('office.homeTitle')}</h2>
+            <p className="text-muted min-w-0 flex-1 text-xs">{summary}</p>
+            {onOpenFull && (
+              <button type="button" className="text-accent shrink-0 cursor-pointer text-[11px] hover:underline" onClick={onOpenFull}>
+                {t('office.homeOpenFull')} →
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="border-edge flex overflow-hidden rounded border text-xs" role="tablist">
               {(['live', 'replay'] as const).map((m) => (
                 <button
@@ -474,259 +799,464 @@ export function OfficePanel() {
                 </button>
               ))}
             </div>
-            {KINDS.map((kind) => (
-              <span key={kind} className="flex items-center gap-1.5 text-xs">
-                <Figure kind={kind} size={16} />
-                <span className="text-content font-semibold tabular-nums">{floor.counts[kind]}</span>
-                <span className="text-muted">{t((replay ? KIND_KEY_PAST : KIND_KEY)[kind])}</span>
-              </span>
-            ))}
-            <span className="flex items-center gap-1.5 text-xs">
-              <span className={`inline-block size-2 rounded-full ${floor.alerts > 0 ? 'bg-danger' : 'bg-edge-strong'}`} />
-              <span className={`font-semibold tabular-nums ${floor.alerts > 0 ? 'text-danger' : 'text-content'}`}>{floor.alerts}</span>
-              <span className="text-muted">{t(replay ? 'office.alertDesksPast' : 'office.alertDesks')}</span>
-            </span>
-            <label className="text-muted ml-auto flex cursor-pointer items-center gap-1.5 text-xs">
-              <input type="checkbox" checked={onlyBusy} onChange={(e) => setOnlyBusy(e.target.checked)} />
-              {t('office.onlyBusy')}
-            </label>
+            <p className={`min-w-0 flex-1 text-xs ${replay ? 'text-warning font-medium' : 'text-muted'}`}>{summary}</p>
           </div>
+        )}
 
-          {/* ════ Thanh thời gian (xem lại) ════ */}
-          {replay && (
-            <div className="border-warning/50 bg-input mb-3 rounded border px-3 py-2">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <span className="text-warning text-[11px] font-medium">{t('office.replayBanner')}</span>
-                <div className="border-edge ml-auto flex overflow-hidden rounded border text-[11px]">
-                  {RANGES.map((r) => (
+        {/* ════ Thẻ đếm ════ */}
+        <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4 @6xl:grid-cols-7">
+          <StatCard value={floor.rooms.length} label={t('office.statGroups')} />
+          <StatCard value={hosts.length} label={t('office.statHosts')} />
+          {replay ? (
+            <StatCard value="—" label={t('office.statOnline')} sub={t('office.statLiveOnly')} tone="muted" />
+          ) : watcherOn ? (
+            <StatCard value={onlineCount} label={t('office.statOnline')} sub={t('office.statOnlineOf', { n: watched })} tone={watched > 0 && onlineCount === watched ? 'success' : undefined} />
+          ) : (
+            <StatCard value="—" label={t('office.statOnline')} sub={t('office.statOnlineOff')} tone="muted" />
+          )}
+          <StatCard value={floor.counts.you} label={t(replay ? 'office.statYouPast' : 'office.statYou')}>
+            <Figure kind="you" size={22} />
+          </StatCard>
+          <StatCard value={agents.length} label={t(replay ? 'office.statAiPast' : 'office.statAi')}>
+            <Figure kind="ai" size={22} />
+          </StatCard>
+          <StatCard value={replay ? pastJobs.length : liveJobs.length} label={t(replay ? 'office.statJobPast' : 'office.statJob')}>
+            <Figure kind="job" size={22} />
+          </StatCard>
+          <StatCard
+            value={floor.alerts}
+            label={t('office.statAlerts')}
+            sub={t(floor.alerts > 0 ? (replay ? 'office.statAlertsPast' : 'office.statAlertsSome') : 'office.statAlertsNone')}
+            tone={floor.alerts > 0 ? 'danger' : 'success'}
+          />
+        </div>
+
+        {/* ════ Thanh thời gian (xem lại) ════ */}
+        {replay && (
+          <div className="border-warning/50 bg-input rounded border px-3 py-2">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              {bucket && (
+                <span className="text-content text-xs font-medium tabular-nums">
+                  {dayClock(bucket.from)} – {clock(bucket.to)}
+                </span>
+              )}
+              {history && <span className="text-muted text-[11px]">{history.items.length === 0 ? t('office.replayEmpty') : t('office.replayCount', { n: bucketItems.length })}</span>}
+              <div className="border-edge ml-auto flex overflow-hidden rounded border text-[11px]">
+                {RANGES.map((r) => (
+                  <button
+                    key={r.ms}
+                    type="button"
+                    aria-pressed={rangeMs === r.ms}
+                    onClick={() => {
+                      setRangeMs(r.ms)
+                      void loadHistory(r.ms)
+                    }}
+                    className={`cursor-pointer px-2 py-0.5 ${rangeMs === r.ms ? 'bg-accent-soft/60 text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                  >
+                    {t(r.key)}
+                  </button>
+                ))}
+              </div>
+              <Button className="!px-2 !py-0.5 !text-xs" disabled={bucketIdx <= 0} onClick={() => setBucketIdx((i) => Math.max(0, i - 1))} title={t('office.replayPrev')}>
+                ◀
+              </Button>
+              <Button className="!px-2 !py-0.5 !text-xs" disabled={bucketIdx >= buckets.length - 1} onClick={() => setBucketIdx((i) => Math.min(buckets.length - 1, i + 1))} title={t('office.replayNext')}>
+                ▶
+              </Button>
+              <Button className="!px-2 !py-0.5 !text-xs" disabled={histBusy} onClick={() => void loadHistory()} title={t('office.replayReload')}>
+                {histBusy ? '…' : '↻'}
+              </Button>
+            </div>
+
+            {histError && <p className="text-danger mb-2 text-xs">{histError}</p>}
+            {!history && <p className="text-subtle py-4 text-center text-xs">{histBusy ? t('office.replayLoading') : ''}</p>}
+
+            {history && (
+              <>
+                {/* Mỗi cột = một ô thời gian, chồng theo loại. Bấm cột để xem lúc đó. */}
+                <div className="flex h-14 items-end gap-px" role="group" aria-label={t('office.modeReplay')}>
+                  {buckets.map((b, i) => {
+                    const total = b.counts.you + b.counts.ai + b.counts.job
+                    const on = i === bucketIdx
+                    return (
+                      <button
+                        key={b.from}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setBucketIdx(i)}
+                        title={`${dayClock(b.from)} – ${clock(b.to)} · ${t('office.replayCount', { n: total })}`}
+                        className={`group relative flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end rounded-sm ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}`}
+                      >
+                        {b.errors > 0 && <span className="bg-danger absolute top-0 left-1/2 size-1 -translate-x-1/2 rounded-full" />}
+                        <span className="flex w-full flex-col-reverse overflow-hidden rounded-sm" style={{ height: total > 0 ? `${Math.max(8, (total / bucketMax) * 82)}%` : 2 }}>
+                          {total === 0 ? (
+                            <span className="bg-edge h-full w-full" />
+                          ) : (
+                            KINDS.map((kind) => b.counts[kind] > 0 && <span key={kind} style={{ flex: b.counts[kind], background: KIND_COLOR[kind] }} />)
+                          )}
+                        </span>
+                        <span className={`mt-px h-0.5 w-full rounded-sm ${on ? 'bg-accent' : 'bg-transparent'}`} />
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="text-subtle mt-0.5 flex justify-between text-[10px] tabular-nums">
+                  <span>{dayClock(history.from)}</span>
+                  <span>{dayClock(history.to)}</span>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {hosts.length === 0 ? (
+          <p className="text-subtle border-edge rounded border px-3 py-10 text-center text-xs">{t('office.noHosts')}</p>
+        ) : (
+          <>
+            {/* ════ Sơ đồ đảo + cột bên ════ */}
+            <div className="grid gap-3 @5xl:grid-cols-[minmax(0,1fr)_340px]">
+              <section className="border-edge bg-panel min-w-0 rounded border p-2">
+                <IslandMap
+                  rooms={floor.rooms}
+                  lobby={floor.lobby}
+                  people={totalPeople}
+                  selected={selected}
+                  groupFilter={overview ? pickedGroup : groupFilter}
+                  animate={!reducedMotion}
+                  past={replay}
+                  onPickGroup={pickGroup}
+                  onPickHost={pickHost}
+                  describe={describe}
+                />
+              </section>
+
+              <aside className="border-edge bg-panel flex max-h-[520px] min-w-0 flex-col rounded border @5xl:max-h-none @5xl:min-h-[320px]">
+                <header className="border-edge flex items-center gap-2 border-b px-3 py-1.5">
+                  {selectedDesk ? (
+                    <>
+                      <ServerIcon live={selectedDesk.actors.length > 0} size={16} />
+                      <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{selectedDesk.host.label}</span>
+                      <button type="button" className="text-muted hover:text-content cursor-pointer text-xs" onClick={() => setSelected(null)} title={t('office.detailClose')}>
+                        ✕
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-content text-xs font-medium">{t(replay ? 'office.replayAllItems' : 'office.feedTitle')}</span>
+                      {replay && <span className="text-subtle ml-auto text-[11px] tabular-nums">{listed.length}</span>}
+                    </>
+                  )}
+                </header>
+                {/* Cột bên cao theo sơ đồ: nội dung dài thì cuộn trong cột, không đẩy trang */}
+                <div className="relative min-h-0 flex-1">
+                  <div className="overflow-y-auto p-2.5 @5xl:absolute @5xl:inset-0">
+                    {selectedDesk && (
+                      <>
+                        <p className="text-subtle mb-2 text-[11px]">{groupName(selectedDesk) || t('office.ungrouped')}</p>
+
+                        {selectedDesk.alert && (
+                          <div className={`mb-2 rounded border px-2.5 py-1.5 text-[11px] ${selectedDesk.alert === 'critical' ? 'border-danger/60 text-danger' : 'border-warning/60 text-warning'}`}>
+                            {t(replay ? 'office.alertPast' : selectedDesk.alert === 'critical' ? 'office.alertCritical' : 'office.alertWarning')}
+                            <button type="button" className="ml-2 cursor-pointer underline" onClick={() => useTabsStore.getState().openToolTab('notifications')}>
+                              {t('office.openNotifications')}
+                            </button>
+                          </div>
+                        )}
+
+                        {selectedDesk.actors.length === 0 ? (
+                          <p className="text-subtle mb-2 text-xs">{t(replay ? 'office.replayDeskNone' : 'office.deskEmpty')}</p>
+                        ) : (
+                          <ul className="mb-2 flex flex-col gap-1.5">
+                            {selectedDesk.actors.map((actor) => (
+                              <li key={actor.id} className="border-edge bg-input rounded border px-2.5 py-1.5">
+                                <div className="flex items-center gap-2">
+                                  <ActorFigure actor={actor} />
+                                  <span className={`min-w-0 flex-1 text-[11px] leading-snug ${actor.state === 'error' ? 'text-danger' : 'text-content'}`}>{describe(actor)}</span>
+                                  {!replay && actor.kind === 'you' && actor.tabId && (
+                                    <button type="button" className="text-accent-fg shrink-0 cursor-pointer text-[11px] underline" onClick={() => useTabsStore.getState().setActive(actor.tabId!)}>
+                                      {t('office.goTab')}
+                                    </button>
+                                  )}
+                                </div>
+                                {/* Xem lại: từng việc đã có ở danh sách bên dưới, không lặp lại lệnh ở đây */}
+                                {!replay && actor.command && <code className="text-muted mt-1 block font-mono text-[10px] break-all">{actor.command}</code>}
+                                {!replay && actor.detail && <p className="text-subtle mt-1 text-[10px] leading-snug break-words">{actor.detail}</p>}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        {!replay && selectedDesk.host.protocol === 'ssh' && (
+                          <Button className="!px-2.5 !py-1 !text-xs" onClick={() => void useTabsStore.getState().openSsh(selectedDesk.host.id)}>
+                            {t('office.openTerminal')}
+                          </Button>
+                        )}
+                        {replay && <div className="text-subtle mt-3 mb-1.5 text-[10px] font-semibold tracking-wider uppercase">{t('office.replayDeskItems')}</div>}
+                      </>
+                    )}
+
+                    {replay &&
+                      (listed.length === 0 ? (
+                        <p className="text-subtle text-xs leading-relaxed">{history ? t(selectedDesk ? 'office.replayDeskNone' : 'office.replayBucketNone') : ''}</p>
+                      ) : (
+                        <>
+                          <ul className="flex flex-col gap-1">{listedShown.map((item) => itemRow(item, !selectedDesk))}</ul>
+                          {listed.length > listedShown.length && <p className="text-subtle mt-1.5 text-[10px]">{t('office.replayMore', { n: listed.length - listedShown.length })}</p>}
+                        </>
+                      ))}
+
+                    {!replay && !selectedDesk && (feed.length === 0 ? <p className="text-subtle text-xs leading-relaxed">{t('office.feedEmpty')}</p> : <ul className="flex flex-col gap-1">{feed.map(feedRow)}</ul>)}
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            {/* ════ Agent · Job · Tài nguyên ════ (bản tổng quan ở Home dừng ở sơ đồ) */}
+            {!overview && (
+              <>
+                <div className="grid gap-3 @4xl:grid-cols-3">
+                  <Card
+                    title={replay ? t('office.agentsTitlePast') : t('office.agentsTitle', { n: OFFICE_AGENT_RECENT_MS / 60_000 })}
+                    count={cardAgents.length}
+                  >
+                    {cardAgents.length === 0 ? (
+                      <p className="text-subtle text-xs leading-relaxed">
+                        {replay ? t('office.agentsEmptyPast') : t('office.agentsEmpty', { n: OFFICE_AGENT_RECENT_MS / 60_000 })}
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5">
+                        {cardAgents.map((agent) => {
+                          // Agent đã rời: thẻ còn đó nhưng nhạt đi, huy hiệu nói lần gọi cuối cách đây bao lâu
+                          const gone = !replay && agent.live === false
+                          const mins = agent.lastTs === undefined ? 0 : Math.floor(Math.max(0, now - agent.lastTs) / 60_000)
+                          const ago = mins < 1 ? t('office.agentAgoNow') : t('office.agentAgo', { n: mins })
+                          const label = replay
+                            ? t('office.agentCalls', { n: agent.count })
+                            : gone
+                              ? agent.state === 'error'
+                                ? `${t('office.agentError')} · ${ago}`
+                                : ago
+                              : t(agent.state === 'error' ? 'office.agentError' : agent.state === 'waiting' ? 'office.agentWaiting' : 'office.agentWorking')
+                          const tone =
+                            agent.state === 'error'
+                              ? 'bg-danger/15 text-danger'
+                              : gone
+                                ? 'bg-hover text-muted'
+                                : agent.state === 'waiting'
+                                  ? 'bg-warning/15 text-warning'
+                                  : 'bg-success/15 text-success'
+                          return (
+                            <li key={agent.name} className="border-edge bg-input flex gap-2.5 rounded border px-2.5 py-2">
+                              <span className="relative shrink-0">
+                                <img
+                                  src={agentAvatar(agent.name)}
+                                  alt=""
+                                  width={44}
+                                  height={44}
+                                  className={`size-11 ${agent.state === 'waiting' ? 'opacity-50' : gone ? 'opacity-60 saturate-50' : ''}`}
+                                  draggable={false}
+                                />
+                                {agent.state === 'error' && <span className="bg-danger border-panel absolute top-0 right-0 size-2.5 rounded-full border" />}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span className={`min-w-0 flex-1 truncate text-xs font-medium ${gone ? 'text-muted' : 'text-content'}`}>{agent.name}</span>
+                                  <span className={`shrink-0 rounded px-1.5 py-px text-[10px] ${tone}`} title={gone && agent.lastTs !== undefined ? clock(agent.lastTs, true) : undefined}>
+                                    {label}
+                                  </span>
+                                </div>
+                                <div className="text-muted mt-0.5 truncate text-[11px]">{agent.hostIds.length > 0 ? agent.hostIds.map(hostLabel).join(', ') : t('office.agentFleet')}</div>
+                                {(agent.command || agent.tool) && <code className="text-subtle mt-0.5 block truncate font-mono text-[10px]">{agent.command ?? agent.tool}</code>}
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </Card>
+
+                  <Card title={t(replay ? 'office.jobsTitlePast' : 'office.jobsTitle')} count={replay ? pastJobs.length : liveJobs.length}>
+                    {replay ? (
+                      pastJobs.length === 0 ? (
+                        <p className="text-subtle text-xs leading-relaxed">{t('office.jobsEmptyPast')}</p>
+                      ) : (
+                        <ul className="flex flex-col gap-1.5">
+                          {pastJobs.map((job) => (
+                            <li key={job.name} className="border-edge bg-input flex items-center gap-2.5 rounded border px-2.5 py-2">
+                              <Figure kind="job" state={job.failed ? 'error' : 'working'} size={24} />
+                              <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{job.name || t('office.pastJobUnnamed', { n: 1 })}</span>
+                              <span className="text-muted shrink-0 text-[11px]">{t('office.islandHosts', { n: job.hosts.size })}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    ) : liveJobs.length === 0 ? (
+                      <p className="text-subtle text-xs leading-relaxed">{t('office.jobsEmpty')}</p>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5">
+                        {liveJobs.map((job) => {
+                          const last = latestRuns[job.id]
+                          const progress = officeJobProgress(runningSince[job.id] ?? null, last && last.status !== 'skipped' ? last.durationMs : null, now)
+                          return (
+                            <li key={job.id} className="border-edge bg-input rounded border px-2.5 py-2">
+                              <div className="flex items-center gap-2.5">
+                                <Figure kind="job" size={24} />
+                                <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{job.label}</span>
+                                <span className="text-muted shrink-0 text-[11px]">{t('office.islandHosts', { n: job.hostIds.length > 0 ? job.hostIds.length : sshHostIds.length })}</span>
+                              </div>
+                              <div className="bg-app mt-2 h-1.5 overflow-hidden rounded-full">
+                                {progress.pct !== null && <div className="h-full rounded-full" style={{ width: `${progress.pct}%`, background: KIND_COLOR.job }} />}
+                              </div>
+                              <div className="text-subtle mt-1 flex flex-wrap gap-x-3 text-[10px] tabular-nums">
+                                {progress.elapsedMs !== null && <span>{t('office.jobElapsed', { time: span(progress.elapsedMs) })}</span>}
+                                <span className="ml-auto">
+                                  {progress.pct === null
+                                    ? t('office.jobNoEstimate')
+                                    : progress.remainingMs === null
+                                      ? t('office.jobOver')
+                                      : t('office.jobRemaining', { time: span(progress.remainingMs), pct: progress.pct })}
+                                </span>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </Card>
+
+                  <Card title={t('office.resTitle')}>
+                    {replay ? (
+                      <p className="text-subtle text-xs leading-relaxed">{t('office.resLiveOnly')}</p>
+                    ) : !monitorActive || monitoredCount === 0 ? (
+                      <>
+                        <p className="text-subtle mb-2 text-xs leading-relaxed">{t('office.resOff')}</p>
+                        <Button className="!px-2.5 !py-1 !text-xs" onClick={() => useUiStore.getState().setModal('monitor')}>
+                          {t('office.resOpen')}
+                        </Button>
+                      </>
+                    ) : resources.hosts === 0 ? (
+                      <p className="text-subtle text-xs leading-relaxed">{t('office.resWaiting')}</p>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        <Meter label={t('office.resCpu')} pct={resources.cpuPct} />
+                        <Meter label={t('office.resMem')} pct={resources.memPct} />
+                        <Meter label={t('office.resDisk')} pct={resources.diskMaxPct} />
+                        {resources.rxKbps !== null && (
+                          <div className="flex items-center gap-2 text-[11px]">
+                            <span className="text-muted w-32 shrink-0 truncate">{t('office.resNet')}</span>
+                            <span className="text-content font-mono tabular-nums">
+                              ↓ {rate(resources.rxKbps)} · ↑ {rate(resources.txKbps ?? 0)}
+                            </span>
+                          </div>
+                        )}
+                        <p className="text-subtle text-[10px] leading-snug">{t('office.resScope', { n: resources.hosts, total: hosts.length })}</p>
+                      </div>
+                    )}
+                  </Card>
+                </div>
+
+                {/* ════ Dải thẻ host ════ */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {FILTERS.filter((f) => !(f.id === 'online' && (replay || !watcherOn))).map((f) => (
                     <button
-                      key={r.ms}
+                      key={f.id}
                       type="button"
-                      aria-pressed={rangeMs === r.ms}
+                      aria-pressed={filter === f.id}
                       onClick={() => {
-                        setRangeMs(r.ms)
-                        void loadHistory(r.ms)
+                        setFilter(f.id)
+                        setShowAllHosts(false)
                       }}
-                      className={`cursor-pointer px-2 py-0.5 ${rangeMs === r.ms ? 'bg-accent-soft/60 text-accent-fg' : 'text-muted hover:bg-hover'}`}
+                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs ${filter === f.id ? 'border-accent bg-accent-soft/60 text-accent-fg' : 'border-edge text-muted hover:bg-hover'}`}
                     >
-                      {t(r.key)}
+                      {t(f.key)} <span className="tabular-nums">({filterCount(f.id)})</span>
                     </button>
                   ))}
+                  {filterRoom && (
+                    <button type="button" onClick={() => setGroupFilter(null)} className="border-accent text-accent-fg hover:bg-hover cursor-pointer rounded-full border px-3 py-1 text-xs" title={t('office.filterGroupClear')}>
+                      {t('office.filterGroup', { name: filterRoom.name || t('office.ungrouped') })} ✕
+                    </button>
+                  )}
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t('office.searchPh')}
+                    className="border-edge bg-input text-content placeholder:text-subtle ml-auto w-56 rounded border px-2.5 py-1 text-xs outline-none focus:border-[var(--c-accent)]"
+                  />
                 </div>
-                <Button className="!px-2 !py-0.5 !text-xs" disabled={histBusy} onClick={() => void loadHistory()} title={t('office.replayReload')}>
-                  {histBusy ? '…' : '↻'}
-                </Button>
-              </div>
 
-              {histError && <p className="text-danger mb-2 text-xs">{histError}</p>}
-              {!history && <p className="text-subtle py-4 text-center text-xs">{histBusy ? t('office.replayLoading') : ''}</p>}
-
-              {history && (
-                <>
-                  {/* Mỗi cột = một ô thời gian, chồng theo loại. Bấm cột để xem văn phòng lúc đó. */}
-                  <div className="flex h-14 items-end gap-px" role="group" aria-label={t('office.modeReplay')}>
-                    {buckets.map((b, i) => {
-                      const total = b.counts.you + b.counts.ai + b.counts.job
-                      const on = i === bucketIdx
+                {visibleDesks.length === 0 ? (
+                  <p className="text-subtle border-edge rounded border px-3 py-6 text-center text-xs">{t('office.hostsNone')}</p>
+                ) : (
+                  <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+                    {shownDesks.map((desk) => {
+                      const on = selected === desk.host.id
+                      const online = replay ? undefined : onlineOf(desk.host.id)
+                      const monitor = replay ? undefined : monitorData[desk.host.id]
+                      const sample = monitor?.sample?.ok ? monitor.sample : null
+                      const kindsHere = KINDS.filter((kind) => desk.actors.some((a) => a.kind === kind))
+                      const status = desk.alert
+                        ? t(replay ? 'office.alertPast' : desk.alert === 'critical' ? 'office.hostCritical' : 'office.hostWarning')
+                        : kindsHere.length > 0
+                          ? kindsHere.map((kind) => t(kind === 'you' ? 'office.hostYou' : kind === 'ai' ? 'office.hostAi' : replay ? 'office.hostJobPast' : 'office.hostJob')).join(' · ')
+                          : online === true
+                            ? t('office.hostOnline')
+                            : online === false
+                              ? t('office.hostOffline')
+                              : t('office.hostIdle')
                       return (
                         <button
-                          key={b.from}
+                          key={desk.host.id}
                           type="button"
                           aria-pressed={on}
-                          onClick={() => setBucketIdx(i)}
-                          title={`${dayClock(b.from)} – ${clock(b.to)} · ${t('office.replayCount', { n: total })}`}
-                          className={`group relative flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end rounded-sm ${on ? 'bg-accent-soft/50' : 'hover:bg-hover'}`}
+                          data-office-desk={desk.host.id}
+                          onClick={() => pickHost(desk.host.id)}
+                          className={`bg-panel hover:bg-hover flex min-w-0 cursor-pointer flex-col gap-1 rounded border px-2.5 py-2 text-left ${
+                            on ? 'border-accent' : desk.alert === 'critical' ? 'border-danger' : desk.alert === 'warning' ? 'border-warning' : 'border-edge'
+                          }`}
                         >
-                          {b.errors > 0 && <span className="bg-danger absolute top-0 left-1/2 size-1 -translate-x-1/2 rounded-full" />}
-                          <span className="flex w-full flex-col-reverse overflow-hidden rounded-sm" style={{ height: total > 0 ? `${Math.max(8, (total / bucketMax) * 82)}%` : 2 }}>
-                            {total === 0 ? (
-                              <span className="bg-edge h-full w-full" />
-                            ) : (
-                              KINDS.map((kind) => b.counts[kind] > 0 && <span key={kind} style={{ flex: b.counts[kind], background: KIND_COLOR[kind] }} />)
-                            )}
-                          </span>
-                          <span className={`mt-px h-0.5 w-full rounded-sm ${on ? 'bg-accent' : 'bg-transparent'}`} />
+                          <div className="flex items-center gap-2">
+                            <ServerIcon live={desk.actors.length > 0 || online === true} size={18} />
+                            <span className={`min-w-0 flex-1 truncate text-xs font-medium ${desk.actors.length > 0 || desk.alert ? 'text-content' : 'text-muted'}`}>{desk.host.label}</span>
+                            <span className="flex shrink-0 items-center gap-0.5">
+                              {desk.actors.slice(0, SEATS_SHOWN).map((actor) => (
+                                <ActorFigure key={actor.id} actor={actor} size={14} />
+                              ))}
+                              {desk.actors.length > SEATS_SHOWN && <span className="text-subtle text-[9px]">+{desk.actors.length - SEATS_SHOWN}</span>}
+                            </span>
+                          </div>
+                          <div
+                            className={`truncate text-[10px] ${
+                              desk.alert === 'critical' ? 'text-danger' : desk.alert === 'warning' ? 'text-warning' : kindsHere.length > 0 || online === true ? 'text-success' : online === false ? 'text-danger' : 'text-subtle'
+                            }`}
+                          >
+                            {status}
+                          </div>
+                          {/* Số đo chỉ có ở máy đang bật Monitoring; máy khác để trống chứ không vẽ số giả */}
+                          {sample && (
+                            <>
+                              <Spark values={monitor!.loadHistory} />
+                              <div className="text-muted flex justify-between font-mono text-[10px] tabular-nums">
+                                <span>CPU {sample.cpuPct === null ? '—' : `${Math.round(sample.cpuPct)}%`}</span>
+                                <span>RAM {sample.memUsedPct === null ? '—' : `${Math.round(sample.memUsedPct)}%`}</span>
+                              </div>
+                            </>
+                          )}
                         </button>
                       )
                     })}
                   </div>
-                  <div className="text-subtle mt-0.5 flex justify-between text-[10px] tabular-nums">
-                    <span>{dayClock(history.from)}</span>
-                    <span>{dayClock(history.to)}</span>
-                  </div>
-
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <Button className="!px-2 !py-0.5 !text-xs" disabled={bucketIdx <= 0} onClick={() => setBucketIdx((i) => Math.max(0, i - 1))} title={t('office.replayPrev')}>
-                      ◀
-                    </Button>
-                    <Button
-                      className="!px-2 !py-0.5 !text-xs"
-                      disabled={bucketIdx >= buckets.length - 1}
-                      onClick={() => setBucketIdx((i) => Math.min(buckets.length - 1, i + 1))}
-                      title={t('office.replayNext')}
-                    >
-                      ▶
-                    </Button>
-                    {bucket && (
-                      <span className="text-content text-xs font-medium tabular-nums">
-                        {dayClock(bucket.from)} – {clock(bucket.to)}
-                      </span>
-                    )}
-                    <span className="text-muted text-[11px]">{history.items.length === 0 ? t('office.replayEmpty') : t('office.replayCount', { n: bucketItems.length })}</span>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {hosts.length === 0 ? (
-            <p className="text-subtle border-edge rounded border px-3 py-10 text-center text-xs">{t('office.noHosts')}</p>
-          ) : (
-            <div ref={floorRef} className="relative">
-              {/* Cửa ra vào = máy này. Người đến đi từ đây; AI gọi tool cấp fleet đứng lại ở sảnh. */}
-              <div className="border-edge bg-panel mb-3 flex items-center gap-3 rounded border px-3 py-2">
-                <div data-office-door className="shrink-0">
-                  <ComputerIcon lit={totalPeople > 0} size={40} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-content text-xs font-medium">{t('office.door')}</div>
-                  <div className="text-subtle text-[10px] leading-snug">{t('office.doorHint')}</div>
-                </div>
-                {floor.lobby.length > 0 && (
-                  <div className="border-edge ml-auto flex items-center gap-2 border-l pl-3">
-                    <span className="text-subtle text-[10px]">{t('office.lobby')}</span>
-                    {floor.lobby.map((actor) => (
-                      <span key={actor.id} className="flex items-center gap-1" title={describe(actor)}>
-                        <ActorFigure actor={actor} />
-                        <span className="text-muted max-w-28 truncate text-[10px]">{actor.name}</span>
-                      </span>
-                    ))}
-                  </div>
                 )}
-              </div>
-
-              {rooms.length === 0 && <p className="text-subtle border-edge rounded border px-3 py-10 text-center text-xs">{t(replay ? 'office.replayNobody' : 'office.nobody')}</p>}
-
-              <div className="grid items-start gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))' }}>
-                {rooms.map((room) => (
-                  <section key={room.groupId ?? ''} className="border-edge overflow-hidden rounded border">
-                    <header className="bg-panel border-edge flex items-center gap-2 border-b px-2.5 py-1.5" style={room.color ? { boxShadow: `inset 3px 0 0 ${room.color}` } : undefined}>
-                      <span className="text-content min-w-0 truncate text-xs font-medium">{room.name || t('office.ungrouped')}</span>
-                      {room.production && <span className="border-danger/60 text-danger shrink-0 rounded border px-1 text-[9px] leading-tight">PRODUCTION</span>}
-                      <span className="text-subtle ml-auto shrink-0 text-[10px] tabular-nums">
-                        {room.people > 0 ? t('office.roomPeople', { n: room.people, desks: room.desks.length }) : t('office.roomDesks', { desks: room.desks.length })}
-                      </span>
-                    </header>
-                    <div className="grid gap-1.5 p-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))' }}>
-                      {room.desks.map((desk) => {
-                        const seated = desk.actors.filter((a) => !arriving.has(a.id))
-                        const on = selected === desk.host.id
-                        return (
-                          <button
-                            key={desk.host.id}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() => setSelected(on ? null : desk.host.id)}
-                            title={desk.host.label}
-                            className={`bg-input hover:bg-hover flex min-h-[74px] cursor-pointer flex-col items-center gap-1 rounded border px-1.5 py-1.5 ${
-                              on ? 'border-accent' : desk.alert === 'critical' ? 'border-danger' : desk.alert === 'warning' ? 'border-warning' : 'border-edge'
-                            }`}
-                          >
-                            <span className="relative" data-office-desk={desk.host.id}>
-                              <ServerIcon live={desk.actors.length > 0} size={18} />
-                              {desk.alert && (
-                                <span className={`absolute -top-1 -right-1.5 size-2 rounded-full ${desk.alert === 'critical' ? 'bg-danger' : 'bg-warning'}`} />
-                              )}
-                            </span>
-                            <span className={`w-full truncate text-center text-[10px] leading-tight ${desk.actors.length > 0 ? 'text-content' : 'text-muted'}`}>{desk.host.label}</span>
-                            <span className="flex min-h-[18px] flex-wrap items-center justify-center gap-0.5">
-                              {seated.slice(0, SEATS_SHOWN).map((actor) => (
-                                <ActorFigure key={actor.id} actor={actor} size={16} />
-                              ))}
-                              {seated.length > SEATS_SHOWN && <span className="text-subtle text-[9px]">+{seated.length - SEATS_SHOWN}</span>}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-
-              {!replay && walkers.map((walker) => <WalkerFigure key={walker.key} walker={walker} floor={floorRef} onDone={walkDone} />)}
-            </div>
-          )}
-
-          <p className="text-subtle mt-3 max-w-4xl text-[10px] leading-relaxed">{t(replay ? 'office.replayNote' : 'office.note')}</p>
-        </div>
-
-        {/* ════ Chi tiết một bàn ════ */}
-        <aside className="border-edge shrink-0 border-t p-4 @5xl:w-[340px] @5xl:overflow-y-auto @5xl:border-t-0 @5xl:border-l">
-          {!selectedDesk && !replay && <p className="text-subtle text-xs leading-relaxed">{t('office.pickDesk')}</p>}
-
-          {selectedDesk && (
-            <>
-              <div className="mb-1 flex items-center gap-2">
-                <ServerIcon live={selectedDesk.actors.length > 0} size={20} />
-                <span className="text-content min-w-0 truncate text-sm font-medium">{selectedDesk.host.label}</span>
-              </div>
-              <p className="text-subtle mb-3 text-[11px]">{groupName(selectedDesk) || t('office.ungrouped')}</p>
-
-              {selectedDesk.alert && (
-                <div className={`mb-3 rounded border px-2.5 py-1.5 text-[11px] ${selectedDesk.alert === 'critical' ? 'border-danger/60 text-danger' : 'border-warning/60 text-warning'}`}>
-                  {t(replay ? 'office.alertPast' : selectedDesk.alert === 'critical' ? 'office.alertCritical' : 'office.alertWarning')}
-                  <button type="button" className="ml-2 cursor-pointer underline" onClick={() => useTabsStore.getState().openToolTab('notifications')}>
-                    {t('office.openNotifications')}
+                {visibleDesks.length > shownDesks.length && (
+                  <button type="button" className="text-accent-fg cursor-pointer self-start text-xs underline" onClick={() => setShowAllHosts(true)}>
+                    {t('office.hostsShowAll', { n: visibleDesks.length })}
                   </button>
-                </div>
-              )}
+                )}
+              </>
+            )}
+          </>
+        )}
 
-              {selectedDesk.actors.length === 0 ? (
-                <p className="text-subtle mb-3 text-xs">{t(replay ? 'office.replayDeskNone' : 'office.deskEmpty')}</p>
-              ) : (
-                <ul className="mb-3 flex flex-col gap-1.5">
-                  {selectedDesk.actors.map((actor) => (
-                    <li key={actor.id} className="border-edge bg-input rounded border px-2.5 py-1.5">
-                      <div className="flex items-center gap-2">
-                        <ActorFigure actor={actor} />
-                        <span className={`min-w-0 flex-1 text-[11px] leading-snug ${actor.state === 'error' ? 'text-danger' : 'text-content'}`}>{describe(actor)}</span>
-                        {!replay && actor.kind === 'you' && actor.tabId && (
-                          <button type="button" className="text-accent-fg shrink-0 cursor-pointer text-[11px] underline" onClick={() => useTabsStore.getState().setActive(actor.tabId!)}>
-                            {t('office.goTab')}
-                          </button>
-                        )}
-                      </div>
-                      {/* Xem lại: từng việc đã có ở danh sách bên dưới, không lặp lại lệnh ở đây */}
-                      {!replay && actor.command && <code className="text-muted mt-1 block font-mono text-[10px] break-all">{actor.command}</code>}
-                      {!replay && actor.detail && <p className="text-subtle mt-1 text-[10px] leading-snug break-words">{actor.detail}</p>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {!replay && selectedDesk.host.protocol === 'ssh' && (
-                <Button className="!px-2.5 !py-1 !text-xs" onClick={() => void useTabsStore.getState().openSsh(selectedDesk.host.id)}>
-                  {t('office.openTerminal')}
-                </Button>
-              )}
-            </>
-          )}
-
-          {replay && (
-            <>
-              <div className="text-subtle mb-1.5 flex items-baseline gap-2 text-[10px] font-semibold tracking-wider uppercase">
-                <span>{t(selectedDesk ? 'office.replayDeskItems' : 'office.replayAllItems')}</span>
-                <span className="ml-auto font-normal tabular-nums">{listed.length}</span>
-              </div>
-              {listed.length === 0 ? (
-                <p className="text-subtle text-xs leading-relaxed">{history ? t(selectedDesk ? 'office.replayDeskNone' : 'office.replayBucketNone') : ''}</p>
-              ) : (
-                <ul className="flex flex-col gap-1">{listedShown.map((item) => itemRow(item, !selectedDesk))}</ul>
-              )}
-              {listed.length > listedShown.length && <p className="text-subtle mt-1.5 text-[10px]">{t('office.replayMore', { n: listed.length - listedShown.length })}</p>}
-            </>
-          )}
-        </aside>
+        {!overview && <p className="text-subtle max-w-5xl text-[10px] leading-relaxed">{t(replay ? 'office.replayNote' : 'office.note')}</p>}
       </div>
     </div>
   )

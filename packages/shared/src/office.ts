@@ -128,6 +128,10 @@ function aiAlive(entry: McpActivityDto, now: number): boolean {
   return entry.outcome === 'pending' ? age <= OFFICE_AI_PENDING_MS : age <= OFFICE_AI_VISIT_MS
 }
 
+function aiState(outcome: McpActivityDto['outcome']): OfficeActorState {
+  return outcome === 'pending' ? 'waiting' : outcome === 'ok' ? 'working' : 'error'
+}
+
 /**
  * Lời gọi MỚI NHẤT của mỗi cặp (client, host) — một AI gọi dồn dập vào cùng một máy vẫn chỉ là
  * một người ngồi đó, không phải mười người.
@@ -189,7 +193,7 @@ export function officeActors(input: {
       id: `ai:${entry.client}:${entry.hostId ?? ''}`,
       kind: 'ai',
       hostId: entry.hostId ?? null,
-      state: entry.outcome === 'pending' ? 'waiting' : entry.outcome === 'ok' ? 'working' : 'error',
+      state: aiState(entry.outcome),
       name: entry.client,
       tool: entry.tool,
       command: entry.command,
@@ -548,4 +552,305 @@ export function officeHistoryLatestBucket(buckets: readonly OfficeHistoryBucket[
     if (c.you + c.ai + c.job > 0) return i
   }
   return Math.max(0, buckets.length - 1)
+}
+
+// ───────────────────────── Trung tâm điều khiển (bố cục đảo) ─────────────────────────
+//
+// Bố cục thứ hai của cùng dữ liệu: mỗi nhóm host là một "đảo" quanh máy này, kèm thẻ đếm, thẻ
+// agent/job, dòng hoạt động và dải thẻ host. Mọi con số ở đây vẫn chỉ đến từ thứ app thật sự biết;
+// thứ không có nguồn (tiến độ của agent, CPU của agent) thì KHÔNG có hàm nào ở đây bịa ra.
+
+/** Một đảo vẽ tối đa chừng này khối máy chủ; nhóm lớn hơn thì vẽ tượng trưng kèm con số. */
+export const OFFICE_ISLAND_BLOCKS = 8
+
+function deskRank(desk: OfficeDesk): number {
+  if (desk.alert === 'critical') return 0
+  if (desk.alert === 'warning') return 1
+  return desk.actors.length > 0 ? 2 : 3
+}
+
+/**
+ * Chọn các máy được vẽ thành khối trên đảo. Nhóm vừa đủ chỗ thì giữ nguyên thứ tự (vị trí ổn
+ * định). Nhóm lớn hơn thì máy đang báo động và máy đang có việc được ưu tiên: đảo là hình tượng
+ * trưng, nhưng không được che mất máy đang cần nhìn.
+ */
+export function officeIslandBlocks(desks: readonly OfficeDesk[], max: number = OFFICE_ISLAND_BLOCKS): OfficeDesk[] {
+  const cap = Math.max(1, Math.floor(max))
+  if (desks.length <= cap) return [...desks]
+  return desks
+    .map((desk, index) => ({ desk, index }))
+    .sort((a, b) => deskRank(a.desk) - deskRank(b.desk) || a.index - b.index)
+    .slice(0, cap)
+    .sort((a, b) => a.index - b.index)
+    .map((e) => e.desk)
+}
+
+export interface OfficeIslandLayout {
+  width: number
+  height: number
+  hub: { x: number; y: number }
+  /** Tâm của từng đảo, cùng thứ tự với danh sách nhóm đưa vào. */
+  spots: Array<{ x: number; y: number }>
+}
+
+/** Mỗi hàng tối đa chừng này đảo — nhiều hơn thì thêm hàng, không bóp nhỏ đảo. */
+export const OFFICE_ISLANDS_PER_ROW = 5
+const ISLAND_W = 1000
+const ISLAND_ROW_H = 150
+const ISLAND_TOP = 95
+
+/**
+ * Xếp `count` đảo thành các hàng phía trên và phía dưới máy này (tâm). Thứ tự đảo đi từ trên
+ * xuống, trái sang phải nên nhóm không đổi chỗ khi hoạt động thay đổi. Chiều cao tự tăng theo số
+ * hàng; chiều rộng cố định để renderer co giãn bằng viewBox.
+ */
+export function officeIslandLayout(count: number): OfficeIslandLayout {
+  const n = Math.max(0, Math.floor(count))
+  const rows = n === 0 ? 0 : n === 1 ? 1 : Math.max(2, Math.ceil(n / OFFICE_ISLANDS_PER_ROW))
+  const above = Math.ceil(rows / 2)
+  const hubY = ISLAND_TOP + above * ISLAND_ROW_H
+  const spots: Array<{ x: number; y: number }> = []
+  for (let r = 0; r < rows; r++) {
+    // Chia đều, hàng trên nhận phần dư: 5 nhóm → 3 trên, 2 dưới
+    const inRow = Math.floor(n / rows) + (r < n % rows ? 1 : 0)
+    const y = r < above ? ISLAND_TOP + r * ISLAND_ROW_H : hubY + (r - above + 1) * ISLAND_ROW_H
+    for (let i = 0; i < inRow; i++) spots.push({ x: Math.round((ISLAND_W * (i + 1)) / (inRow + 1)), y })
+  }
+  const below = rows - above
+  return { width: ISLAND_W, height: hubY + below * ISLAND_ROW_H + 90, hub: { x: ISLAND_W / 2, y: hubY }, spots }
+}
+
+export interface OfficeAgent {
+  name: string
+  /** Các host agent này đang chạm tới (không kể lời gọi cấp fleet). */
+  hostIds: string[]
+  /** Xấu nhất trong các lời gọi: lỗi > chờ duyệt > đang làm. */
+  state: OfficeActorState
+  tool?: string
+  command?: string
+  detail?: string
+  /** Số việc mà thẻ này đại diện (xem lại: số lời gọi; trực tiếp: số host đang chạm). */
+  count: number
+}
+
+const STATE_RANK: Record<OfficeActorState, number> = { error: 0, waiting: 1, working: 2 }
+
+/**
+ * Gom người loại AI theo tên client: một agent gọi vào ba máy là MỘT thẻ với ba host. Tool và
+ * lệnh hiển thị là của lời gọi mới nhất.
+ */
+export function officeAgents(actors: readonly OfficeActor[]): OfficeAgent[] {
+  const map = new Map<string, { agent: OfficeAgent; latest: number }>()
+  for (const actor of actors) {
+    if (actor.kind !== 'ai') continue
+    const ts = actor.ts ?? 0
+    let cur = map.get(actor.name)
+    if (!cur) {
+      cur = { latest: Number.NEGATIVE_INFINITY, agent: { name: actor.name, hostIds: [], state: 'working', count: 0 } }
+      map.set(actor.name, cur)
+    }
+    const agent = cur.agent
+    if (actor.hostId !== null && !agent.hostIds.includes(actor.hostId)) agent.hostIds.push(actor.hostId)
+    if (STATE_RANK[actor.state] < STATE_RANK[agent.state]) agent.state = actor.state
+    agent.count += actor.count ?? 1
+    if (ts >= cur.latest) {
+      cur.latest = ts
+      agent.tool = actor.tool
+      agent.command = actor.command
+      agent.detail = actor.detail
+    }
+  }
+  return [...map.values()].map((v) => v.agent).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Thẻ agent giữ lâu hơn người trên đảo. Một phiên AI gọi MCP thưa thớt (đọc kết quả, nghĩ, rồi
+ * mới gọi tiếp), nên nếu thẻ cũng chỉ sống 20 giây như người ngồi bàn thì gần như không bao giờ
+ * kịp thấy nó.
+ */
+export const OFFICE_AGENT_RECENT_MS = 10 * 60_000
+
+export interface OfficeRecentAgent extends OfficeAgent {
+  /** Thời điểm lời gọi mới nhất. */
+  lastTs: number
+  /** Còn đang "ghé" (vừa gọi, hoặc lệnh còn chờ duyệt). false = chỉ còn là "x phút trước". */
+  live: boolean
+}
+
+/**
+ * Các agent đã gọi qua MCP trong `windowMs` vừa qua, mỗi client một thẻ, mới nhất lên đầu.
+ * Agent còn đang ghé thì `state` là trạng thái lúc này (xấu nhất trong các máy nó đang ghé), y như
+ * người trên đảo. Agent đã rời thì `state` là kết quả lời gọi CUỐI: một lỗi đã được lời gọi thành
+ * công sau đó che đi thì không còn đáng báo. Lời chờ duyệt đã quá hạn tính là lỗi vì main đã tự
+ * từ chối nó: lệnh đó không chạy.
+ */
+export function officeRecentAgents(mcp: readonly McpActivityDto[], now: number, windowMs: number = OFFICE_AGENT_RECENT_MS): OfficeRecentAgent[] {
+  const byClient = new Map<string, McpActivityDto[]>()
+  for (const entry of mcp) {
+    if (now - entry.ts > windowMs) continue
+    const list = byClient.get(entry.client)
+    if (list) list.push(entry)
+    else byClient.set(entry.client, [entry])
+  }
+
+  const out: OfficeRecentAgent[] = []
+  for (const [name, calls] of byClient) {
+    const sorted = [...calls].sort((a, b) => b.ts - a.ts)
+    const latest = sorted[0]
+    const hostIds: string[] = []
+    for (const call of sorted) if (call.hostId && !hostIds.includes(call.hostId)) hostIds.push(call.hostId)
+
+    let liveState: OfficeActorState | null = null
+    for (const call of latestAiCalls(sorted)) {
+      if (!aiAlive(call, now)) continue
+      const state = aiState(call.outcome)
+      if (liveState === null || STATE_RANK[state] < STATE_RANK[liveState]) liveState = state
+    }
+    const state = liveState ?? (latest.outcome === 'pending' ? 'error' : aiState(latest.outcome))
+
+    out.push({
+      name,
+      hostIds,
+      state,
+      count: sorted.length,
+      lastTs: latest.ts,
+      live: liveState !== null,
+      ...(latest.tool ? { tool: latest.tool } : {}),
+      ...(latest.command ? { command: latest.command } : {}),
+      ...(latest.detail ? { detail: latest.detail } : {})
+    })
+  }
+  return out.sort((a, b) => Number(b.live) - Number(a.live) || b.lastTs - a.lastTs || a.name.localeCompare(b.name))
+}
+
+export interface OfficeJobProgress {
+  elapsedMs: number | null
+  /** 0–95. null = không có lượt trước để ước lượng. KHÔNG phải tiến độ job báo về. */
+  pct: number | null
+  /** null khi không ước lượng được, hoặc job đã chạy lâu hơn lượt trước. */
+  remainingMs: number | null
+}
+
+/**
+ * Job không báo tiến độ. Thứ duy nhất có là thời gian đã chạy và thời lượng của lượt TRƯỚC, nên
+ * đây là ước lượng — giao diện phải ghi rõ như vậy. Dừng ở 95% khi chạy lâu hơn lượt trước: thanh
+ * đầy 100% mà job vẫn chạy là nói dối.
+ */
+export function officeJobProgress(startedAt: number | null, estimateMs: number | null, now: number): OfficeJobProgress {
+  if (startedAt === null) return { elapsedMs: null, pct: null, remainingMs: null }
+  const elapsedMs = Math.max(0, now - startedAt)
+  if (estimateMs === null || estimateMs <= 0) return { elapsedMs, pct: null, remainingMs: null }
+  if (elapsedMs >= estimateMs) return { elapsedMs, pct: 95, remainingMs: null }
+  return { elapsedMs, pct: Math.min(95, Math.round((elapsedMs / estimateMs) * 100)), remainingMs: estimateMs - elapsedMs }
+}
+
+export interface OfficeResources {
+  /** Số máy có mẫu đo dùng được — mọi con số bên dưới chỉ tính trên chừng này máy. */
+  hosts: number
+  /** Trung bình. */
+  cpuPct: number | null
+  memPct: number | null
+  /** Máy ĐẦY NHẤT, không phải trung bình: đĩa đầy ở một máy là sự cố dù các máy khác còn trống. */
+  diskMaxPct: number | null
+  /** Tổng. */
+  rxKbps: number | null
+  txKbps: number | null
+}
+
+/** Gộp mẫu đo mới nhất của các máy đang được Monitoring theo dõi. Mẫu lỗi hoặc chưa có thì bỏ. */
+export function officeResources(
+  samples: ReadonlyArray<{ ok: boolean; cpuPct: number | null; memUsedPct: number | null; diskUsedPct: number | null; netRxKbps: number | null; netTxKbps: number | null } | null>
+): OfficeResources {
+  const ok = samples.filter((s): s is NonNullable<typeof s> => s !== null && s.ok)
+  const nums = (pick: (s: (typeof ok)[number]) => number | null): number[] => ok.map(pick).filter((v): v is number => v !== null && Number.isFinite(v))
+  const avg = (list: number[]): number | null => (list.length > 0 ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10 : null)
+  const sum = (list: number[]): number | null => (list.length > 0 ? Math.round(list.reduce((a, b) => a + b, 0)) : null)
+  const disk = nums((s) => s.diskUsedPct)
+  return {
+    hosts: ok.length,
+    cpuPct: avg(nums((s) => s.cpuPct)),
+    memPct: avg(nums((s) => s.memUsedPct)),
+    diskMaxPct: disk.length > 0 ? Math.max(...disk) : null,
+    rxKbps: sum(nums((s) => s.netRxKbps)),
+    txKbps: sum(nums((s) => s.netTxKbps))
+  }
+}
+
+export type OfficeFeedKind = OfficeActorKind | 'alert' | 'recover'
+
+export interface OfficeFeedItem {
+  id: string
+  ts: number
+  kind: OfficeFeedKind
+  hostId: string | null
+  /** Tên client AI / tên job / tiêu đề thông báo. */
+  name: string
+  /** Lệnh, tool, hoặc chi tiết thông báo. */
+  text: string
+  ok: boolean | null
+}
+
+/**
+ * Dòng "hoạt động theo thời gian thực": lời gọi MCP, lượt job gần nhất và cảnh báo / phục hồi,
+ * MỚI NHẤT TRƯỚC. Mỗi lượt job là một dòng (không tách theo host như phần xem lại). Lời gọi còn
+ * chờ duyệt vẫn hiện (ok = null) vì đó là việc đang cần người nhìn.
+ */
+export function officeFeed(input: {
+  mcp: readonly McpActivityDto[]
+  jobs: readonly ScheduledJobDto[]
+  jobRuns: readonly JobRunDto[]
+  events: readonly AppEventDto[]
+  limit: number
+}): OfficeFeedItem[] {
+  const out: OfficeFeedItem[] = []
+  input.mcp.forEach((m, index) => {
+    out.push({
+      id: `ai:${m.ts}:${index}`,
+      ts: m.ts,
+      kind: 'ai',
+      hostId: m.hostId ?? null,
+      name: m.client,
+      text: m.command ?? m.tool,
+      ok: m.outcome === 'pending' ? null : m.outcome === 'ok'
+    })
+  })
+  const jobLabel = new Map(input.jobs.map((j) => [j.id, j.label]))
+  for (const run of input.jobRuns) {
+    if (run.status === 'skipped') continue
+    out.push({
+      id: `job:${run.jobId}:${run.id}`,
+      ts: run.startedAt + Math.max(0, run.durationMs),
+      kind: 'job',
+      hostId: run.hosts.length === 1 ? run.hosts[0]!.hostId : null,
+      name: jobLabel.get(run.jobId) ?? '',
+      text: summarizeHosts(run),
+      ok: run.status === 'ok'
+    })
+  }
+  for (const event of input.events) {
+    if (event.kind !== 'alert' && event.kind !== 'recover') continue
+    out.push({ id: `event:${event.id}`, ts: event.ts, kind: event.kind, hostId: event.hostId, name: event.title, text: event.detail ?? '', ok: event.kind === 'recover' })
+  }
+  return out.sort((a, b) => b.ts - a.ts || a.id.localeCompare(b.id)).slice(0, Math.max(0, Math.floor(input.limit)))
+}
+
+function summarizeHosts(run: JobRunDto): string {
+  const failed = run.hosts.filter((h) => !h.ok).length
+  return failed > 0 ? `${run.hosts.length - failed}/${run.hosts.length}` : `${run.hosts.length}/${run.hosts.length}`
+}
+
+export type OfficeHostFilter = 'all' | 'online' | 'job' | 'you' | 'ai' | 'alert'
+
+/** Một thẻ host có khớp bộ lọc không. `online` là kết quả theo dõi uptime; undefined = không biết. */
+export function officeDeskMatches(desk: OfficeDesk, filter: OfficeHostFilter, online?: boolean): boolean {
+  switch (filter) {
+    case 'all':
+      return true
+    case 'online':
+      return online === true
+    case 'alert':
+      return desk.alert !== null
+    default:
+      return desk.actors.some((a) => a.kind === filter)
+  }
 }

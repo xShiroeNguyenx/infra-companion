@@ -245,18 +245,18 @@ body,
   }
 }
 
-/* ── Văn phòng hạ tầng (OfficePanel): nhịp bước của người ĐANG ĐI. Người ngồi yên không có
-   animation nào — phần tử này chỉ tồn tại trong lúc đi từ cửa tới bàn. ── */
-@keyframes office-step {
+/* ── Văn phòng hạ tầng (OfficePanel): viền nhịp của đảo ĐANG CÓ VIỆC hoặc đang báo động. Đảo yên
+   không có phần tử này nên không có animation nào chạy. ── */
+@keyframes office-pulse {
   50% {
-    transform: translateY(-2px);
+    stroke-opacity: 0.12;
   }
 }
-.office-walker > span {
-  animation: office-step 0.28s linear infinite;
+.office-pulse {
+  animation: office-pulse 2s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .office-walker > span {
+  .office-pulse {
     animation: none;
   }
 }

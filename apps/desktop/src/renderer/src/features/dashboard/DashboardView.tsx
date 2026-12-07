@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  collectAttention,
-  type AttentionKind,
-  type GroupDto,
-  type HostDto,
-  type MetricHistoryHostDto,
-  type MetricHistoryPointDto
-} from '@infra/shared'
+import { collectAttention, type AttentionKind, type MetricHistoryHostDto, type MetricHistoryPointDto } from '@infra/shared'
 import type { WorkspaceTab } from '../../stores/tabs'
 import { useDataStore } from '../../stores/data'
 import { pinnedFirst, useFavoritesStore, useTunnelFavoritesStore } from '../../stores/favorites'
@@ -19,6 +12,7 @@ import { useWatcherStore } from '../../stores/watcher'
 import { useWorkspacesStore } from '../../stores/workspaces'
 import { Button } from '../../components/ui'
 import { MetricChart } from '../../components/MetricsHistoryModal'
+import { OfficePanel } from '../../components/OfficePanel'
 import { ToolGrid } from './ToolGrid'
 import { GroupHostsPanel } from './GroupHostsPanel'
 import { APP_SHORTCUTS, terminalShortcuts } from '../../lib/shortcutList'
@@ -79,16 +73,16 @@ export function DashboardView({ active }: { active: boolean }) {
   const tunnelFavIds = useTunnelFavoritesStore((s) => s.ids)
   const workspaces = useWorkspacesStore((s) => s.workspaces)
   const openWorkspace = useWorkspacesStore((s) => s.open)
-  const { openLocal, openSsh, openSshGroup, openQuick } = useTabsStore()
+  const { openLocal, openSsh, openQuick, openToolTab } = useTabsStore()
   const setModal = useUiStore((s) => s.setModal)
   const termShortcuts = useSettingsStore((s) => s.shortcuts)
   const [quick, setQuick] = useState('')
   /**
-   * Nhóm đang xem danh sách host đầy đủ — hiện INLINE thay lưới card (không popup), có nút
-   * quay lại. Lưu id chứ không lưu DTO: nhóm bị xoá/đổi trong lúc xem thì tự rơi về lưới card
-   * thay vì hiện bản đã cũ.
+   * Đảo đang mở danh sách host đầy đủ (bấm đảo trên sơ đồ văn phòng) — hiện INLINE ngay dưới sơ
+   * đồ, có nút quay lại. Chuỗi rỗng = các máy chưa thuộc nhóm nào. Lưu id chứ không lưu DTO: nhóm
+   * bị xoá/đổi trong lúc xem thì danh sách tự đóng thay vì hiện bản đã cũ.
    */
-  const [viewGroupId, setViewGroupId] = useState<string | null>(null)
+  const [viewGroupKey, setViewGroupKey] = useState<string | null>(null)
 
   const watcherEnabled = useWatcherStore((s) => s.enabled)
   const hostStatuses = useWatcherStore((s) => s.statuses)
@@ -148,16 +142,18 @@ export function DashboardView({ active }: { active: boolean }) {
   // Tunnel được ghim nổi lên đầu — cùng thứ tự với modal/tab Tunnels và cửa sổ tách rời
   const orderedTunnels = useMemo(() => pinnedFirst(tunnels, tunnelFavIds), [tunnels, tunnelFavIds])
 
-  // Chip nhóm: chỉ nhóm có host; bấm mở cả nhóm thành các pane split trong 1 tab
-  const groupChips = useMemo(
-    () =>
-      groups
-        .map((g) => ({ group: g, hostIds: hosts.filter((h) => h.groupId === g.id).map((h) => h.id) }))
-        .filter((x) => x.hostIds.length > 0),
-    [groups, hosts]
-  )
-
-  const viewGroup = viewGroupId ? (groups.find((g) => g.id === viewGroupId) ?? null) : null
+  // Đảo đang mở → nhóm + máy của nó, xếp theo ĐÚNG quy tắc của sơ đồ (buildOffice): máy trỏ tới
+  // nhóm đã bị xoá cũng nằm ở đảo "chưa thuộc nhóm nào"
+  const viewGroup = useMemo(() => {
+    if (viewGroupKey === null) return null
+    if (viewGroupKey === '') {
+      const known = new Set(groups.map((g) => g.id))
+      const loose = hosts.filter((h) => !h.groupId || !known.has(h.groupId))
+      return loose.length > 0 ? { group: { name: t('office.ungrouped'), color: null, username: null }, hosts: loose } : null
+    }
+    const group = groups.find((g) => g.id === viewGroupKey)
+    return group ? { group, hosts: hosts.filter((h) => h.groupId === group.id) } : null
+  }, [viewGroupKey, groups, hosts, t])
 
   const isQuick = QUICK_PATTERN.test(quick.trim()) || QUICK_PORT_PATTERN.test(quick.trim())
 
@@ -241,44 +237,26 @@ export function DashboardView({ active }: { active: boolean }) {
 
         <ToolGrid />
 
-        {/* Nhóm host nằm NGAY DƯỚI lưới công cụ (user yêu cầu): đây là khu bấm-để-làm-việc,
-            còn mấy ô số đếm chỉ là trang trí — không được chen vào giữa. Bấm "xem tất cả host"
-            thì danh sách đầy đủ hiện INLINE ngay tại khu này (không popup), có nút quay lại. */}
-        {groupChips.length > 0 && (
-          <section>
-            <h2 className="text-subtle mb-2 text-[10px] font-semibold tracking-wider uppercase">
-              {t('dashboard.groups')}
-            </h2>
+        {/* Văn phòng hạ tầng (bản tổng quan) nằm NGAY DƯỚI lưới công cụ, chỗ các thẻ nhóm host
+            trước đây: mỗi nhóm là một đảo, nên nó trả lời luôn câu "nhóm nào, máy nào đang có
+            việc / đang báo động". Bấm một đảo → danh sách đầy đủ của nhóm hiện INLINE ngay dưới
+            (không popup), có nút mở cả nhóm và nút quay lại. Chỉ mount khi Home đang hiện: phần
+            này nghe hoạt động MCP / lệnh hàng loạt / hàng đợi SFTP, ẩn rồi thì không cần nghe. */}
+        {active && hosts.length > 0 && (
+          <section className="space-y-2">
+            <OfficePanel
+              variant="overview"
+              pickedGroup={viewGroup ? viewGroupKey : null}
+              onPickGroup={(key) => setViewGroupKey((cur) => (cur === key ? null : key))}
+              onOpenFull={() => openToolTab('office')}
+            />
             {viewGroup ? (
-              <GroupHostsPanel
-                group={viewGroup}
-                hosts={hosts.filter((h) => h.groupId === viewGroup.id)}
-                onBack={() => setViewGroupId(null)}
-              />
+              <GroupHostsPanel group={viewGroup.group} hosts={viewGroup.hosts} onBack={() => setViewGroupKey(null)} />
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                {groupChips.map(({ group, hostIds }) => (
-                  <GroupCard
-                    key={group.id}
-                    group={group}
-                    hosts={hosts.filter((h) => h.groupId === group.id)}
-                    onOpenAll={() => void openSshGroup(hostIds)}
-                    onOpenHost={(hostId) => void openSsh(hostId)}
-                    onShowHosts={() => setViewGroupId(group.id)}
-                  />
-                ))}
-              </div>
+              <p className="text-subtle text-[10px]">{t('office.homeHint')}</p>
             )}
           </section>
         )}
-
-        {/* 4 ô số đếm giãn full chiều rộng cùng nhịp với lưới công cụ ở trên */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <StatTile label={t('dashboard.stats.hosts')} value={hosts.length} />
-          <StatTile label={t('dashboard.stats.groups')} value={groups.length} />
-          <StatTile label={t('dashboard.stats.today')} value={stats.today} />
-          <StatTile label={t('dashboard.stats.week')} value={stats.week} />
-        </div>
 
         <section>
           <h2 className="text-subtle mb-2 text-[10px] font-semibold tracking-wider uppercase">
@@ -314,9 +292,15 @@ export function DashboardView({ active }: { active: boolean }) {
             BÊN TRONG tự chia 2 cột (xem TwoColumnList) — mỗi dòng chỉ dài vài chục ký tự
             nên một cột đơn kéo hết 1600px là bỏ trắng nửa phải. */}
         <section>
-          <h2 className="text-subtle mb-2 text-[10px] font-semibold tracking-wider uppercase">
-            {t('dashboard.recent')}
-          </h2>
+          {/* Số kết nối hôm nay / 7 ngày nằm ở đầu mục này: số host và số nhóm đã có trên thẻ đếm
+              của văn phòng ở trên, để riêng một hàng ô số thì trùng */}
+          <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-subtle text-[10px] font-semibold tracking-wider uppercase">{t('dashboard.recent')}</h2>
+            <span className="text-muted text-[11px] tabular-nums">
+              {t('dashboard.stats.today')}: <span className="text-content font-medium">{stats.today}</span> · {t('dashboard.stats.week')}:{' '}
+              <span className="text-content font-medium">{stats.week}</span>
+            </span>
+          </div>
           {history.length === 0 ? (
             <p className="text-subtle text-[11px]">{t('dashboard.noRecent')}</p>
           ) : (
@@ -541,15 +525,6 @@ export function ShortcutRow({ label, keys }: { label: string; keys: string[] }) 
   )
 }
 
-function StatTile({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="border-edge bg-panel rounded border p-3">
-      <div className="text-content text-lg font-semibold">{value}</div>
-      <div className="text-subtle truncate text-[10px] tracking-wider uppercase">{label}</div>
-    </div>
-  )
-}
-
 /**
  * Khung danh sách chia 2 cột BÊN TRONG một mục.
  *
@@ -568,140 +543,6 @@ function TwoColumnList<T>({ items, children }: { readonly items: readonly T[]; r
           {chunk.map(children)}
         </div>
       ))}
-    </div>
-  )
-}
-
-/**
- * Số chip host tối đa trong card; dư ra thì gộp thành "+N" bấm được để mở danh sách đầy đủ.
- * Chip có tên nên rộng hơn chấm trạng thái cũ — 6 là mức card còn cao đều trong lưới 4 cột.
- */
-const GROUP_PREVIEW_HOSTS = 6
-
-/**
- * Card một nhóm host — BA vùng bấm riêng, mỗi vùng một việc:
- *  · tên nhóm + dòng chân "Xem tất cả host" → danh sách đầy đủ hiện INLINE tại khu nhóm
- *    ({@link GroupHostsPanel}), chỗ duy nhất xem được hết host khi nhóm đông hơn số chip vừa card;
- *  · từng chip host → mở LẺ đúng host đó;
- *  · chip `⊞ N` góc phải → mở CẢ nhóm thành các pane trong 1 tab.
- * (User đảo hai vùng cuối sau khi dùng thử: hành động "mở cả nhóm" xứng đáng nút gọn góc trên,
- * còn "xem danh sách" là dòng chữ đọc được ở chân card.)
- *
- * ⚠️ Vì thế card KHÔNG còn là một `<button>` bọc ngoài như trước: `<button>` lồng `<button>`
- * là HTML không hợp lệ và trình duyệt sẽ tự gỡ lồng, mất luôn nút con.
- */
-function GroupCard({
-  group,
-  hosts,
-  onOpenAll,
-  onOpenHost,
-  onShowHosts
-}: {
-  readonly group: GroupDto
-  readonly hosts: HostDto[]
-  readonly onOpenAll: () => void
-  readonly onOpenHost: (hostId: string) => void
-  readonly onShowHosts: () => void
-}) {
-  const t = useT()
-  const watcherEnabled = useWatcherStore((s) => s.enabled)
-  const statuses = useWatcherStore((s) => s.statuses)
-
-  // Chỉ tính trên những host ĐÃ có kết quả check: watcher mới bật thì chưa ai có kết quả,
-  // hiện "0/5 sống" lúc đó là nói sai.
-  const checked = hosts.filter((h) => statuses[h.id] !== undefined)
-  const up = checked.filter((h) => statuses[h.id]?.ok).length
-  const showUptime = watcherEnabled && checked.length > 0
-  const allUp = up === checked.length
-
-  const preview = hosts.slice(0, GROUP_PREVIEW_HOSTS)
-  const rest = hosts.length - preview.length
-
-  return (
-    <div className="border-edge-strong bg-elevated hover:border-accent/60 group relative flex w-full flex-col gap-1.5 overflow-hidden rounded-md border py-3 pr-3 pl-4 text-left">
-      {/* Dải màu CHẠY HẾT chiều cao (không phải vạch nhỏ cạnh tên): đây là tín hiệu chính
-          phân biệt "một nhóm" với card một host ở mục Yêu thích. Không đặt màu thì dùng
-          màu viền cho vẫn thấy dải. */}
-      <span
-        className="absolute inset-y-0 left-0 w-1.5"
-        style={{ background: group.color ?? 'var(--c-edge-strong)' }}
-      />
-
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onShowHosts}
-          title={t('dashboard.groupShowHosts', { name: group.name })}
-          className="text-content hover:text-accent min-w-0 flex-1 truncate text-left text-sm font-semibold hover:underline"
-        >
-          {group.name}
-        </button>
-        {/* Số host thành CHIP: nói ngay "nhiều máy", thay vì lẫn trong dòng chữ nhỏ.
-            Bấm là MỞ CẢ NHÓM thành các pane trong 1 tab — hành động chính của card. */}
-        <button
-          type="button"
-          onClick={onOpenAll}
-          title={t('sidebar.openGroup', { n: hosts.length })}
-          className="border-edge bg-app text-muted hover:border-accent/60 hover:text-content shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-medium"
-        >
-          ⊞ {hosts.length}
-        </button>
-      </div>
-
-      {(showUptime || group.username) && (
-        <div className="flex items-center gap-2">
-          {showUptime && (
-            <span className={`text-[11px] ${allUp ? 'text-subtle' : 'text-warning'}`}>
-              {t('dashboard.groupUp', { up, n: checked.length })}
-            </span>
-          )}
-          {group.username && <span className="text-subtle truncate text-[11px]">{group.username}</span>}
-        </div>
-      )}
-
-      {/* MỖI host một chip bấm được, kèm chấm trạng thái của CHÍNH nó. Trước đây là một dãy
-          chấm vô danh + một chuỗi tên ghép bằng "·": nhìn thấy "có máy chết" nhưng không biết
-          máy nào, và không mở lẻ được con nào. Chấm xám = chưa có kết quả check, KHÔNG phải chết. */}
-      <div className="flex flex-wrap items-center gap-1">
-        {preview.map((h) => {
-          const st = statuses[h.id]
-          const tone = !watcherEnabled || st === undefined ? 'bg-edge-strong' : st.ok ? 'bg-success' : 'bg-danger'
-          return (
-            <button
-              key={h.id}
-              type="button"
-              onClick={() => onOpenHost(h.id)}
-              title={t('sidebar.connectTo', { target: h.label })}
-              className="border-edge bg-app text-muted hover:border-accent/60 hover:text-content flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]"
-            >
-              <span className={`size-1.5 shrink-0 rounded-full ${tone}`} />
-              <span className="truncate">{h.label}</span>
-            </button>
-          )
-        })}
-        {rest > 0 && (
-          <button
-            type="button"
-            onClick={onShowHosts}
-            title={t('dashboard.groupShowHosts', { name: group.name })}
-            className="text-subtle hover:text-accent px-1 text-[11px] hover:underline"
-          >
-            +{rest}
-          </button>
-        )}
-      </div>
-
-      {/* Dòng chân = XEM danh sách đầy đủ (inline, có nút quay lại) — hành động "đọc" nằm ở
-          dòng chữ đọc được. `mt-auto` NEO XUỐNG ĐÁY: card trong cùng hàng lưới bị kéo cao
-          bằng nhau, không neo thì dòng này lửng lơ giữa card và mỗi card một chỗ. */}
-      <button
-        type="button"
-        onClick={onShowHosts}
-        title={t('dashboard.groupShowHosts', { name: group.name })}
-        className="border-edge/70 text-subtle hover:text-accent mt-auto border-t pt-1.5 text-left text-[10px]"
-      >
-        ☰ {t('dashboard.groupShowAll')}
-      </button>
     </div>
   )
 }

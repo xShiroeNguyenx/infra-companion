@@ -5,6 +5,30 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.6] — 2026-12-07
+
+### Changed
+
+- **Infra office has a new layout: a control centre instead of a floor plan.** This computer sits in the middle and each host group is an island around it, with the group's servers drawn as blocks. A block lights up in the group's colour when something is running on that server and turns red or amber when it has an alert. Only the islands where something is happening move; the rest of the screen stays still.
+  - **Counters at the top**: groups, servers, how many answer (when the uptime watcher is on), your sessions, agents calling, running jobs and alerts.
+  - **Recent activity** on the right: calls made by AI agents, job runs, alerts and recoveries, newest first. Click a line to open that server.
+  - **Agents in the last 10 minutes**: one card per AI client with the servers it touched, the last command it ran, and whether a call is waiting for your approval or was blocked. A card stays for 10 minutes after the agent's last call and shows how long ago that was, so an agent that calls now and then does not keep vanishing between calls.
+  - **Running jobs**: how long each job has been running and a bar that estimates how far along it is. The estimate comes from how long the job took last time and is labelled as an estimate; jobs do not report progress.
+  - **Resources**: average CPU and memory, the fullest disk and total network traffic of the servers Monitoring is watching. The card says how many servers that is, and stays empty when Monitoring is off.
+  - **A card for every server** at the bottom, with filters (online, has a job, has your session, through MCP, alerts), a search box, and CPU, memory and a load line for servers that Monitoring is watching. Click an island to show only that group.
+  - **Click a server** — a block or a card — to see who is there and what they are doing, jump to your tab, or open a terminal.
+- **A group with more than eight servers is drawn as eight blocks**, choosing the servers with an alert or with something running first. Every server still has its own card below.
+- **New artwork**: a robot stands at the centre for this computer and glows when something is running, and each AI agent card shows a character portrait (the same agent always gets the same one).
+- **The Dashboard shows the infra office** right under the tools: the counters, the island map and recent activity, so you see what is happening on the fleet as soon as you open the app. **Click an island** to open that group's full host list under the map, with SSH, SFTP and *open all as splits*; **click a server** to see who is working on it and open a terminal. **Open in full →** goes to the office tab. In the Navigator layout this is on the Dashboard page, which is off by default; the Hosts page is unchanged.
+- **Replay keeps working in the new layout**: pick a slot on the timeline and the islands, counters, agent and job cards and the list on the right show that moment.
+
+### Removed
+
+- **The room-and-desk floor plan and the walking figures** are gone; the control centre replaces them.
+- **The host-group cards on the Dashboard** are gone; the islands of the office replace them, and clicking an island opens the same full host list. The row of four number tiles is gone too: hosts and groups are on the office counters, and today's and this week's connection counts moved into the *Recent connections* header.
+
+---
+
 ## [0.6.5] — 2026-12-05
 
 ### Added

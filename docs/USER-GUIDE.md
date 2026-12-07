@@ -61,21 +61,17 @@ You can look at a password you stored. Edit the host → **👁 Show saved passw
 
 **What's on it**:
 - **Tools** — **one row of ten icons** across the top, plus **⊞ All** at the end, which opens the *All features* tab (full list, descriptions, search). The row **orders itself by how much you use each tool**: every time a tool opens — from the grid, the `⋯` menu, the palette or a tab — it scores a point, and points fade with a 30-day half-life, so a fortnight of heavy use months ago no longer holds a tile that this week's habit can never win back. Before you've used anything the order is simply the catalogue order. **✎ Arrange** (top right of the section) opens a panel to **pin** the tools that should always keep a tile — pinned ones come first, drag them into the order you want — with every tool listed underneath, its usage count beside it, and the ones that no longer fit the row dimmed so you can see what got cut. Nothing disappears: whatever misses the row is one click away under ⊞ All. Hover an icon for its name; the **📡 uptime watcher** tile stays highlighted while it's running, because that one is a toggle rather than a panel. Pins and counts are per-machine.
-- **Host groups sit directly under the tools** — the click-to-work area comes before the read-only stat tiles.
+- **The infra office sits directly under the tools** — a compact version of the 🏢 *Infra office* tab (15S): the counters (groups, servers, online, your sessions, agents calling, jobs running, alerts), the island map with this computer in the middle and one island per host group, and the recent-activity column. **Open in full →** opens the office tab with the agent, job and resource cards, the card for every server and Replay.
 - **Quick connect** — in the **header row next to *+ New terminal***: type `user@host[:port]` and press Enter. A confirmation drops down under the box once what you typed looks like a target.
-- **Stats** — hosts, groups, connections today / last 7 days (derived from Quick-Connect history)
 - **★ Favorites** — one click opens an SSH tab
 - **Finding a tool**: the sidebar **`⋯` menu** has a **search box** at the top — type two or three letters and it searches the **whole** catalogue, not just the daily shortlist it shows when idle. Entries are **grouped by area** (same groupings as the *All features* tab), *Create group* and *Import ssh_config* sit in their own **Manage hosts** section because they change your data rather than open a tool, and **⊞ All features… / Settings / Help** are pinned at the bottom so they never scroll away. It's the way in while you're on a terminal tab and the Dashboard isn't showing. Every dialog has a **×** in its header (and `Esc` still works).
 - **Anything long-running belongs in a tab.** A dialog blocks the whole app while it's open, so the tools that take time — *Watch a log*, *Scheduled jobs*, *Rotate SSH keys*, *What is filling the disk*, *What needs patching*, *Trusted fingerprints*, alongside Monitoring, Tunnels, Processes and Services — carry a **⊞** button in their header that moves them into a tab. Moving restarts the tool, so a log you intend to watch for a while is best opened as a tab from the start.
 - **A "Needs attention" strip** at the very top — hosts that aren't responding, tunnels that failed, and replicas with a critical diagnosis. It shows up **only when there is something wrong**; a panel that is always there is a panel you stop reading. A host with no check result yet is not counted as down, and while the watcher is off the strip stays quiet entirely, because silence there means "no data", not "all clear".
-- **Host group cards** — three separate things to click, so the group isn't all-or-nothing:
-  - **the `⊞ N` chip** (top right) opens the whole group as split panes in one tab, ready to broadcast — the group's main one-click action, in the corner where a button belongs.
-  - **each host chip** connects to **just that host**. Every chip carries its own status dot, so you can see *which* machine is down, not merely that one is.
-  - **the group name and the *View all hosts* footer** open the **full host list** — and it opens **in place**, right where the cards were, with a **← Back** button, instead of a popup that covers the Dashboard. Every host with its `user@host:port` and status, connect over SSH or SFTP one at a time, *open all N panes* stays available in the header. The list stays put while you open several machines in a row.
-
-  The card still reads clearly as a group rather than a single host: a **full-height band in the group's colour**, the `⊞ N` count, and the group's default SSH user when it has one. Groups larger than six hosts show `+N`, which opens the same full list.
-  - Dot colours: green = up, red = not answering, **grey = not checked yet**. The dots and the `x/y up` ratio come from the 📡 uptime watcher, so a group it hasn't reached yet stays grey with no ratio instead of looking like everything is down.
-- **Recent connections** — click to reconnect (ad-hoc targets reconnect via Quick Connect)
+- **Working with a group from the map** (the office replaced the host-group cards that used to be here):
+  - **Click an island** to open that group's **full host list** right under the map, with a **← Back** button, instead of a popup that covers the Dashboard. Every host with its `user@host:port` and status dot, connect over SSH or SFTP one at a time, and **open all N panes** (the whole group as split panes in one tab, ready to broadcast) in the list's header. Click the same island again to close it. The list stays put while you open several machines in a row. Servers that belong to no group have their own island and open the same way.
+  - **Click a block** to see in the right column who is on that server and what they are doing, with a button to open a terminal to it.
+  - Status dots in the list: green = up, red = not answering, **grey = not checked yet** (from the 📡 uptime watcher). Servers that do not answer also show in the *Needs attention* strip.
+- **Recent connections** — click to reconnect (ad-hoc targets reconnect via Quick Connect). The header also shows how many connections you made today and in the last 7 days.
 - **🗂 Workspaces** — restore a saved tab/split layout in one click (*Manage* opens the full modal)
 - **🔀 Tunnels** — live status dot per rule with **Start/Stop** right on the row
 - **⌨ Keyboard shortcuts** — a cheat sheet of every global shortcut
@@ -1062,34 +1058,57 @@ Because keys live encrypted in the vault rather than as files on disk, the `Iden
 
 ### 15S. Infra office — *All features* → 🏢 Infra office
 
-**What it is**: a floor plan of your fleet that shows what is happening on it right now. Each host group is a **room**, each host a **desk**, and each small figure at a desk is one thing that is really going on.
+A compact version — counters, island map and recent activity — is also on the Dashboard (1B).
+
+**What it is**: a control centre that shows what is happening on your fleet right now. **This computer** is in the middle, drawn as a robot: it is bright and has a pulsing ring while something is running, and dims when nothing is. Each host group is an **island** connected to it, and each server in the group is a **block** on the island. Everything drawn is something that is really going on; nothing is decoration.
+
+**What the figures mean** — the same three figures are used everywhere on the screen:
 
 | Figure | Stands for | Stays until |
 |--------|-----------|-------------|
-| Round head (accent colour) | One of your sessions on that host: a terminal pane, an SFTP tab or a VNC tab. Faded while the session is still connecting | You close the session |
-| Round head **carrying a box** | An SFTP session that is transferring files right now. The desk details say how many files and how far along | The transfer queue is empty; the figure then puts the box down |
-| Round head with a **lightning mark** | A bulk command running on that host — one figure at every host of the run. Faded while the host waits its turn, red where the command failed | A few seconds after the command finishes on that host |
-| Square head with an antenna (violet) | An AI that called a tool for that host through the MCP server. Faded while a command waits for your approval; a red dot when the call was blocked, refused or failed | About 20 seconds after the call (a call waiting for approval stays until it is answered) |
-| Clock head (teal) | A scheduled job that is running on that host | The run finishes |
+| Round head (accent colour) | One of your sessions on that server: a terminal pane, an SFTP tab or a VNC tab. Faded while the session is still connecting | You close the session |
+| Round head **carrying a box** | An SFTP session that is transferring files right now | The transfer queue is empty |
+| Round head with a **lightning mark** | A bulk command running on that server — one figure for every server of the run. Faded while the server waits its turn, red where the command failed | A few seconds after the command finishes on that server |
+| Square head with an antenna (violet) | An AI that called a tool for that server through the MCP server. Faded while a command waits for your approval; a red dot when the call was blocked, refused or failed | About 20 seconds after the call (a call waiting for approval stays until it is answered) |
+| Clock head (teal) | A scheduled job that is running on that server | The run finishes |
 
-Several calls from the same AI client to the same host are one figure, not many. An AI that calls a tool that is not about one host — listing hosts, reading the inventory — stands in the **lobby**, next to the door.
+**The islands**
 
-**Walking** — when something starts, its figure walks from the door (*This computer*) to the desk. If the host is reached through jump hosts, the figure goes to each gate's desk first, in order. When the thing ends, the figure walks back to the door. Nothing on the screen moves unless someone arrives or leaves. When a lot changes at once (more than a dozen arrivals or departures), figures are simply placed without walking, and the walk is skipped entirely if your system is set to reduce motion.
+- A block is **grey** when nothing is happening on that server, takes the **island's colour** when someone is there, and turns **red** (critical) or **amber** (warning) when the server has an alert that has not been acknowledged.
+- The label above an island gives the group's name, how many servers it has, and how many of each figure are in it. A group marked PRODUCTION says so.
+- **An island draws at most eight blocks.** In a larger group the label says how many are drawn, and the servers with an alert or with something running are chosen first. Every server always has a card further down.
+- The line from this computer to an island **flows** and the island's outline **pulses** only while something is happening in that group or it has an alert. An idle island does not move, and nothing moves at all if your system is set to reduce motion.
+- **Click an island** to show only that group's servers in the cards below; click it again, or the *Group* chip, to clear. **Click a block** to open that server on the right.
+- An AI that calls a tool that is not about one server — listing hosts, reading the inventory — stands next to this computer.
 
-**Alerts** — a desk whose latest alert has not been acknowledged is outlined: red for critical, amber for a warning. A recovery, or acknowledging the alert in Notifications, clears it.
+**The counters** at the top: groups, servers, **online**, your sessions, agents calling, jobs running, and alerts. *Online* is what the uptime watcher last saw (11B); when the watcher is off the counter shows a dash instead of a guess.
 
-**Click a desk** to open its details on the right: who is there, what each one is doing (for an AI, the tool and the command it ran), a link to the tab that holds your session, and a button to open a terminal to that machine.
+**Recent activity** (right of the islands) lists AI calls, finished job runs, alerts and recoveries, newest first. Click a line that names a server to open it.
 
-**Only desks with someone or an alert** hides the empty desks — useful on a large fleet. Rooms and desks never change order when people come and go, so a machine is always in the same place.
+**Click a server** — a block or a card — and the right column shows who is there and what each one is doing (for an AI, the tool and the command it ran), a link to the tab that holds your session, and a button to open a terminal to that machine. ✕ returns to recent activity.
 
-**What it cannot see**: only things that go through this app. Someone who logs in to a server with another SSH client does not appear, and the app does not ask servers who is logged in — so the screen opens no connections of its own. Quick connections that are not saved hosts have no desk.
+**Agents in the last 10 minutes** — one card per AI client that called through MCP in the last 10 minutes, with a character portrait (the same client always gets the same portrait): the servers it touched, its last command, and a badge.
 
-**Replay** — the **Live | Replay** switch at the top turns the floor plan into a view of the past.
+- While the agent is at a server — about 20 seconds after a call, or as long as a command waits for your approval — the badge says *just called*, *awaiting approval* (the portrait fades) or *blocked or failed*.
+- After that the card stays, dimmed, and the badge says how long ago the last call was. A red dot and *blocked or failed* stay only if that last call failed; an earlier failure followed by a successful call is not shown again. A command whose approval request expired counts as failed, because it never ran.
+- Ten minutes after its last call the card goes away. The figure on the island and the *agents calling* counter at the top still show only what is happening now.
+
+The app cannot see an agent's own CPU, memory or progress, so none is shown.
+
+**Running jobs** — each running job with the number of servers, how long it has been running, and a bar. **The bar is an estimate**: jobs do not report progress, so the app compares the time so far with how long the job took last time and says so. Without an earlier run there is no bar; when the job runs longer than last time the bar stops short of the end.
+
+**Resources** — average CPU and memory, the disk of the **fullest** server, and total network traffic, over the servers that **Monitoring** is watching. The card says how many servers that is. When Monitoring is not running the card is empty and offers a button to open it; this screen never connects to a server to measure it.
+
+**The server cards** at the bottom show every server: its name, the figures on it, and one line of status. Servers that Monitoring is watching also show CPU, memory and a load line. The chips filter by *Online* (uptime watcher on), *Has a job*, *Has your session*, *Through MCP* and *Alerts*; the box on the right searches by name.
+
+**What it cannot see**: only things that go through this app. Someone who logs in to a server with another SSH client does not appear, and the app does not ask servers who is logged in. Quick connections that are not saved hosts have no card.
+
+**Replay** — the **Live | Replay** switch at the top turns the screen into a view of the past.
 
 - Choose a range: **1 hour, 6 hours, 24 hours or 7 days**. The timeline splits it into 48 slots; each bar is how much happened in that slot, coloured by who did it (you, an AI, a job). A red dot above a bar means something in that slot ended in an error.
-- **Click a bar**, or step with ◀ ▶. The floor plan then shows who was at which desk during that slot, and which desks had an alert at that time. Nobody walks in replay.
-- **Click a desk** to read what happened on that machine in the slot: the commands you ran, your connections, each AI call with the command it ran, and job runs, newest first, with ✓ or ✗. With no desk selected the panel lists everything in the slot.
-- ↻ reads the history again up to the present. A banner reminds you that you are looking at the past.
+- **Click a bar**, or step with ◀ ▶. The islands, the counters and the agent and job cards then show that slot, and which servers had an alert at that time.
+- The right column lists everything in the slot, newest first, with ✓ or ✗. **Click a server** to read only what happened on that machine: the commands you ran, your connections, each AI call with the command it ran, and job runs.
+- ↻ reads the history again up to the present. *Online* and *Resources* are live figures and are not shown in replay.
 
 Replay is built from what the app already keeps: command history, connection history, job runs (the last 50 per job), the last 300 MCP calls, and notifications. **SFTP and VNC sessions and bulk runs are not recorded, so they are not in replay.** Command history can only be read while the vault is unlocked. Something that ran across several slots is counted in each of them.
 

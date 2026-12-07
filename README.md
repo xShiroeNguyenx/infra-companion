@@ -43,7 +43,7 @@
 
 ### Terminal UX
 - **Three themes — Infra default, Navigator and Workbench** — *Infra default* is the classic layout (host tree in the left column, Dashboard as home). *Navigator* is Termius-style: the left column is a **menu** (Hosts · SFTP · Tunnels · Snippets · SSH Keys · Workspaces · History · Tools, plus Dashboard if you want it — **you pick which show and drag the order**, Hosts is home) and nothing unfolds inside it — pick an entry and it opens in the **main area**: a **Hosts page** with favorites, groups as folder cards you step into, wide host rows with the usual actions and a search that flattens everything; a **History page**; and Tunnels / Snippets / Keys / Workspaces as pages, laid out in **two columns** when the window is wide. *Workbench* is VS Code-style: a 48px activity bar picks a **resizable side panel** (hosts, tunnels, snippets, keys, workspaces, history, tools) while the main area stays on your terminals, plus a **`Ctrl+J` bottom panel** under the terminal for Monitoring, Log and Tunnels. Dark/Light is a separate *Color mode* (Settings → Appearance → Theme)
-- **Dashboard home screen** — the app boots into a home page behind your tabs (🏠 button): a **"Needs attention" strip** that appears only when something is actually wrong (host not responding, tunnel failed, replica with a critical diagnosis), **a single row of tool icons that orders itself by how much you use each tool** (pin the ones that should always keep a tile), quick-connect in the header next to *+ New terminal*, counters, favorite hosts, **host-group cards** (colour band; click the group name for its full host list, a host chip to open just that host, or the footer to open the whole group as splits), recent connections, saved workspaces, tunnels with live status + start/stop, and a keyboard-shortcut cheat sheet — the lists split into two columns on a wide window. Prefer boot-to-shell? Settings → Startup page → Terminal
+- **Dashboard home screen** — the app boots into a home page behind your tabs (🏠 button): a **"Needs attention" strip** that appears only when something is actually wrong (host not responding, tunnel failed, replica with a critical diagnosis), **a single row of tool icons that orders itself by how much you use each tool** (pin the ones that should always keep a tile), quick-connect in the header next to *+ New terminal*, **a compact infra office** (counters, the island map of your host groups and recent activity; click an island for the group's full host list and *open all as splits*, click a server for who is working on it), favorite hosts, recent connections, saved workspaces, tunnels with live status + start/stop, and a keyboard-shortcut cheat sheet — the lists split into two columns on a wide window. Prefer boot-to-shell? Settings → Startup page → Terminal
 - **xterm.js** with WebGL renderer — smooth even at high throughput (`yes`, large `cat`)
 - **Multi-tab** with Ctrl+Shift+T / middle-click close
 - **Split panes** — side-by-side sessions, Ctrl+Shift+D
@@ -151,11 +151,11 @@
 - Add hosts with protocol **VNC** (default 5900) or **RDP** (default 3389) — open them from the sidebar's 🖥️ button
 
 ### Infra office — who is working where, right now
-- **Rooms, desks and people** — each host group is a room, each host a desk, and every figure is something really happening: one of your terminal / SFTP / VNC sessions, a bulk command run, an AI calling through MCP, or a scheduled job that is running; a session that is transferring files carries a box
-- **People walk in and out** — from this computer to the desk, by way of the gate when the host is behind a jump host; nothing moves while nothing changes
-- **Alerts on the floor plan** — a desk with an unacknowledged alert is outlined; click a desk to see who is there, the command an AI ran, and jump to your tab
+- **A control centre for the fleet** — this computer in the middle, each host group an island around it, each server a block that lights up when something is really happening there: one of your terminal / SFTP / VNC sessions, a bulk command, an AI calling through MCP, or a scheduled job
+- **Counters, agents, jobs and resources** — who is calling and on which servers, how long each job has run (with an estimate from its last run), and CPU / memory / disk / network of the servers Monitoring is watching — never numbers the app cannot measure
+- **Recent activity and a card per server** — AI calls, job runs and alerts newest first; filter servers by online, job, your session, MCP or alert, or click an island to see one group
 - **Replay** — go back over the last hour, day or week on a timeline and see who was working on which machine in each slot, with the commands, AI calls and job runs behind it
-- **No extra connections** — it only shows what already goes through the app, and never asks a server who is logged in
+- **No extra connections** — it only shows what already goes through the app, and never asks a server who is logged in; only the islands with activity move
 
 ### Docker — containers across your servers
 - **Lists the containers on a host over its own SSH route** — jump hosts and login scripts included — grouped by Compose project, with image, status, ports, and CPU/memory from `docker stats`
@@ -304,7 +304,7 @@ pnpm test         # unit tests (crypto, sync-merge, ssh_config parser)
 
 ```bash
 pnpm test
-# 2719 tests. CI runs them on Node 24. On Node 20 the node:sqlite suites (vault-merge,
+# 2752 tests. CI runs them on Node 24. On Node 20 the node:sqlite suites (vault-merge,
 # replication clusters, local-dev store) are skipped — they need Node ≥ 22.5.
 # To run those too without a newer Node, use Electron's bundled Node 24 runtime — from packages/core, not the
 # repo root: run it at the root and vitest never sees packages/core/vitest.config.ts, so the

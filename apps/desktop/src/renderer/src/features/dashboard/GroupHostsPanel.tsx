@@ -5,8 +5,8 @@ import { useWatcherStore } from '../../stores/watcher'
 import { useT } from '../../i18n'
 
 /**
- * Danh sách host đầy đủ của MỘT nhóm — hiện NGAY TẠI khu "Nhóm host" của Dashboard, thay chỗ
- * lưới card, với nút ← quay lại. Trước đây là popup (GroupHostsModal): popup che cả Dashboard
+ * Danh sách host đầy đủ của MỘT nhóm — hiện NGAY DƯỚI sơ đồ văn phòng trên Dashboard khi bấm
+ * một đảo, với nút ← quay lại. Trước đây là popup (GroupHostsModal): popup che cả Dashboard
  * chỉ để trả lời "nhóm này có những máy nào", và đóng lại là mất chỗ đứng. Inline thì mở vài
  * host liên tiếp vẫn quay về đúng danh sách đang xem.
  *
@@ -18,7 +18,8 @@ export function GroupHostsPanel({
   hosts,
   onBack
 }: {
-  readonly group: GroupDto
+  /** Chỉ cần tên/màu/user: đảo "chưa thuộc nhóm nào" không có GroupDto thật. */
+  readonly group: Pick<GroupDto, 'name' | 'color' | 'username'>
   readonly hosts: HostDto[]
   readonly onBack: () => void
 }) {
