@@ -15,7 +15,7 @@
 import type { CommandHistoryEntry } from './commandHistory'
 import type { McpActivityDto } from './mcp'
 import type { JobRunDto, ScheduledJobDto } from './jobs'
-import type { AppEventDto, BulkRunEvent, GroupDto, HistoryEntry, HostDto, TransferQueueSummaryDto } from './types'
+import type { AppEventDto, BulkRunEvent, GroupDto, HistoryEntry, HostDto, TransferQueueSummaryDto, TunnelRuleDto, TunnelStateDto } from './types'
 
 export type OfficeActorKind = 'you' | 'ai' | 'job'
 /** working = đang làm; waiting = đang nối / chờ duyệt; error = lời gọi vừa bị lỗi hoặc bị chặn. */
@@ -853,4 +853,83 @@ export function officeDeskMatches(desk: OfficeDesk, filter: OfficeHostFilter, on
     default:
       return desk.actors.some((a) => a.kind === filter)
   }
+}
+
+// ---------------------------------------------------------------------------
+// Việc chạy nền: tunnel đang mở + phiên truyền file SFTP đang chạy
+// (thay cho ô "Job đang chạy" — job do app tự chạy hiếm khi có, còn tunnel/truyền file thì
+// kéo dài hàng phút tới hàng giờ nên ô hầu như không trống)
+// ---------------------------------------------------------------------------
+
+export interface OfficeTunnel {
+  id: string
+  hostId: string
+  label: string
+  type: TunnelRuleDto['type']
+  /** Cổng nghe ở phía mở (local với L/D, remote với R). */
+  bindPort: number
+  /** `host:port` đích; null với SOCKS (D). */
+  dest: string | null
+  /** `starting` = đang mở dở — hiện màu chờ, không phải xanh. */
+  status: 'active' | 'starting'
+}
+
+/**
+ * Tunnel đang mở hoặc đang mở dở. Tunnel lỗi/dừng không vào (đó không phải "việc đang chạy";
+ * lỗi đã có cảnh báo riêng). Đang mở dở xếp sau, rồi theo tên cho thứ tự đứng yên giữa các lần vẽ.
+ */
+export function officeTunnels(rules: readonly TunnelRuleDto[], states: Readonly<Record<string, Pick<TunnelStateDto, 'status'> | undefined>>): OfficeTunnel[] {
+  const out: OfficeTunnel[] = []
+  for (const rule of rules) {
+    const status = states[rule.id]?.status
+    if (status !== 'active' && status !== 'starting') continue
+    out.push({
+      id: rule.id,
+      hostId: rule.hostId,
+      label: rule.label,
+      type: rule.type,
+      bindPort: rule.bindPort,
+      dest: rule.type === 'D' || !rule.destHost || rule.destPort == null ? null : `${rule.destHost}:${rule.destPort}`,
+      status
+    })
+  }
+  return out.sort((a, b) => (a.status === b.status ? 0 : a.status === 'active' ? -1 : 1) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+}
+
+export interface OfficeTransfer {
+  sessionId: string
+  /** Máy của phiên SFTP; null khi không còn tab nào trỏ tới phiên đó. */
+  hostId: string | null
+  /** File còn trong hàng (đang chạy + chờ). */
+  files: number
+  /** % theo byte; null khi chưa biết tổng. */
+  pct: number | null
+  bytesPerSec: number
+  etaMs: number | null
+  failed: number
+}
+
+/**
+ * Phiên SFTP đang có file trong hàng. Phiên rảnh (đã xong hết) không vào — kể cả còn file lỗi:
+ * lỗi đã hiện ở hàng đợi của tab SFTP, ở đây chỉ là "đang chạy". Xếp theo máy rồi theo phiên.
+ */
+export function officeTransfers(
+  sessions: Readonly<Record<string, { summary: TransferQueueSummaryDto } | undefined>>,
+  hostOfSession: Readonly<Record<string, string | undefined>>
+): OfficeTransfer[] {
+  const out: OfficeTransfer[] = []
+  for (const [sessionId, session] of Object.entries(sessions)) {
+    const carrying = officeCarrying(session?.summary)
+    if (!session || !carrying) continue
+    out.push({
+      sessionId,
+      hostId: hostOfSession[sessionId] ?? null,
+      files: carrying.files,
+      pct: carrying.pct,
+      bytesPerSec: Math.max(0, session.summary.bytesPerSec),
+      etaMs: session.summary.etaMs,
+      failed: session.summary.failed
+    })
+  }
+  return out.sort((a, b) => (a.hostId ?? '￿').localeCompare(b.hostId ?? '￿') || a.sessionId.localeCompare(b.sessionId))
 }

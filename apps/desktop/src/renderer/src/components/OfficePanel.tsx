@@ -20,6 +20,8 @@ import {
   officeNextExpiry,
   officeRecentAgents,
   officeResources,
+  officeTransfers,
+  officeTunnels,
   OFFICE_AGENT_RECENT_MS,
   type AppEventDto,
   type McpActivityDto,
@@ -44,16 +46,24 @@ import { useUiStore } from '../stores/ui'
 import { useWatcherStore } from '../stores/watcher'
 import { Button } from './ui'
 import { ServerIcon } from './diagram'
+import { NavGlyph } from './icons'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 // `?inline` ép thành data URI: bản đóng gói nạp renderer qua `file://` mà CSP là `img-src 'self' data:`
 import agentBlueUrl from '../assets/office/agent-blue.webp?inline'
+// Icon neon của 3 thẻ đếm (phiên của bạn / agent / job): ảnh của user, cắt từng cái và thu về 72px
+// (gấp đôi cỡ hiện 36px, cho màn phóng to) — mỗi cái ~2.6 KB.
+import statYouUrl from '../assets/office/stat-you.webp?inline'
+import statAiUrl from '../assets/office/stat-ai.webp?inline'
+import statJobUrl from '../assets/office/stat-job.webp?inline'
 import agentVioletUrl from '../assets/office/agent-violet.webp?inline'
 import hubRobotUrl from '../assets/office/hub-robot.webp?inline'
 
 /** Màu theo LOẠI người — cố định, không theo theme: phân biệt "ai" quan trọng hơn hợp tông. */
 const KIND_COLOR: Record<OfficeActorKind, string> = { you: 'var(--c-accent)', ai: '#a78bfa', job: '#2dd4bf' }
 const KINDS: readonly OfficeActorKind[] = ['you', 'ai', 'job']
+/** Icon neon theo loại — dùng ở thẻ đếm và nhãn đảo (cùng 3 ảnh đã nhúng, không thêm byte nào). */
+const KIND_ICON: Record<OfficeActorKind, string> = { you: statYouUrl, ai: statAiUrl, job: statJobUrl }
 /** Màu đảo khi nhóm chưa đặt màu riêng — xoay vòng theo thứ tự nhóm. */
 const ISLAND_COLORS = ['#a78bfa', '#f59e0b', '#38bdf8', '#2dd4bf', '#f472b6', '#84cc16'] as const
 const BLOCK_IDLE = '#64748b'
@@ -328,10 +338,11 @@ function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past,
                   </text>
                 )}
                 {kinds.map((kind, k) => {
-                  const right = cx + 68 - (kinds.length - 1 - k) * 25
+                  // Icon neon 16px (nhỏ hơn thì quầng sáng ăn hết, thân icon còn ~8px) — mỗi cặp icon+số rộng 30
+                  const right = cx + 68 - (kinds.length - 1 - k) * 30
                   return (
                     <g key={kind}>
-                      <Figure kind={kind} size={11} x={right - 20} y={cy - 63} />
+                      <image href={KIND_ICON[kind]} x={right - 25} y={cy - 65} width={16} height={16} />
                       <text x={right} y={cy - 54} fontSize="9" fontWeight="600" textAnchor="end" fill="var(--c-content)">
                         {counts[kind]}
                       </text>
@@ -370,10 +381,14 @@ function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past,
   )
 }
 
+function StatIcon({ src }: { src: string }) {
+  return <img src={src} alt="" className="size-9 object-contain" draggable={false} />
+}
+
 function StatCard({ value, label, sub, tone, children }: { value: ReactNode; label: string; sub?: string; tone?: 'danger' | 'success' | 'muted'; children?: ReactNode }) {
   return (
     <div className="border-edge bg-panel flex min-w-0 items-center gap-2.5 rounded border px-3 py-2">
-      {children && <span className="flex size-7 shrink-0 items-center justify-center">{children}</span>}
+      {children && <span className="-my-1 flex size-9 shrink-0 items-center justify-center">{children}</span>}
       <div className="min-w-0">
         <div className="flex items-baseline gap-1.5">
           <span className={`text-lg leading-none font-semibold tabular-nums ${tone === 'danger' ? 'text-danger' : tone === 'muted' ? 'text-subtle' : 'text-content'}`}>{value}</span>
@@ -463,6 +478,8 @@ export function OfficePanel({
   const tabs = useTabsStore((s) => s.tabs)
   const jobs = useJobsStore((s) => s.jobs)
   const runningJobs = useJobsStore((s) => s.running)
+  const tunnelRules = useDataStore((s) => s.tunnels)
+  const tunnelStates = useDataStore((s) => s.tunnelStates)
   const runningSince = useJobsStore((s) => s.runningSince)
   const latestRuns = useJobsStore((s) => s.latest)
   const events = useEventsStore((s) => s.events)
@@ -699,6 +716,18 @@ export function OfficePanel({
     return [...map.values()]
   }, [bucketItems])
   const liveJobs = jobs.filter((job) => runningJobs.has(job.id))
+  // Việc chạy nền: tunnel đang mở + phiên SFTP đang truyền (+ job của app nếu có) — thay cho ô
+  // "Job đang chạy" cũ, vì job do app tự chạy hiếm khi có còn tunnel/truyền file thì kéo dài.
+  const bgTunnels = officeTunnels(tunnelRules, tunnelStates)
+  const sftpTabOf: Record<string, string> = {}
+  const hostOfSession: Record<string, string> = {}
+  for (const tab of tabs) {
+    if (tab.kind !== 'sftp' || !tab.sftpSessionId) continue
+    sftpTabOf[tab.sftpSessionId] = tab.id
+    if (tab.sftpHostId) hostOfSession[tab.sftpSessionId] = tab.sftpHostId
+  }
+  const bgTransfers = officeTransfers(queues, hostOfSession)
+  const bgCount = bgTunnels.length + bgTransfers.length + liveJobs.length
 
   const pickHost = (hostId: string): void => setSelected((cur) => (cur === hostId ? null : hostId))
   const pickGroup = (key: string): void => {
@@ -764,9 +793,9 @@ export function OfficePanel({
 
   const summary = replay
     ? t('office.replayBanner')
-    : totalPeople === 0
+    : totalPeople === 0 && bgCount === 0
       ? t('office.summaryIdle')
-      : t('office.summaryBusy', { you: floor.counts.you, ai: agents.length, job: liveJobs.length, hosts: busyHosts })
+      : t('office.summaryBusy', { you: floor.counts.you, ai: agents.length, job: bgCount, hosts: busyHosts })
 
   return (
     // Bản tổng quan nằm trong trang Home: trang đó tự cuộn và tự canh lề
@@ -815,13 +844,13 @@ export function OfficePanel({
             <StatCard value="—" label={t('office.statOnline')} sub={t('office.statOnlineOff')} tone="muted" />
           )}
           <StatCard value={floor.counts.you} label={t(replay ? 'office.statYouPast' : 'office.statYou')}>
-            <Figure kind="you" size={22} />
+            <StatIcon src={statYouUrl} />
           </StatCard>
           <StatCard value={agents.length} label={t(replay ? 'office.statAiPast' : 'office.statAi')}>
-            <Figure kind="ai" size={22} />
+            <StatIcon src={statAiUrl} />
           </StatCard>
-          <StatCard value={replay ? pastJobs.length : liveJobs.length} label={t(replay ? 'office.statJobPast' : 'office.statJob')}>
-            <Figure kind="job" size={22} />
+          <StatCard value={replay ? pastJobs.length : bgCount} label={t(replay ? 'office.statJobPast' : 'office.statBg')}>
+            <StatIcon src={statJobUrl} />
           </StatCard>
           <StatCard
             value={floor.alerts}
@@ -1075,7 +1104,7 @@ export function OfficePanel({
                     )}
                   </Card>
 
-                  <Card title={t(replay ? 'office.jobsTitlePast' : 'office.jobsTitle')} count={replay ? pastJobs.length : liveJobs.length}>
+                  <Card title={t(replay ? 'office.jobsTitlePast' : 'office.bgTitle')} count={replay ? pastJobs.length : bgCount}>
                     {replay ? (
                       pastJobs.length === 0 ? (
                         <p className="text-subtle text-xs leading-relaxed">{t('office.jobsEmptyPast')}</p>
@@ -1090,10 +1119,66 @@ export function OfficePanel({
                           ))}
                         </ul>
                       )
-                    ) : liveJobs.length === 0 ? (
-                      <p className="text-subtle text-xs leading-relaxed">{t('office.jobsEmpty')}</p>
+                    ) : bgCount === 0 ? (
+                      <p className="text-subtle text-xs leading-relaxed">{t('office.bgEmpty')}</p>
                     ) : (
                       <ul className="flex flex-col gap-1.5">
+                        {/* Truyền file: bấm để sang tab SFTP của phiên đó */}
+                        {bgTransfers.map((tr) => (
+                          <li key={tr.sessionId}>
+                            <button
+                              type="button"
+                              className="border-edge bg-input hover:border-accent/50 w-full rounded border px-2.5 py-2 text-left"
+                              onClick={() => {
+                                const tabId = sftpTabOf[tr.sessionId]
+                                if (tabId) useTabsStore.getState().setActive(tabId)
+                              }}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-accent shrink-0">
+                                  <NavGlyph id="sftp" size={18} />
+                                </span>
+                                <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{tr.hostId ? hostLabel(tr.hostId) : 'SFTP'}</span>
+                                <span className="text-muted shrink-0 text-[11px] tabular-nums">{t('office.bgFiles', { n: tr.files })}</span>
+                              </div>
+                              <div className="bg-app mt-2 h-1.5 overflow-hidden rounded-full">
+                                {tr.pct !== null && <div className="bg-accent h-full rounded-full" style={{ width: `${tr.pct}%` }} />}
+                              </div>
+                              <div className="text-subtle mt-1 flex flex-wrap gap-x-3 text-[10px] tabular-nums">
+                                {tr.bytesPerSec > 0 && <span>{fmtRate(tr.bytesPerSec)}</span>}
+                                {tr.failed > 0 && <span className="text-danger">{t('office.bgFailed', { n: tr.failed })}</span>}
+                                <span className="ml-auto">
+                                  {tr.pct !== null ? `${tr.pct}%` : ''}
+                                  {tr.etaMs !== null ? ` · ${t('office.bgEta', { time: span(tr.etaMs) })}` : ''}
+                                </span>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                        {/* Tunnel: bấm để mở hộp Tunnels */}
+                        {bgTunnels.map((tun) => (
+                          <li key={tun.id}>
+                            <button
+                              type="button"
+                              className="border-edge bg-input hover:border-accent/50 flex w-full items-center gap-2.5 rounded border px-2.5 py-2 text-left"
+                              onClick={() => useUiStore.getState().setModal('tunnels')}
+                            >
+                              <span className={`shrink-0 ${tun.status === 'active' ? 'text-success' : 'text-warning'}`}>
+                                <NavGlyph id="tunnels" size={18} />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="text-content block truncate text-xs font-medium">
+                                  {tun.label || `:${tun.bindPort}`} <span className="text-muted font-normal">· {hostLabel(tun.hostId)}</span>
+                                </span>
+                                <code className="text-subtle block truncate font-mono text-[10px]">
+                                  {tun.type} :{tun.bindPort}
+                                  {tun.dest ? ` → ${tun.dest}` : ' (SOCKS)'}
+                                </code>
+                              </span>
+                              {tun.status === 'starting' && <span className="text-warning shrink-0 text-[10px]">{t('office.bgStarting')}</span>}
+                            </button>
+                          </li>
+                        ))}
                         {liveJobs.map((job) => {
                           const last = latestRuns[job.id]
                           const progress = officeJobProgress(runningSince[job.id] ?? null, last && last.status !== 'skipped' ? last.durationMs : null, now)
@@ -1260,4 +1345,11 @@ export function OfficePanel({
       </div>
     </div>
   )
+}
+
+/** Byte/giây → chuỗi gọn: 850 KB/s, 12.3 MB/s. */
+function fmtRate(bytesPerSec: number): string {
+  if (bytesPerSec >= 1_048_576) return `${(bytesPerSec / 1_048_576).toFixed(1)} MB/s`
+  if (bytesPerSec >= 1024) return `${Math.round(bytesPerSec / 1024)} KB/s`
+  return `${Math.round(bytesPerSec)} B/s`
 }

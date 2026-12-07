@@ -5,6 +5,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.8] — 2026-12-07
+
+### Changed
+
+- **Infra office: "Running jobs" becomes "Tunnels & transfers running".** Jobs started by the app are rare, so the card was almost always empty. It now lists the file transfers in progress in your SFTP tabs (server, files left, progress, speed, time left; click to go to the tab) and the tunnels that are open (name, server, `type :port → destination`; amber while still opening; click to open Tunnels). Scheduled jobs that are running still appear, at the end. The counter at the top and the summary line follow: *tunnels & transfers*. Replay is unchanged, because tunnels and transfers are not recorded in history.
+- **Infra office: new icons on the count tiles** for your sessions, AI agents and tunnels & transfers: glowing neon artwork, in the office tab and on the dashboard. The same icons replace the small figures next to the counts on each island's name tag.
+- **The Workbench side panel starts a little narrower** (230 px instead of 260), so on a 1920-pixel screen the bottom panel fits five monitoring cards in one row. A width you dragged yourself is kept.
+
+---
+
 ## [0.6.7] — 2026-12-07
 
 ### Changed

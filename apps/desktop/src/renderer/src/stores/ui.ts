@@ -80,7 +80,12 @@ const WORKBENCH_PANELS: readonly WorkbenchPanel[] = ['hosts', 'tunnels', 'snippe
 /** Bề rộng panel phụ Workbench (px) — kẹp để không kéo mất terminal hay bé tới mức vô dụng. */
 export const WORKBENCH_PANEL_MIN = 200
 export const WORKBENCH_PANEL_MAX = 520
-const WORKBENCH_PANEL_DEFAULT = 260
+/**
+ * 230 chứ không 260: thanh icon từ 0.6.7 rộng 56px (trước 48), và ở cửa sổ ~1866px (màn 1920
+ * trừ thanh tác vụ dọc) 260 làm panel đáy thiếu vài px cho đủ 5 card theo dõi một hàng
+ * (5 × 300 + khe + padding + thanh cuộn ≈ 1560px). Chỉ là mặc định: ai đã kéo thì giữ số đã kéo.
+ */
+const WORKBENCH_PANEL_DEFAULT = 230
 
 /**
  * Panel ĐÁY của theme Workbench (dưới terminal, kiểu VS Code `Ctrl+J`): chỗ ở cố định cho những
