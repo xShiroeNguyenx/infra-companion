@@ -131,7 +131,7 @@ export function BottomPanel() {
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
               {monitors.map((m) => (
-                <MonitorCard key={m.hostId} monitor={m} />
+                <MonitorCard key={m.hostId} monitor={m} dense />
               ))}
             </div>
           </div>

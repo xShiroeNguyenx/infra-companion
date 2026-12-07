@@ -3,6 +3,8 @@ import { Sidebar } from './components/Sidebar'
 import { NavRail } from './components/NavRail'
 import { ActivityBar } from './components/workbench/ActivityBar'
 import { SidePanel } from './components/workbench/SidePanel'
+import { WorkbenchBrand } from './components/workbench/WorkbenchBrand'
+import { RAIL_BG } from './components/navStyle'
 import { WORKBENCH_BOTTOM_TABS_META, WORKBENCH_PANELS, openWorkbenchPanel } from './features/workbench/workbench'
 import { StatusBar } from './components/StatusBar'
 import { TabsBar } from './components/TabsBar'
@@ -656,10 +658,14 @@ export default function App() {
         {layout === 'navigator' ? (
           <NavRail />
         ) : layout === 'workbench' ? (
-          <>
-            <ActivityBar />
-            {!sidebarCollapsed && <SidePanel />}
-          </>
+          // Dòng thương hiệu trải ngang qua cả thanh icon lẫn panel phụ, nên hai cột nằm trong một khung dọc
+          <div className="flex shrink-0 flex-col" style={RAIL_BG}>
+            <WorkbenchBrand />
+            <div className="flex min-h-0 flex-1">
+              <ActivityBar />
+              {!sidebarCollapsed && <SidePanel />}
+            </div>
+          </div>
         ) : (
           <Sidebar />
         )}

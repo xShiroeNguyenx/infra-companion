@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 /**
  * Bộ icon SVG nhỏ (11–12px) dùng chung cho hàng host / header nhóm.
  *
@@ -139,6 +141,183 @@ export function Chevron({ open }: { open: boolean }) {
       aria-hidden="true"
     >
       <path d="M5 3l7 5-7 5z" />
+    </svg>
+  )
+}
+
+/** Kính lúp trong ô tìm của cột trái. */
+export function SearchIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.5" />
+      <path d="M10.5 10.5 14 14" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/**
+ * Máy chủ nhỏ đầu mỗi dòng host: hai khối xếp chồng, mỗi khối một đèn và một khe, tô theo màu nhóm (không có màu nhóm thì màu
+ * chữ phụ). Tô bằng `style` chứ không bằng thuộc tính `fill=` vì giá trị là `color-mix(...)` và
+ * biến theme — để chắc chắn được hiểu như CSS.
+ */
+export function HostGlyph({ color }: { color?: string | null }) {
+  const c = color ?? 'var(--c-muted)'
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className="shrink-0">
+      {[2.5, 10].map((y) => (
+        <g key={y}>
+          <rect x="1.5" y={y} width="15" height="5.5" rx="1.6" style={{ fill: `color-mix(in srgb, ${c} 24%, transparent)`, stroke: `color-mix(in srgb, ${c} 80%, transparent)` }} />
+          <circle cx="4.6" cy={y + 2.75} r="1" style={{ fill: c }} />
+          <path d={`M7.5 ${y + 2.75}h6`} strokeWidth="1.2" strokeLinecap="round" style={{ stroke: c }} />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+/** Thư mục tô màu nhóm ở header nhóm host. */
+export function GroupFolderIcon({ color }: { color?: string | null }) {
+  const c = color ?? 'var(--c-subtle)'
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
+      <path d="M1.5 3.2a1 1 0 0 1 1-1h3.6l1.6 1.9h5.8a1 1 0 0 1 1 1v7.7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" style={{ fill: `color-mix(in srgb, ${c} 80%, transparent)` }} />
+      <path d="M1.5 6h13" strokeWidth="1" style={{ stroke: `color-mix(in srgb, ${c} 55%, black)` }} />
+    </svg>
+  )
+}
+
+/** Logo app: khối lập phương nhìn nghiêng, nét theo màu accent (dòng thương hiệu đầu cột trái). */
+export function AppLogo({ size = 30 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true" className="shrink-0">
+      <path d="M16 2.5 28 9.2v13.6L16 29.5 4 22.8V9.2z" strokeWidth="1.8" strokeLinejoin="round" style={{ stroke: 'var(--c-accent)', fill: 'color-mix(in srgb, var(--c-accent) 14%, transparent)' }} />
+      <path d="M4 9.2 16 16l12-6.8M16 16v13.5" strokeWidth="1.6" strokeLinejoin="round" style={{ stroke: 'var(--c-accent)' }} />
+      <path d="M10 12.6 16 16l6-3.4M16 16v6.8" strokeWidth="1.2" strokeLinejoin="round" style={{ stroke: 'color-mix(in srgb, var(--c-accent) 55%, white)' }} />
+    </svg>
+  )
+}
+
+/** Nét chung của icon thanh trái và icon nhóm công cụ: 20px, nét 1.7 theo currentColor. */
+const LINE = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+
+/**
+ * Icon NÉT cho thanh trái của theme Workbench — thay emoji: emoji mỗi cái một màu, một phong cách,
+ * đứng thành cột thì loạn; icon nét cùng độ dày, đổi màu theo trạng thái (sáng/tắt) được.
+ * `id` = mục của thanh (NavSection) hoặc các nút đáy (`bottom`, `settings`, `help`).
+ */
+export function NavGlyph({ id, size = 20 }: { id: string; size?: number }) {
+  const body: Record<string, ReactNode> = {
+    dashboard: <path d="M3.5 10.5 12 3.5l8.5 7M6 9v10.5h4.5v-6h3v6H18V9" />,
+    hosts: (
+      <>
+        <rect x="3.5" y="4" width="17" height="6.5" rx="1.8" />
+        <rect x="3.5" y="13.5" width="17" height="6.5" rx="1.8" />
+        <path d="M7 7.25h.01M7 16.75h.01M11 7.25h6M11 16.75h6" />
+      </>
+    ),
+    sftp: <path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v9.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z" />,
+    tunnels: (
+      <>
+        <circle cx="12" cy="12" r="2.2" />
+        <circle cx="5" cy="5" r="1.8" />
+        <circle cx="19" cy="5" r="1.8" />
+        <circle cx="5" cy="19" r="1.8" />
+        <circle cx="19" cy="19" r="1.8" />
+        <path d="M6.4 6.4l4 4M17.6 6.4l-4 4M6.4 17.6l4-4M17.6 17.6l-4-4" />
+      </>
+    ),
+    snippets: (
+      <>
+        <rect x="3" y="4.5" width="18" height="15" rx="2" />
+        <path d="m7 10 3 2.5L7 15M12.5 15h4.5" />
+      </>
+    ),
+    keys: (
+      <>
+        <circle cx="8" cy="15" r="4" />
+        <path d="m11 12 8.5-8.5M16.5 6.5l2.5 2.5M14 9l2 2" />
+      </>
+    ),
+    workspaces: (
+      <>
+        <rect x="3.5" y="4" width="17" height="16" rx="2" />
+        <path d="M3.5 8.5h17M10 8.5V20" />
+      </>
+    ),
+    history: (
+      <>
+        <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" />
+        <path d="M4 4v4.5h4.5M12 7.5V12l3 2" />
+      </>
+    ),
+    tools: (
+      <>
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        <path d="M16.75 13.5v6.5M13.5 16.75H20" />
+      </>
+    ),
+    bottom: (
+      <>
+        <rect x="3.5" y="4" width="17" height="16" rx="2" />
+        <path d="M3.5 14.5h17" />
+      </>
+    ),
+    settings: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2.8v2.4M12 18.8v2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M2.8 12h2.4M18.8 12h2.4M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
+      </>
+    ),
+    help: (
+      <>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.7M12 16.8h.01" />
+      </>
+    )
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...LINE}>
+      {body[id] ?? <circle cx="12" cy="12" r="7" />}
+    </svg>
+  )
+}
+
+/** Icon nhỏ cạnh tên nhóm công cụ (panel Công cụ). */
+export function CategoryGlyph({ id }: { id: string }) {
+  const body: Record<string, ReactNode> = {
+    session: (
+      <>
+        <rect x="3.5" y="6.5" width="17" height="13" rx="2" />
+        <path d="M9 6.5V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v1.5M3.5 12h17" />
+      </>
+    ),
+    fleet: (
+      <>
+        <rect x="3.5" y="4" width="17" height="4.5" rx="1.2" />
+        <rect x="3.5" y="10" width="17" height="4.5" rx="1.2" />
+        <rect x="3.5" y="16" width="17" height="4.5" rx="1.2" />
+      </>
+    ),
+    diagnostics: <path d="M2.5 12h4l2.5-6 4 12 2.5-6h6" />,
+    security: <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6z" />,
+    data: (
+      <>
+        <ellipse cx="12" cy="6" rx="7.5" ry="2.8" />
+        <path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" />
+      </>
+    ),
+    app: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" />
+      </>
+    )
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0" {...LINE} strokeWidth={1.9}>
+      {body[id] ?? <circle cx="12" cy="12" r="6" />}
     </svg>
   )
 }

@@ -9,6 +9,9 @@ import { HistoryView } from '../../features/navigator/HistoryView'
 import { Sidebar } from '../Sidebar'
 import { SnippetsBlock, TunnelsBlock, WorkspacesBlock } from '../SidebarBlocks'
 import { Button } from '../ui'
+import { CategoryGlyph, Chevron, NavGlyph, SearchIcon } from '../icons'
+import { useEventsStore } from '../../stores/events'
+import { ACCENT_ACTIVE } from '../navStyle'
 import { useT } from '../../i18n'
 
 /**
@@ -49,22 +52,27 @@ export function SidePanel() {
   }
 
   return (
-    <div className="border-edge bg-panel relative flex shrink-0 flex-col border-r select-none" style={{ width }}>
+    <div className="border-edge relative flex shrink-0 flex-col border-r select-none" style={{ width }}>
       {panel === 'hosts' ? (
         <Sidebar fluid />
+      ) : panel === 'tools' ? (
+        // Công cụ: không có dòng tiêu đề như ảnh mẫu — dòng thương hiệu và ô đang sáng ở thanh icon
+        // đã nói đang ở đâu; đóng panel bằng « ở dòng thương hiệu, bấm lại ô, hoặc Ctrl+Shift+H.
+        <ToolsPanel />
       ) : (
         <>
-          <div className="border-edge flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
-            <span className="text-subtle min-w-0 flex-1 truncate text-[10px] font-semibold tracking-wider uppercase">
-              {meta?.icon} {meta ? t(meta.titleKey) : ''}
+          <div className="flex shrink-0 items-center gap-2 px-3 pt-2.5 pb-1">
+            <span className="text-accent shrink-0">
+              <NavGlyph id={panel} size={16} />
             </span>
+            <span className="text-content min-w-0 flex-1 truncate text-[13px] font-semibold">{meta ? t(meta.titleKey) : ''}</span>
             <button
-              className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded px-1 py-0.5 text-sm leading-none"
+              className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded-md px-1.5 py-0.5 text-base leading-none"
               title={`${t('sidebar.collapse')} (Ctrl+Shift+H)`}
               aria-label={t('sidebar.collapse')}
               onClick={toggleSidebar}
             >
-              «
+              ×
             </button>
           </div>
           <PanelBody panel={panel} />
@@ -187,6 +195,17 @@ function KeysPanel() {
 function ToolsPanel() {
   const t = useT()
   const [query, setQuery] = useState('')
+  // Mục đang sáng = công cụ đang hiện: tab của nó đang active, hoặc popup của nó đang mở
+  const activeKind = useTabsStore((s) => s.tabs.find((tab) => tab.id === s.activeId)?.kind)
+  const openModal = useUiStore((s) => s.modal)
+  const unread = useEventsStore((s) => s.unread)
+  // Nhóm đang gập — nhớ qua localStorage. Đang tìm thì mở hết: tìm ra mà giấu trong nhóm gập là vô dụng.
+  const [folded, setFolded] = useState<string[]>(readFolded)
+  const toggleFold = (id: string): void => {
+    const next = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]
+    setFolded(next)
+    localStorage.setItem(FOLDED_KEY, JSON.stringify(next))
+  }
   const needle = query.trim().toLowerCase()
   const groups = TOOL_CATEGORIES.map((category) => ({
     category,
@@ -197,34 +216,66 @@ function ToolsPanel() {
 
   return (
     <>
-      <div className="border-edge shrink-0 border-b p-2">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('features.search')}
-          aria-label={t('features.search')}
-          className="border-edge bg-input text-content placeholder-subtle focus:border-accent w-full rounded border px-2 py-1 text-[11px] outline-none"
-        />
+      <div className="shrink-0 px-2.5 pt-1.5 pb-2">
+        <label className="border-edge bg-input/80 focus-within:border-accent text-subtle flex items-center gap-2 rounded-lg border px-2.5 py-1.5">
+          <SearchIcon />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('features.search')}
+            aria-label={t('features.search')}
+            className="text-content placeholder-subtle min-w-0 flex-1 bg-transparent text-xs outline-none"
+          />
+        </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {groups.length === 0 && <p className="text-subtle px-3 py-3 text-center text-[11px]">{t('features.noMatch')}</p>}
-        {groups.map(({ category, tools }) => (
-          <div key={category.id}>
-            <div className="text-subtle px-3 pt-1.5 pb-0.5 text-[9px] font-semibold tracking-wider uppercase">
-              {t(category.titleKey)}
-            </div>
-            {tools.map(({ tool, icon, name }) => (
-              <button
-                key={tool.id}
-                className="text-muted hover:bg-hover hover:text-content flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs"
-                onClick={() => openTool(tool)}
-              >
-                <span className="shrink-0 text-sm leading-none">{icon}</span>
-                <span className="min-w-0 truncate">{name}</span>
-              </button>
-            ))}
+        {groups.map(({ category, tools }, i) => {
+          const open = needle !== '' || !folded.includes(category.id)
+          return (
+          <div key={category.id} className="mx-3">
+            {/* Vạch ngăn giữa các nhóm (không có ở nhóm đầu): sáng màu accent ở giữa, nhạt dần về hai
+                đầu, có hạt sáng ở tâm — nhóm mở dài thì vẫn thấy rõ chỗ nhóm trước kết thúc */}
+            {i > 0 && <GroupDivider />}
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => toggleFold(category.id)}
+              disabled={needle !== ''}
+              className="text-subtle hover:text-content flex w-full items-center gap-2 px-1 pt-2.5 pb-1 text-left text-[10.5px] font-semibold tracking-wider uppercase"
+            >
+              <span className="text-accent">
+                <CategoryGlyph id={category.id} />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{t(category.titleKey)}</span>
+              {needle === '' && <Chevron open={open} />}
+            </button>
+            {open && tools.map(({ tool, icon, name }) => {
+              const active = tool.tab ? activeKind === tool.tab : openModal === tool.modal
+              return (
+                <button
+                  key={tool.id}
+                  aria-current={active || undefined}
+                  className={`my-px mr-[-0.25rem] ml-3 flex w-[calc(100%-0.5rem)] items-center gap-2.5 rounded-lg border px-2.5 py-[6px] text-left text-[12.5px] ${
+                    active ? 'border-accent/70 text-content' : 'text-muted hover:bg-hover hover:text-content border-transparent'
+                  }`}
+                  style={active ? ACCENT_ACTIVE : undefined}
+                  onClick={() => openTool(tool)}
+                >
+                  <span className="w-4 shrink-0 text-center text-sm leading-none">{icon}</span>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {/* Thông báo: số sự kiện chưa đọc, cùng nguồn với chuông ở thanh tab */}
+                  {tool.id === 'notifications' && unread > 0 && (
+                    <span className="bg-danger shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold text-white tabular-nums">
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </div>
-        ))}
+          )
+        })}
       </div>
       <PanelFooter>
         <Button className="w-full !py-1 !text-xs" onClick={() => useTabsStore.getState().openToolTab('features')}>
@@ -232,5 +283,35 @@ function ToolsPanel() {
         </Button>
       </PanelFooter>
     </>
+  )
+}
+
+const FOLDED_KEY = 'infra.workbench.toolsFolded'
+
+function readFolded(): string[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]')
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Vạch ngăn nhóm công cụ — gradient accent mờ hai đầu + quầng nhẹ + hạt sáng ở giữa. */
+function GroupDivider() {
+  return (
+    <div aria-hidden className="relative mt-2 mb-0.5 flex h-2 items-center">
+      <span
+        className="h-px flex-1"
+        style={{
+          background: 'linear-gradient(90deg, transparent, color-mix(in srgb, var(--c-accent) 65%, transparent) 50%, transparent)',
+          boxShadow: '0 0 6px color-mix(in srgb, var(--c-accent) 45%, transparent)'
+        }}
+      />
+      <span
+        className="absolute left-1/2 size-1 -translate-x-1/2 rotate-45"
+        style={{ background: 'var(--c-accent)', boxShadow: '0 0 6px 1px color-mix(in srgb, var(--c-accent) 70%, transparent)' }}
+      />
+    </div>
   )
 }

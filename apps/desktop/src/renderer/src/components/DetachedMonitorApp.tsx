@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties } from 'react'
 import { useMonitorStore, type HostMonitor } from '../stores/monitor'
 import { MonitorCard } from './MonitorDock'
+import { MetricsHistoryModal } from './MetricsHistoryModal'
 import { useT } from '../i18n'
 
 // Cửa sổ không khung → header là vùng kéo cửa sổ (drag), các nút phải là no-drag để bấm được.
@@ -16,6 +17,9 @@ const NO_DRAG = { WebkitAppRegion: 'no-drag' } as unknown as CSSProperties
 export function DetachedMonitorApp() {
   const t = useT()
   const data = useMonitorStore((s) => s.data)
+  // Nút chart của card mở popup lịch sử qua store — cửa sổ này không dựng App (nơi popup sống ở
+  // cửa sổ chính) nên phải tự vẽ popup, không thì bấm nút không có gì xảy ra.
+  const historyHostId = useMonitorStore((s) => s.historyHostId)
   const monitors = Object.values(data)
 
   useEffect(() => {
@@ -31,7 +35,7 @@ export function DetachedMonitorApp() {
   }, [])
 
   return (
-    <div className="bg-app text-content flex h-screen w-screen flex-col overflow-hidden">
+    <div className="bg-app text-content relative flex h-screen w-screen flex-col overflow-hidden">
       <div
         className="border-edge flex shrink-0 items-center gap-2 border-b px-3 py-2 select-none"
         style={DRAG}
@@ -63,6 +67,13 @@ export function DetachedMonitorApp() {
           monitors.map((m) => <MonitorCard key={m.hostId} monitor={m} />)
         )}
       </div>
+      {historyHostId && (
+        <MetricsHistoryModal
+          hostId={historyHostId}
+          label={data[historyHostId]?.label ?? historyHostId}
+          onClose={() => useMonitorStore.getState().setHistoryHost(null)}
+        />
+      )}
     </div>
   )
 }

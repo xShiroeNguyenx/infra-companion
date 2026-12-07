@@ -28,7 +28,10 @@ import {
   CopyIcon,
   FolderIcon,
   GearIcon,
+  GroupFolderIcon,
+  HostGlyph,
   NoteIcon,
+  SearchIcon,
   PencilIcon,
   SplitIcon,
   StarIcon
@@ -206,18 +209,21 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
     >
       <div className="shrink-0 p-2">
         <div className="flex items-center gap-1">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                if (isQuick) connectQuick()
-                else if (filtered.length === 1) void openSsh(filtered[0]!.id)
-              }
-            }}
-            placeholder={t('sidebar.searchPlaceholder')}
-            className="border-edge bg-input text-content placeholder-subtle focus:border-accent w-full min-w-0 flex-1 rounded border px-2.5 py-1.5 text-xs outline-none"
-          />
+          <label className="border-edge bg-input/80 focus-within:border-accent text-subtle flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 py-1.5">
+            <SearchIcon />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (isQuick) connectQuick()
+                  else if (filtered.length === 1) void openSsh(filtered[0]!.id)
+                }
+              }}
+              placeholder={t('sidebar.searchPlaceholder')}
+              className="text-content placeholder-subtle w-full min-w-0 flex-1 bg-transparent text-xs outline-none"
+            />
+          </label>
           {/* Gập/mở TẤT CẢ nhóm — nằm cạnh ô tìm chứ không chen giữa danh sách: hàng đầu là
               nơi đặt điều khiển của cả cột, còn khu dưới thuộc về host. Chỉ hiện khi thật sự
               có nhiều nhóm (dưới 3 thì gập tay nhanh hơn đi tìm nút), và ẩn khi đang tìm kiếm
@@ -245,14 +251,17 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
           >
             <GearIcon />
           </button>
-          <button
-            className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded px-1 py-1 text-sm leading-none"
-            title={`${t('sidebar.collapse')} (Ctrl+Shift+H)`}
-            aria-label={t('sidebar.collapse')}
-            onClick={toggleSidebar}
-          >
-            «
-          </button>
+          {/* Trong panel Workbench thì « nằm ở dòng thương hiệu phía trên — không lặp lại ở đây */}
+          {!fluid && (
+            <button
+              className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded px-1 py-1 text-sm leading-none"
+              title={`${t('sidebar.collapse')} (Ctrl+Shift+H)`}
+              aria-label={t('sidebar.collapse')}
+              onClick={toggleSidebar}
+            >
+              «
+            </button>
+          )}
         </div>
         {layoutOpen && <SidebarLayoutPanel onClose={() => setLayoutOpen(false)} />}
         {isQuick && (
@@ -401,28 +410,24 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
                   aria-expanded={!collapsed}
                 >
                   <Chevron open={!collapsed} />
-                  {/* Chấm màu nhận diện group (đặt trong group editor) */}
-                  {section.group?.color && (
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: section.group.color }}
-                    />
-                  )}
-                  <span className="text-subtle min-w-0 flex-1 truncate text-[10px] font-semibold tracking-wider uppercase">
+                  {/* Thư mục tô màu nhận diện group (đặt trong group editor) */}
+                  <GroupFolderIcon color={section.group?.color} />
+                  <span className="text-muted min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide uppercase">
                     {section.group?.name}
                   </span>
                   {/* Gập rồi thì số host là thứ duy nhất còn nói được "trong đây có gì" */}
-                  {collapsed && <span className="text-subtle shrink-0 text-[10px]">{section.hosts.length}</span>}
+                  {collapsed && (
+                    <span className="border-edge bg-input/80 text-muted shrink-0 rounded-md border px-1.5 text-[10px] leading-4 tabular-nums">
+                      {section.hosts.length}
+                    </span>
+                  )}
                 </button>
               ) : (
                 <>
-                  {section.group?.color && (
-                    <span
-                      className="mr-1.5 size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: section.group.color }}
-                    />
-                  )}
-                  <span className="text-subtle flex-1 truncate text-[10px] font-semibold tracking-wider uppercase">
+                  <span className="mr-1.5">
+                    <GroupFolderIcon color={section.group?.color} />
+                  </span>
+                  <span className="text-muted flex-1 truncate text-[11px] font-semibold tracking-wide uppercase">
                     {section.group?.name ?? (groups.length > 0 ? t('sidebar.other') : t('sidebar.global'))}
                   </span>
                 </>
@@ -451,15 +456,17 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
             {collapsed ? null : section.group && section.hosts.length === 0 ? (
               <p className="text-subtle px-2 py-1 text-[10px] italic">{t('sidebar.groupEmpty')}</p>
             ) : (
-              section.hosts.map((host) => (
-                <HostRow
-                  key={host.id}
-                  host={host}
-                  color={section.group?.color ?? null}
-                  onEdit={openHostEditor}
-                  onNotes={openNotes}
-                />
-              ))
+              <TreeGuide color={section.group?.color ?? null}>
+                {section.hosts.map((host) => (
+                  <HostRow
+                    key={host.id}
+                    host={host}
+                    color={section.group?.color ?? null}
+                    onEdit={openHostEditor}
+                    onNotes={openNotes}
+                  />
+                ))}
+              </TreeGuide>
             )}
           </div>
           )
@@ -530,13 +537,9 @@ function SidebarBlock({
   const t = useT()
   const meta = BLOCK_META[id]
   return (
-    <div
-      className={
-        meta.tinted ? 'border-warning/25 bg-warning/5 mb-2 rounded-md border p-1' : 'mb-2'
-      }
-    >
+    <div className="mb-2">
       <button
-        className={`flex w-full items-center gap-1 rounded px-1 py-1 text-left ${
+        className={`flex w-full items-center gap-1 rounded-md px-1 py-1 text-left ${
           meta.tinted ? 'hover:bg-warning/10' : 'hover:bg-hover'
         }`}
         onClick={onToggle}
@@ -545,8 +548,8 @@ function SidebarBlock({
       >
         <Chevron open={!collapsed} />
         <span
-          className={`min-w-0 flex-1 truncate text-[10px] font-semibold tracking-wider uppercase ${
-            meta.tinted ? 'text-warning' : 'text-subtle'
+          className={`min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide uppercase ${
+            meta.tinted ? 'text-warning' : 'text-muted'
           }`}
         >
           {meta.icon} {t(meta.titleKey)}
@@ -555,7 +558,23 @@ function SidebarBlock({
           <span className={`shrink-0 text-[10px] ${meta.tinted ? 'text-warning/70' : 'text-subtle'}`}>{count}</span>
         )}
       </button>
-      {!collapsed && children}
+      {!collapsed && <TreeGuide color={meta.tinted ? 'var(--c-warning)' : null}>{children}</TreeGuide>}
+    </div>
+  )
+}
+
+/**
+ * Vạch dọc nối các dòng con với header của chúng (kiểu cây thư mục), tô theo màu nhóm — thay cho
+ * vạch màu 2px bên trái từng dòng host trước đây: một vạch liền cho cả nhóm đọc ra "những máy này
+ * thuộc nhóm kia" rõ hơn nhiều vạch rời.
+ */
+function TreeGuide({ color, children }: { readonly color: string | null; readonly children: ReactNode }) {
+  return (
+    <div
+      className="ml-[9px] border-l pl-1.5"
+      style={{ borderColor: color ? `color-mix(in srgb, ${color} 80%, transparent)` : 'var(--c-edge)' }}
+    >
+      {children}
     </div>
   )
 }
@@ -601,16 +620,19 @@ function HostRow({
         : 'bg-danger'
   return (
     <div
-      className="group hover:bg-hover flex cursor-pointer items-center gap-2 rounded px-2 py-1.5"
-      style={color ? { boxShadow: `inset 2px 0 0 ${color}` } : undefined}
+      className="group hover:bg-hover flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5"
       onClick={openHost}
       title={`${host.username ?? '(group)'}@${host.hostname}:${host.port}${host.jumpChain?.length ? ` (qua ${host.jumpChain.length} jump)` : ''}${
         watch ? `\n${watch.ok ? `✓ ${t('watcher.up', { ms: watch.latencyMs ?? 0 })}` : `✗ ${t('watcher.down')}`}` : ''
       }`}
     >
-      <span className={`size-1.5 shrink-0 rounded-full ${dotClass}`} />
+      {/* Ô máy chủ màu nhóm; chấm trạng thái watcher (xanh/đỏ) gắn ở góc dưới phải của nó */}
+      <span className="relative shrink-0">
+        <HostGlyph color={color} />
+        <span className={`ring-panel absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-2 ${dotClass}`} />
+      </span>
       <div className="min-w-0 flex-1">
-        <div className="text-content truncate text-xs">
+        <div className="text-content truncate text-xs font-medium">
           {host.label}
           {host.jumpChain?.length ? <span className="text-warning/80 ml-1 text-[9px]">⛓{host.jumpChain.length}</span> : null}
         </div>

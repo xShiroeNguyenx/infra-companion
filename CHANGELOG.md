@@ -5,6 +5,17 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.6.7] — 2026-12-07
+
+### Changed
+
+- **Monitoring cards have a new look**, in the dock, the Monitoring tab, the Workbench bottom panel and the detached window. A coloured band down the left edge shows the connection state (green, amber while connecting, red on error), each server has a stacked-server icon, **Load** comes first with a large percentage and a thick bar, and CPU, RAM and Disk each get an icon and a rounded bar that turns amber above 70% and red above 90%. Network, connections and the busiest process share one line, and service uptimes are chips. A card that is still connecting shows a server in a ring with a heartbeat line instead of an empty box. No figure was taken away: the CPU breakdown, swap, run queue, inode warning and the explanations on hover are all still there.
+- **The chart button at the top right of a card opens the history window** (1 hour or 24 hours, every metric, with events marked) instead of unfolding three small charts inside the card. Unfolding made the card much taller, so in the Workbench bottom panel it no longer fit and in a grid it stretched the whole row. The detached monitor window opens the same history window.
+- **The left column has a new look to match.** In the Workbench theme the column opens with the app name, the version you are running and a tagline. The icon bar uses line icons in rounded tiles; the open panel's tile lights up in the accent colour with a soft glow and a marker joining it to the panel, and the robot at the bottom opens the AI assistant. The Tools panel has a search box with a magnifier and larger rows; each category has an icon and folds away (remembered), Notifications shows how many are unread, and the tool you are looking at right now is highlighted. Close the panel with « next to the app name. In the host list (every theme that shows it) each group has a folder in its own colour, the collapsed count sits in a small badge, a line in the group colour joins the hosts to their group, and every host has a small server icon in the group colour with its watcher dot on the corner. Favourites lose their yellow box and use a yellow line instead.
+- **In the Workbench bottom panel the cards are short enough to fit the panel** (240 px by default): name and uptime share one line next to the server icon, Load becomes a bar row like CPU, RAM and Disk, and the load figures with the CPU breakdown, then network with connections and the busiest process, each take a single line. Service chips use one row. A line that does not fit ends in "…"; hover it to read everything.
+
+---
+
 ## [0.6.6] — 2026-12-07
 
 ### Changed
