@@ -17,7 +17,8 @@ const SOURCE_ICON: Record<AppEventSource, string> = {
   http: '🌐',
   terminal: '🖍',
   user: '📌',
-  app: 'ℹ️'
+  app: 'ℹ️',
+  remote: '📱'
 }
 
 const SOURCE_KEY: Record<AppEventSource, I18nKey> = {
@@ -28,7 +29,8 @@ const SOURCE_KEY: Record<AppEventSource, I18nKey> = {
   http: 'events.src.http',
   terminal: 'events.src.terminal',
   user: 'events.src.user',
-  app: 'events.src.app'
+  app: 'events.src.app',
+  remote: 'events.src.remote'
 }
 
 /** Biểu đồ tổng quan vẽ ngần này ngày gần nhất. */

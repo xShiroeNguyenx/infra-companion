@@ -1,4 +1,5 @@
 import { redactCommand, REDACTED } from './commandHistory'
+import type { McpApprovalReason } from './mcpReason'
 
 /**
  * MCP server của app (F50) — kiểu dữ liệu + hàm thuần dùng chung main ↔ renderer.
@@ -69,6 +70,12 @@ export interface McpActivityDto {
   detail?: string
 }
 
+/**
+ * Câu trả lời duyệt/từ chối được nhớ bấy lâu cho ĐÚNG cặp host + lệnh, dùng một lần (AI gọi lại
+ * trong khoảng này thì nhận kết quả, không bị hỏi lần hai). Hộp duyệt trong app hiện đúng số này.
+ */
+export const MCP_APPROVAL_TTL_MS = 5 * 60_000
+
 /** Câu hỏi duyệt một lệnh, main gửi sang renderer. Trả lời `true` = cho chạy. */
 export interface McpApprovalQuestion {
   requestId: string
@@ -76,8 +83,8 @@ export interface McpApprovalQuestion {
   hostId: string
   hostLabel: string
   command: string
-  /** Vì sao lệnh này phải hỏi (host đặt "luôn hỏi", lệnh lạ, đụng file nhạy cảm…). */
-  reason: string
+  /** Vì sao lệnh này phải hỏi — mã, renderer ghép câu theo ngôn ngữ đang dùng (`formatMcpReason`). */
+  reason: McpApprovalReason
 }
 
 function isAccess(value: unknown): value is McpHostAccess {

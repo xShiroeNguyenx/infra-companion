@@ -119,9 +119,7 @@ describe('classifyMcpCommand — phải hỏi', () => {
     'ps auxe',
     "echo 'abc"
   ])('%s', (command) => {
-    const verdict = classifyMcpCommand(command)
-    expect(verdict.level).toBe('approval')
-    expect(verdict.reason).toBeTruthy()
+    expect(classifyMcpCommand(command)).toMatchObject({ level: 'approval', reason: { code: expect.any(String) } })
   })
 
   it('đọc file nhạy cảm luôn phải hỏi, kể cả khi lệnh là lệnh đọc quen thuộc', () => {
@@ -151,6 +149,33 @@ describe('classifyMcpCommand — phải hỏi', () => {
   })
 })
 
+describe('classifyMcpCommand — lý do dạng mã (hộp duyệt dịch theo ngôn ngữ của app)', () => {
+  it.each([
+    ["bash -c 'reboot'", { code: 'interpreter', name: 'bash' }],
+    ['psql -c "select 1"', { code: 'db-client', name: 'psql' }],
+    ['printenv', { code: 'prints-secrets', name: 'printenv' }],
+    ['ip link set eth0 down', { code: 'state-change', name: 'ip', arg: 'set' }],
+    ['docker network ls', { code: 'subcommand', name: 'docker' }],
+    ['nginx -s reload', { code: 'flags-only', name: 'nginx' }],
+    ['top', { code: 'top-batch', name: 'top' }],
+    ['cat $HOME/notes.txt', { code: 'shell-vars' }],
+    ['cat /etc/{hosts,resolv.conf}', { code: 'shell-syntax' }],
+    ["echo 'abc", { code: 'unclosed-quote' }],
+    ['cat /etc/host*', { code: 'wildcard', arg: '/etc/host*' }],
+    ['FOO=bar ls', { code: 'prefix' }],
+    ['curl http://example.com', { code: 'unknown-command', name: 'curl' }],
+    ['ps auxe', { code: 'ps-env' }],
+    ['uniq /tmp/a /etc/cron.d/x', { code: 'uniq-output' }],
+    ['grep -r timeout /etc', { code: 'grep-recursive' }],
+    ['uptime\nls', { code: 'multiline' }],
+    ['cat /etc/shadow', { code: 'sensitive', what: 'system-passwords' }],
+    ['cat ~/.ssh/id_ed25519', { code: 'sensitive', what: 'ssh-keys' }],
+    ['systemctl show-environment', { code: 'sensitive', what: 'systemd-env' }]
+  ])('%s', (command, reason) => {
+    expect(classifyMcpCommand(command)).toEqual({ level: 'approval', reason })
+  })
+})
+
 describe('classifyMcpCommand — chặn', () => {
   it.each([
     '',
@@ -167,9 +192,7 @@ describe('classifyMcpCommand — chặn', () => {
     'timeout 5 rm -rf /tmp/x',
     'uptime; rm -f /tmp/x'
   ])('%s', (command) => {
-    const verdict = classifyMcpCommand(command)
-    expect(verdict.level).toBe('blocked')
-    expect(verdict.reason).toBeTruthy()
+    expect(classifyMcpCommand(command)).toMatchObject({ level: 'blocked', reason: expect.any(String) })
   })
 })
 

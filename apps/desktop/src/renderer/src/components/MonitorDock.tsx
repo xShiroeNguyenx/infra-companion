@@ -133,7 +133,7 @@ const ICON_VAR: Record<CardTone, string> = { ok: 'var(--c-accent)', pending: 'va
  * thành một dòng như CPU/RAM/Disk, không có đường load, các dòng phụ không xuống hàng (cắt bằng "…",
  * rê chuột đọc đủ). Không bỏ số liệu nào.
  *
- * Nút chart góc phải mở popup lịch sử (`MetricsHistoryModal`, 1h/24h + sự kiện) chứ không bung chart
+ * Nút chart góc phải mở popup lịch sử (`MetricsHistoryModal`, 1 giờ – 7 ngày + sự kiện) chứ không bung chart
  * ngay trong card: bung tại chỗ làm card cao vọt — ở panel đáy là tràn panel, ở lưới là kéo cao cả
  * hàng card bên cạnh — mà popup vốn đã có đủ hơn (24h, RAM/Disk, ghim mốc).
  */

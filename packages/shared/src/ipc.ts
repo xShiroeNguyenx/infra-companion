@@ -136,6 +136,7 @@ export const IPC = {
   MONITOR_TEST_WEBHOOK: 'monitor:test-webhook',
   METRICS_QUERY: 'metrics:query',
   METRICS_HOSTS: 'metrics:hosts',
+  METRICS_EXPORT_CSV: 'metrics:export-csv',
 
   // F39 — uptime/port watcher nền: check TCP cả fleet định kỳ, không mở session
   WATCHER_START: 'watcher:start',
@@ -563,6 +564,28 @@ export const IPC = {
   MCP_CLEAR_ACTIVITY: 'mcp:clear-activity',
   MCP_STATE_EVENT: 'mcp:state-event',
   MCP_ACTIVITY_EVENT: 'mcp:activity-event',
+  // Điều khiển từ điện thoại (docs/PLAN-PHONE-REMOTE.md)
+  REMOTE_STATUS: 'remote:status',
+  REMOTE_SETTINGS_GET: 'remote:settings-get',
+  REMOTE_SETTINGS_SAVE: 'remote:settings-save',
+  REMOTE_ENABLE: 'remote:enable',
+  REMOTE_DISABLE: 'remote:disable',
+  REMOTE_OFFER_CREATE: 'remote:offer-create',
+  REMOTE_OFFER_CANCEL: 'remote:offer-cancel',
+  REMOTE_PAIR_DECIDE: 'remote:pair-decide',
+  REMOTE_DEVICES: 'remote:devices',
+  REMOTE_DEVICE_REVOKE: 'remote:device-revoke',
+  REMOTE_KICK: 'remote:kick',
+  /** Main → renderer: trạng thái đổi (pha, địa chỉ, phiên). */
+  REMOTE_STATUS_EVENT: 'remote:status-event',
+  /** Main → renderer: điện thoại xin ghép, cần người ở máy so mã 6 số. */
+  REMOTE_PAIR_REQUEST_EVENT: 'remote:pair-request',
+  /** Main → renderer: yêu cầu ghép đã xong (duyệt / từ chối / điện thoại bỏ đi / hết giờ) — đóng hộp. */
+  REMOTE_PAIR_RESOLVED_EVENT: 'remote:pair-resolved',
+  /** Main → renderer: danh sách thiết bị đổi (ghép mới, thu hồi, lần dùng cuối). */
+  REMOTE_DEVICES_EVENT: 'remote:devices-event',
+  /** Main → renderer: điện thoại vừa mở một terminal / đổi cỡ — desktop hiện tab 📱 cho nó. */
+  REMOTE_TERMINAL_EVENT: 'remote:terminal-event',
   /** Main → renderer: user vừa bấm Ctrl+R / F5. Renderer hỏi lại rồi mới cho nạp lại. */
   RELOAD_REQUESTED: 'app:reload-requested',
   /** Renderer → main: user đã đồng ý, nạp lại thật. Không đi qua phím nên guard không bắt lại. */
@@ -575,5 +598,12 @@ export const IPC = {
    */
   TERMINAL_FOCUS: 'app:terminal-focus'
 } as const
+
+/**
+ * Hộp hỏi main gửi sang renderer (duyệt lệnh AI, host key, mật khẩu, plugin): không ai trả lời sau
+ * bấy lâu thì main coi là TỪ CHỐI. Renderer dùng cùng số này để gỡ hộp đã hết hạn — bấm vào một hộp
+ * mà main đã bỏ thì câu trả lời rơi vào khoảng không, người dùng tưởng đã cho phép.
+ */
+export const PROMPT_ANSWER_TIMEOUT_MS = 120_000
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

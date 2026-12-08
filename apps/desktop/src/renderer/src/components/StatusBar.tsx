@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import type { RemoteStatusDto } from '@infra/shared'
 import { useEventsStore } from '../stores/events'
 import { useGdriveStore } from '../stores/gdrive'
 import { useSettingsStore } from '../stores/settings'
@@ -7,6 +8,40 @@ import { useUiStore } from '../stores/ui'
 import { useVaultStore } from '../stores/vault'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
+import { remoteControllingText } from '../lib/remoteView'
+
+/**
+ * "📱 <tên> đang điều khiển" + **Ngắt ngay** — chỉ hiện khi có điện thoại đang mở phiên. Nằm ở
+ * thanh trạng thái vì đó là chỗ có mặt ở CẢ BA theme và mọi tab: người ngồi ở máy phải thấy ngay
+ * là có ai đang điều khiển từ xa, không phải mở trang 📱 mới biết.
+ */
+function RemoteIndicator() {
+  const t = useT()
+  const [status, setStatus] = useState<RemoteStatusDto | null>(null)
+  useEffect(() => {
+    void window.infra.remote
+      .status()
+      .then(setStatus)
+      .catch(() => setStatus(null))
+    return window.infra.remote.onStatus(setStatus)
+  }, [])
+  const text = remoteControllingText(status, t)
+  if (!text) return null
+  return (
+    <span className="text-warning flex items-center gap-1.5">
+      <button className="hover:text-content max-w-64 truncate" title={t('remote.title')} onClick={() => useTabsStore.getState().openToolTab('remote')}>
+        📱 {text}
+      </button>
+      <button
+        className="border-warning hover:bg-warning/20 rounded border px-1.5 leading-4"
+        title={t('remote.kickHint')}
+        onClick={() => void window.infra.remote.kick()}
+      >
+        {t('remote.kickAll')}
+      </button>
+    </span>
+  )
+}
 
 const STATUS_KEY: Record<string, I18nKey> = {
   connecting: 'status.connecting',
@@ -50,6 +85,7 @@ export function StatusBar() {
     <div className="ui-statusbar border-edge bg-panel text-subtle flex h-6 shrink-0 items-center justify-between border-t px-3 text-[11px] select-none">
       <span className="truncate">{info}</span>
       <span className="flex items-center gap-3">
+        <RemoteIndicator />
         {/* Theme Workbench: panel đáy KHÔNG có cách nào tự lộ ra — mặc định nó đóng, và chỗ bật duy
             nhất trước đây là một icon `⬒` ở đáy activity bar, tức người dùng phải đoán ra rằng có
             một panel tồn tại rồi mới đi tìm nút. Nút CÓ CHỮ ở đây là chỗ VS Code đặt đúng thứ này:

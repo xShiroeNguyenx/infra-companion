@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ipcMain, type WebContents } from 'electron'
-import { IPC } from '@infra/shared'
+import { IPC, PROMPT_ANSWER_TIMEOUT_MS } from '@infra/shared'
 
 interface PendingPrompt {
   resolve: (answer: unknown) => void
@@ -10,7 +10,7 @@ interface PendingPrompt {
 const pending = new Map<string, PendingPrompt>()
 let registered = false
 
-const PROMPT_TIMEOUT_MS = 120_000
+const PROMPT_TIMEOUT_MS = PROMPT_ANSWER_TIMEOUT_MS
 
 /**
  * F53 — móc gọi TRƯỚC mỗi câu hỏi gửi sang renderer. `main/index.ts` dùng nó để hiện lại cửa sổ

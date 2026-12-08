@@ -72,6 +72,7 @@ export { HysteresisStates, binaryZone, feedHysteresis, newHysteresisState, numer
 export type { HysteresisOptions, HysteresisOutcome, HysteresisState, HysteresisZone } from './monitor/hysteresis'
 export { MetricsStore } from './monitor/MetricsStore'
 export type { MetricHistoryPoint, MetricHistoryHost } from './monitor/MetricsStore'
+export { localStamp, metricHistoryFileName, metricHistoryToCsv } from './monitor/historyCsv'
 // Trung tâm thông báo + đánh dấu sự kiện: kho SQLite chung cho mọi hệ theo dõi trong main.
 export { EVENT_RETENTION_MS, EventStore, MARKER_RETENTION_MS } from './events/EventStore'
 // Theo dõi URL (synthetic HTTP monitoring): quyết định thuần + prober + kho kết quả.
@@ -577,3 +578,36 @@ export { MCP_INSTRUCTIONS, MCP_TOOLS, createMcpToolRunner, scrubAddresses } from
 export type { McpBackend, McpExecResult, McpHostInfo } from './mcp/tools'
 export { McpHttpServer, generateMcpToken, hashMcpToken, verifyMcpToken } from './mcp/httpServer'
 export type { McpHttpServerOptions } from './mcp/httpServer'
+export {
+  CLOUDFLARED_VERSION,
+  cloudflaredAsset,
+  cloudflaredDownloadUrl,
+  cloudflaredInstallName,
+  cloudflaredQuickArgs,
+  cloudflaredTokenArgs,
+  isRateLimitedLine,
+  isTunnelRegisteredLine,
+  lastErrorLine,
+  parseQuickTunnelUrl,
+  pushLogLine
+} from './remote/cloudflared'
+export type { CloudflaredAsset } from './remote/cloudflared'
+export { DownloadError, downloadVerified, sha256File } from './remote/download'
+export type { DownloadOptions } from './remote/download'
+export { hashRemotePin, verifyRemotePin } from './remote/pin'
+export { JsonDeviceStore, parseRemoteDevices, toRemoteDeviceDto } from './remote/devices'
+export { RemoteGateway, RemoteOpError } from './remote/gateway'
+export type {
+  RemoteConnectionHandle,
+  RemoteDeviceRecord,
+  RemoteDeviceStore,
+  RemoteGatewayDeps,
+  RemoteGatewayEvent,
+  RemoteIdentity,
+  RemotePairApproval,
+  RemoteSessionEndReason,
+  RemoteSessionInfo,
+  RemoteTransport
+} from './remote/gateway'
+export { REMOTE_TERM_TRIM_MARK, RemoteTerminalHub, decideRemoteCommand, keepTail } from './remote/terminalHub'
+export type { RemoteCommandDecision, RemoteTermHubDeps, RemoteTermOwner } from './remote/terminalHub'

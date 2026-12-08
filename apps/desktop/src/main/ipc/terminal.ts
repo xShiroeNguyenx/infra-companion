@@ -2,6 +2,8 @@ import { shell, ipcMain, type WebContents } from 'electron'
 import { SessionManager, listSerialPorts } from '@infra/core'
 import {
   IPC,
+  type RemoteTerminalEventDto,
+  type SessionStatus,
   type RecordingInfoDto,
   type SessionLogState,
   type SessionRecordState,
@@ -11,11 +13,19 @@ import {
 import { askRenderer } from './prompts'
 import { getVault, touchActivity } from './vault'
 import { loadShells } from './data'
-import { makeHostKeyVerifier, prepareConnection } from './connection'
+import { makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
 import { sessionLogger } from './sessionLog'
 import { recorder } from './recording'
 
-/** Cầu nối cho Plugin host: nghe output, gửi input, biết phiên đang active. */
+/** Nghe mọi phiên (điện thoại tự lọc phiên của mình). */
+export interface TerminalListener {
+  data?(sessionId: string, data: string): void
+  status?(sessionId: string, status: SessionStatus, detail: string | undefined): void
+  /** `closed-desktop` = người ở máy đóng tab (hoặc cửa sổ nạp lại). */
+  exit?(sessionId: string, reason: string | null): void
+}
+
+/** Cầu nối cho Plugin host + điện thoại: nghe output, gửi input, biết phiên đang active. */
 export interface TerminalBridge {
   /** Plugin host gắn sink để nhận mọi output (host tự gate theo subscriber). */
   setOutputSink(fn: ((sessionId: string, data: string) => void) | null): void
@@ -23,6 +33,24 @@ export interface TerminalBridge {
   write(sessionId: string, data: string): void
   /** Phiên terminal đang active (renderer báo qua TERM_SET_ACTIVE). */
   getActiveSessionId(): string | null
+  /**
+   * Phiên SSH do điện thoại mở. Chủ là cửa sổ chính, nên nó hiện thành tab 📱 và nhận output như mọi
+   * tab. KHÔNG hỏi gì trên desktop: thiếu mật khẩu → `NeedsDesktopError`; host key lạ/đổi → từ chối
+   * và báo qua `onHostKeyReject`.
+   */
+  openRemoteSsh(input: {
+    owner: WebContents
+    hostId: string
+    cols: number
+    rows: number
+    deviceName: string
+    onHostKeyReject: (sessionId: string, kind: 'unknown' | 'mismatch') => void
+  }): Promise<{ sessionId: string; title: string }>
+  /** Đổi cỡ phiên của điện thoại (desktop không được đổi — xem TERM_RESIZE). */
+  resizeRemote(sessionId: string, cols: number, rows: number): void
+  /** Điện thoại đóng phiên. */
+  killRemote(sessionId: string, reason: string): void
+  onSession(listener: TerminalListener): () => void
 }
 
 /**
@@ -40,10 +68,18 @@ export function registerTerminalIpc(): { dispose: () => void; bridge: TerminalBr
   const pendingHistory = new Map<string, { target: string; hostId: string | null }>()
   /** sessionId → kích thước terminal hiện tại (cho header asciicast khi ghi hình) */
   const dims = new Map<string, { cols: number; rows: number }>()
+  /** Phiên do điện thoại mở — cỡ terminal theo điện thoại, desktop không đổi được. */
+  const remoteSessions = new Set<string>()
+  const listeners = new Set<TerminalListener>()
+  const emitExit = (sessionId: string, reason: string | null): void => {
+    remoteSessions.delete(sessionId)
+    for (const l of listeners) l.exit?.(sessionId, reason)
+  }
 
   const killSessionsOf = (sender: WebContents): void => {
     for (const [sessionId, owner] of [...owners]) {
       if (owner !== sender) continue
+      emitExit(sessionId, 'closed-desktop')
       sessionLogger.stop(sessionId)
       recorder.stop(sessionId)
       dims.delete(sessionId)
@@ -68,6 +104,7 @@ export function registerTerminalIpc(): { dispose: () => void; bridge: TerminalBr
     sessionLogger.append(sessionId, data) // tee ra file log (text thuần) nếu đang bật
     recorder.append(sessionId, data) // tee ra .cast (raw + thời gian) nếu đang ghi hình
     if (outputSink) outputSink(sessionId, data) // tee cho plugin (host tự gate theo subscriber)
+    for (const l of listeners) l.data?.(sessionId, data)
     const owner = owners.get(sessionId)
     if (owner && !owner.isDestroyed()) owner.send(IPC.TERM_DATA, { sessionId, data })
   })
@@ -81,11 +118,13 @@ export function registerTerminalIpc(): { dispose: () => void; bridge: TerminalBr
     pendingHistory.delete(sessionId)
     if (activeSessionId === sessionId) activeSessionId = null
     if (owner && !owner.isDestroyed()) owner.send(IPC.TERM_EXIT, { sessionId, exitCode, reason })
+    emitExit(sessionId, reason ?? (exitCode !== null ? `exit ${exitCode}` : null))
   })
 
   manager.on('status', (sessionId, status, detail) => {
     const owner = owners.get(sessionId)
     if (owner && !owner.isDestroyed()) owner.send(IPC.TERM_STATUS, { sessionId, status, detail })
+    for (const l of listeners) l.status?.(sessionId, status, detail)
     if (status === 'connected') {
       const entry = pendingHistory.get(sessionId)
       if (entry) {
@@ -191,11 +230,15 @@ export function registerTerminalIpc(): { dispose: () => void; bridge: TerminalBr
   })
 
   ipcMain.on(IPC.TERM_RESIZE, (_event, sessionId: string, cols: number, rows: number) => {
+    // Phiên của điện thoại: PTY theo cỡ điện thoại. Tab 📱 đã không gửi resize, đây là chốt chặn
+    // thứ hai — cửa sổ desktop to hơn mà đổi cỡ PTY thì mọi thứ trên điện thoại vỡ dòng.
+    if (remoteSessions.has(sessionId)) return
     dims.set(sessionId, { cols, rows })
     manager.resize(sessionId, cols, rows)
   })
 
   ipcMain.on(IPC.TERM_KILL, (_event, sessionId: string) => {
+    if (owners.has(sessionId)) emitExit(sessionId, 'closed-desktop')
     sessionLogger.stop(sessionId)
     recorder.stop(sessionId)
     dims.delete(sessionId)
@@ -235,7 +278,73 @@ export function registerTerminalIpc(): { dispose: () => void; bridge: TerminalBr
       outputSink = fn
     },
     write: (sessionId, data) => manager.write(sessionId, data),
-    getActiveSessionId: () => activeSessionId
+    getActiveSessionId: () => activeSessionId,
+    openRemoteSsh: async ({ owner, hostId, cols, rows, deviceName, onHostKeyReject }) => {
+      const host = getVault().getHost(hostId)
+      if (!host) throw new Error('host-missing')
+      if (host.protocol !== 'ssh') throw new Error('not-ssh')
+      const prepared = await prepareConnection(null, hostId)
+      let sessionId = ''
+      const verifyHostKey = makeKnownHostVerifier((kind) => onHostKeyReject(sessionId, kind))
+      sessionId = manager.createSsh(
+        {
+          chain: prepared.chain,
+          env: prepared.env,
+          startupScript: prepared.startupScript,
+          agentForward: prepared.agentForward,
+          tmux: prepared.tmux,
+          loginSteps: prepared.loginSteps,
+          totpSecret: prepared.totpSecret,
+          verifyHostKey
+        },
+        cols,
+        rows
+      )
+      owners.set(sessionId, owner)
+      watchSender(owner)
+      remoteSessions.add(sessionId)
+      dims.set(sessionId, { cols, rows })
+      // Gửi NGAY, cùng lượt với createSsh: trạng thái/output của phiên tới sau sự kiện này
+      const opened: RemoteTerminalEventDto = {
+        type: 'opened',
+        sessionId,
+        hostId,
+        title: prepared.title,
+        subtitle: prepared.subtitle,
+        deviceName,
+        cols,
+        rows
+      }
+      if (!owner.isDestroyed()) owner.send(IPC.REMOTE_TERMINAL_EVENT, opened)
+      return { sessionId, title: prepared.title }
+    },
+    resizeRemote: (sessionId, cols, rows) => {
+      if (!remoteSessions.has(sessionId)) return
+      dims.set(sessionId, { cols, rows })
+      manager.resize(sessionId, cols, rows)
+      const owner = owners.get(sessionId)
+      const event: RemoteTerminalEventDto = { type: 'resized', sessionId, cols, rows }
+      if (owner && !owner.isDestroyed()) owner.send(IPC.REMOTE_TERMINAL_EVENT, event)
+    },
+    killRemote: (sessionId, reason) => {
+      const owner = owners.get(sessionId)
+      sessionLogger.stop(sessionId)
+      recorder.stop(sessionId)
+      dims.delete(sessionId)
+      manager.kill(sessionId)
+      owners.delete(sessionId)
+      pendingHistory.delete(sessionId)
+      remoteSessions.delete(sessionId)
+      if (activeSessionId === sessionId) activeSessionId = null
+      // `kill` không chắc phát 'exit' (shell có thể không kịp gửi exit-status) → tự báo tab 📱
+      if (owner && !owner.isDestroyed()) owner.send(IPC.TERM_EXIT, { sessionId, exitCode: null, reason })
+    },
+    onSession: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
   }
 
   const dispose = (): void => {

@@ -5,6 +5,70 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.8.0] — 2026-12-08
+
+### Added
+
+- **Phone remote: check on your servers and open a terminal from your phone**, even when you are away from this computer. Open it from *All features* → 📱 **Phone remote**. It stays off until you turn it on, and every host is hidden from the phone until you choose otherwise.
+  - The app listens on this computer only (`127.0.0.1`) and reaches the phone through a Cloudflare tunnel, so you do not open any port on your router.
+  - The first time you turn it on, the app downloads `cloudflared` (about 40–60 MB) from Cloudflare's release page on GitHub. It checks the file's hash before running it, and again each time it starts it. If this computer cannot reach GitHub, you can point to a `cloudflared` you installed yourself.
+  - **Quick** mode needs no Cloudflare account. Its `*.trycloudflare.com` address changes every time the tunnel restarts, and the phone has to pair again after each change. Cloudflare offers this mode for testing only.
+  - **Fixed** mode uses a tunnel you create in Cloudflare Zero Trust on your own domain. You paste its address and tunnel token into the app, and the token is kept encrypted in the vault. A phone paired once keeps working after restarts. This mode has not been tried with a real Cloudflare account yet.
+  - The page says *Ready* only after a test request has gone through the tunnel and come back. If it cannot start, it says why: the port is taken, the download failed or did not match its hash, Cloudflare is limiting how often quick tunnels can be created, and so on.
+- **Pairing a phone takes a QR code, a 6-digit code and a PIN.**
+  - Press **Create QR code** and scan it with the phone's camera. The code works once and expires after 2 minutes.
+  - The computer then asks you to compare a 6-digit code with the one on the phone. Approve only if they match: this stops someone who saw the QR code from pairing first.
+  - The phone then sets a PIN of 6–12 digits. The computer, not the phone, checks it. After 5 wrong tries the phone is locked for 15 minutes, and after 10 it is revoked.
+  - A phone session ends after 15 minutes without use and after 12 hours at most. After that the phone asks for the PIN again.
+  - Traffic between the phone and this computer is end-to-end encrypted, so Cloudflare cannot read it. The phone never receives a password or a key, because every SSH connection runs on this computer. While the vault is locked, the phone can do nothing.
+  - The page the phone opens also comes through Cloudflare, so whoever controls that path could in theory change it. The Phone remote page says so: turn the feature on only when you need it.
+- **You choose what the phone can do with each host**, in the right column of the Phone remote page:
+  - *Hidden*, the default: the phone does not see the host.
+  - *View only*: monitoring, no terminal.
+  - *Control, confirm*: the phone can open a terminal, and each command typed there needs a tap to confirm.
+  - *Control, auto-run*: the same, except that read-only commands run straight away.
+
+  On a host in a production group, a command that needs confirmation also needs the host name typed again. Only SSH hosts can be controlled.
+- **The phone page has four tabs: Hosts, Terminal, Tunnels and Alarms.** It uses the phone's language (Vietnamese, English or Japanese).
+  - *Hosts* lists the hosts you shared, with their monitoring numbers when this computer is monitoring them.
+  - *Terminal* opens an SSH session that runs on this computer and shows it on the phone. A command typed in the command box runs at once only when it is read-only and the host is set to *auto-run*. Otherwise the phone shows the command and the reason it needs confirmation, and waits for a tap.
+  - **Direct typing** sends keys straight to the terminal, for `vim`, `top` or `less`. You turn it on for one session at a time, and a red label stays on screen while it is on.
+  - A phone can keep up to 6 terminals open.
+  - *Tunnels* starts and stops the tunnels of the hosts you shared.
+  - *Alarms* lists the alarms and recoveries of those hosts, with a badge for new ones.
+  - The phone never asks for a password. If a host's password is not saved, or this computer has not trusted its host key yet, the phone says so. Connect to that host once on the computer first.
+- **Everything the phone does shows on the computer.**
+  - While a phone is connected, the status bar shows *📱 name is in control* and a **Disconnect now** button.
+  - A terminal opened from the phone appears as a tab with a 📱 badge. It keeps the phone's screen size instead of filling the window.
+  - Closing the page on the phone leaves the session running, so the phone can pick it up again.
+  - Pairing, connecting, opening a terminal, each command run, direct typing, and tunnels started or stopped are recorded in **Notifications** under the new *Phone* source. Values that look like secrets are masked in the commands.
+  - *Paired devices* lists each phone with the dates it was paired and last used. **Revoke** closes its sessions at once.
+- **The reason an AI's command needs your approval now follows the app's language** (Vietnamese, English or Japanese), for example *the command touches SSH keys* or *`python3` can run any code or command*. It is used in the MCP approval dialog and on the phone.
+  - On the phone, a command that changes something, such as `systemctl restart`, still shows its reason in Vietnamese only.
+  - The *blocked* step of the AI troubleshooter is also still in Vietnamese only.
+
+### Changed
+
+- **The dialog where you approve an AI's command (MCP) has a new layout** in every colour mode.
+  - It names the AI client and the host, and shows the exact command in its own box with a copy button.
+  - It says why it is asking, with file names and commands set in code style.
+  - Three cards spell out what approving means: the permission lasts 5 minutes, works once, and covers this exact command on this host only.
+  - A countdown shows when the request will be denied automatically. **Deny** has the focus, so pressing Enter out of habit never runs the command.
+- **The metrics history window has a new layout** in every colour mode. You open it with the chart button on a monitoring card, or from a card in *Monitoring history* on the Dashboard.
+  - Choose **1 hour**, **6 hours**, **24 hours**, **7 days** or **Custom**. A custom range has a start and an end date and time; it must be at least 10 minutes long and within the last 30 days.
+  - Ranges of up to 6 hours within the last 2 days show one point per minute. Longer or older ranges show 10-minute averages. The line under the charts says which.
+  - Six cards at the top show the latest Load, CPU, CPU steal, RAM, Disk and TCP connections, each with its peak in the range.
+  - Each chart has a time axis and a value axis. Markers, alerts and recoveries appear on the charts as dashed lines, and the events of the range are listed below them.
+  - **Export CSV** saves the range to a file, one row per point. **Expand** makes the window and its charts larger. **Refresh** reloads the data.
+  - The bottom of the window adds a marker at the current time (*Mark now*), as before.
+
+### Fixed
+
+- **A question you do not answer within 2 minutes now closes.** This covers an AI's command, a host key, a password and a plugin's question. The app already treated such a question as a no after 2 minutes, but the dialog stayed open, and answering it later did nothing. Now the dialog closes and a notice says it was treated as a no.
+- **A dialog that fails to draw no longer leaves the whole window black.**
+  - If one of the questions above cannot be shown, it is answered with a no, a notice gives the error, and the next question appears.
+  - If another part of the window fails, the window shows the error and a **Reload** button instead of a blank screen.
+
 ## [0.7.2] — 2026-12-08
 
 ### Changed

@@ -207,6 +207,8 @@ export default function App() {
     const offStatus = window.infra.terminal.onStatus((e) =>
       useTabsStore.getState().applyStatus(e.sessionId, e.status, e.detail)
     )
+    // Điện thoại mở terminal → tab 📱 ở nền (main gửi tới đúng cửa sổ chính)
+    const offRemoteTerm = window.infra.remote.onTerminal((e) => useTabsStore.getState().applyRemoteTerminal(e))
     const offTunnel = window.infra.tunnels.onState((e) =>
       useDataStore.getState().applyTunnelState(e.ruleId, e.status, e.detail)
     )
@@ -270,6 +272,7 @@ export default function App() {
       offLocked()
       offExit()
       offStatus()
+      offRemoteTerm()
       offTunnel()
       offContrib()
       offPanel()
@@ -490,6 +493,8 @@ export default function App() {
     { id: 'open-runbooks', label: t('menu.runbooks'), run: () => setModal('runbooks') },
     { id: 'open-jobs', label: t('menu.jobs'), run: () => setModal('jobs') },
     { id: 'open-mcp', label: t('menu.mcp'), run: () => useTabsStore.getState().openToolTab('mcp') },
+    // "điện thoại" / "phone" / "QR" để gõ tìm được dù không nhớ tên tính năng
+    { id: 'open-remote', label: t('menu.remote'), hint: 'phone QR cloudflare', run: () => useTabsStore.getState().openToolTab('remote') },
     { id: 'open-docker', label: t('menu.docker'), run: () => useTabsStore.getState().openToolTab('docker') },
     { id: 'open-office', label: t('menu.office'), run: () => useTabsStore.getState().openToolTab('office') },
     { id: 'open-security', label: t('menu.security'), run: () => setModal('security') },

@@ -137,6 +137,13 @@
 - **Read-only, and stricter when nobody is watching** — write commands are refused outright; only well-known read commands run on their own, while interpreters, database clients, shell expansions and files that may hold secrets wait for your approval in the app.
 - **You can see what it did** — every call is listed with its host, command and outcome; secrets in output are masked before they leave the machine.
 - **Drawn as a diagram** — AI clients, this computer and the hosts you share, joined by lines; click the computer to switch the server on or off, and a host's line lights up when an AI calls it.
+- **Approve with the facts in front of you** — the approval dialog names the client, the host and the exact command, says why it is asking in your language (Vietnamese, English or Japanese), and counts down to an automatic *deny*; an approval covers that one command on that host, once, for five minutes.
+
+### Phone remote — your servers from your phone (off by default)
+- **Scan a QR code, check the 6-digit code, set a PIN** — then the phone opens a page with *Hosts*, *Terminal*, *Tunnels* and *Alarms* for the hosts you chose. Every host is hidden from the phone until you give it a level: *view only*, *control with confirmation*, or *control, read-only commands run on their own*.
+- **No open port, no credentials on the phone** — the app listens on `127.0.0.1` only and reaches the phone through a Cloudflare tunnel (`cloudflared`, downloaded on first use and checked against a pinned hash). Traffic between phone and computer is end-to-end encrypted, and every SSH connection still runs on the computer.
+- **Commands are gated** — read-only commands run straight away only on hosts set to do so; anything else shows the command and the reason, and waits for a tap. On production hosts that confirmation also asks for the host name to be typed.
+- **You see what the phone does** — the status bar says which phone is in control with a *Disconnect now* button, terminals it opens appear as 📱 tabs, and every command lands in Notifications. Revoke a phone and its sessions close at once.
 
 ### 3D assistant — a companion that notices when something breaks
 - **Your own `.vrm` model, or one click to get one** — load any VRM file from your machine; the app **never downloads a model on its own and keeps no copy**, it remembers the path and shows the author and licence the file itself declares. No model? A CC0 character by pixiv downloads from inside the app, checksum-verified. It is **not bundled into the installer** — 14 MB would ship to everyone including the majority who never turn it on
@@ -179,7 +186,7 @@
 - **No agent required** — one SSH command reading `/proc` + `df` every 3 seconds; auto-reconnects; works through login-script hosts
 - **Alert thresholds** — Load (uncapped, %/CPU) / RAM / Disk / CPU steal / connections / offline, global defaults + per-host overrides, hysteresis + 15-min re-alert; delivered as in-app toast, **Windows notification**, and optional **webhook** (Google Chat / Slack / Discord / Telegram auto-detected, with a test button); alerts keep firing even while the vault is locked
 - **Alerts when a service dies** — a stopped Apache or Tomcat leaves the host up and the load average looking *better*, so thresholds never catch it. Tick the services that must be running (Apache, Nginx, Tomcat/JVM, PHP-FPM, MySQL/MariaDB, PostgreSQL, Redis, Node, or any process name you type); one list covers the whole fleet because a host only raises an alarm for a service **it has actually been running**
-- **Metrics history** — samples downsampled into a local `metrics.db` (minute buckets kept 48 h, 10-minute kept 30 days); 📈 on any card opens 1 h / 24 h charts for Load, CPU, steal, RAM, disk and connections
+- **Metrics history** — samples downsampled into a local `metrics.db` (minute buckets kept 48 h, 10-minute kept 30 days); 📈 on any card opens charts for Load, CPU, steal, RAM, disk and connections over 1 h, 6 h, 24 h, 7 days or a custom range, with events marked on them and **CSV export**
 
 ### MySQL / MariaDB replication — is the slave behind, and what do I type now?
 - **One master, all its slaves, one screen** — declare the cluster once; each cycle reads the master **once** and compares every slave against that single snapshot. Lighter on the master than one connection per slave, and it makes the differences between slaves meaningful (same binlog position for all). Each slave keeps its own connection, diagnosis and alert state, so one broken slave neither blocks nor silences the others

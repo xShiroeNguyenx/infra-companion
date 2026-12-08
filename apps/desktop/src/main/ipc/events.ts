@@ -26,6 +26,16 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
+const listeners = new Set<(event: AppEventDto) => void>()
+
+/** Nghe mọi sự kiện vừa ghi — điện thoại nhận báo động ngay mà không phải hỏi lại liên tục. */
+export function onAppEvent(listener: (event: AppEventDto) => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
 /** Ghi một sự kiện + báo mọi cửa sổ. Không bao giờ ném: lỗi ghi sổ không được phép làm hỏng alert thật. */
 export function recordEvent(input: AppEventInput): AppEventDto | null {
   try {
@@ -33,6 +43,13 @@ export function recordEvent(input: AppEventInput): AppEventDto | null {
     broadcast(IPC.EVENTS_NEW, dto)
     // Nhân vật ngoài desktop khi app đang ở khay (F70) — tự quyết có nói hay không, không ném
     overlayOnEvent(dto)
+    for (const listener of listeners) {
+      try {
+        listener(dto)
+      } catch (error) {
+        console.error('[events] listener failed:', error instanceof Error ? error.message : error)
+      }
+    }
     return dto
   } catch (error) {
     console.error('[events] cannot record event:', error instanceof Error ? error.message : error)

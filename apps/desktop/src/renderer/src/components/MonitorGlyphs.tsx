@@ -29,6 +29,20 @@ export type MonGlyphId =
   | 'up'
   | 'down'
   | 'send'
+  | 'clock'
+  | 'calendar'
+  | 'lock'
+  | 'copy'
+  | 'spark'
+  | 'server'
+  | 'x'
+  | 'play'
+  | 'plus'
+  | 'refresh'
+  | 'download'
+  | 'expand'
+  | 'shrink'
+  | 'trend'
 
 const dot = (cx: number, cy: number, r = 1.1): ReactNode => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
 
@@ -150,6 +164,63 @@ const PATHS: Record<MonGlyphId, ReactNode> = {
     <>
       <path d="M21 3 10.5 13.5" />
       <path d="M21 3 14.5 21l-4-7.5L3 9.5z" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.2 2" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4M7.5 14h2M11 14h2M14.5 14h2M7.5 17h2M11 17h2" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="12" height="12" rx="2" />
+      <path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3" />
+    </>
+  ),
+  spark: (
+    <>
+      <path d="M12 2.5v4.2M12 17.3v4.2M2.5 12h4.2M17.3 12h4.2M5.3 5.3l3 3M15.7 15.7l3 3M18.7 5.3l-3 3M8.3 15.7l-3 3" />
+      <circle cx="12" cy="12" r="2.2" />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="7" rx="1.8" />
+      <rect x="3.5" y="13.5" width="17" height="7" rx="1.8" />
+      {dot(7.5, 7)}
+      {dot(7.5, 17)}
+      <path d="M11 7h6M11 17h6" />
+    </>
+  ),
+  x: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
+  play: <path d="M7.5 4.8v14.4L19 12z" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  refresh: (
+    <>
+      <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
+      <path d="M19.5 4.5v4.2h-4.2" />
+    </>
+  ),
+  download: <path d="M12 3.5v11M7 10l5 5 5-5M4.5 19.5h15" />,
+  expand: <path d="M14.5 3.5h6v6M9.5 20.5h-6v-6M20.5 3.5 14 10M3.5 20.5 10 14" />,
+  shrink: <path d="M20.5 9.5h-6v-6M3.5 14.5h6v6M14.5 9.5 21 3M9.5 14.5 3 21" />,
+  trend: (
+    <>
+      <path d="M3 17.5 9 11.5l4 4 7.5-7.5" />
+      <path d="M15 8h5.5v5.5" />
     </>
   )
 }

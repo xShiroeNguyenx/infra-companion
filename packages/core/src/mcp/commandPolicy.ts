@@ -1,3 +1,4 @@
+import type { McpApprovalReason, McpSensitiveKind, McpShellHazard } from '@infra/shared'
 import { isReadOnlyCommand } from '../ai/readonlyGuard'
 
 /**
@@ -21,11 +22,15 @@ import { isReadOnlyCommand } from '../ai/readonlyGuard'
 
 export type McpCommandLevel = 'auto' | 'approval' | 'blocked'
 
-export interface McpCommandVerdict {
-  level: McpCommandLevel
-  /** Vì sao không phải `auto` — hiện cho người dùng trong hộp duyệt / trả cho AI khi bị chặn. */
-  reason?: string
-}
+/**
+ * `approval` mang lý do dạng MÃ: `formatMcpReason` ghép câu theo ngôn ngữ của nơi hiển thị, nên hộp
+ * duyệt hiện đúng ngôn ngữ của app. `blocked` giữ câu chữ của bộ lọc ghi (`isReadOnlyCommand`) — chỉ
+ * trả cho AI và ghi nhật ký, không hộp nào hiện nó.
+ */
+export type McpCommandVerdict =
+  | { level: 'auto' }
+  | { level: 'approval'; reason: McpApprovalReason }
+  | { level: 'blocked'; reason: string }
 
 interface Word {
   /** Nội dung đã bóc nháy. */
@@ -131,17 +136,17 @@ const PRINTS_SECRETS = new Set(['printenv', 'set', 'export', 'declare', 'typeset
  * Đường dẫn / lệnh mà output của nó LÀ bí mật. Đọc chúng không đổi gì trên server, nhưng nội
  * dung đi thẳng tới nhà cung cấp AI — nên phải có người đồng ý từng lần.
  */
-const SENSITIVE: ReadonlyArray<readonly [pattern: RegExp, what: string]> = [
-  [/\b(shadow|gshadow|sudoers|opasswd)\b/, 'file mật khẩu / sudoers của hệ thống'],
-  [/(^|[\s/'"=])\.ssh(\/|\b)|\bid_(rsa|dsa|ecdsa|ed25519)\b|ssh_host_\w+_key\b|authorized_keys/, 'khoá SSH'],
-  [/\.(pem|key|p12|pfx|jks|keystore|kdbx|gpg|asc)\b/i, 'file khoá / chứng chỉ riêng'],
-  [/(^|[\s/'"=])\.env(\.[\w-]+)?\b|\.pgpass\b|\.my\.cnf\b|\.netrc\b|\.htpasswd\b|\.git-credentials\b|\.npmrc\b|\.dockercfg\b/, 'file cấu hình chứa mật khẩu'],
-  [/\.aws\b|\.kube\b|\.docker\b|\.gnupg\b|\.config\/gcloud|\.azure\b/, 'thông tin đăng nhập cloud'],
-  [/wp-config|\bsettings\.py\b|database\.yml|\bsecrets?\b|\bcredentials?\b|\bkubeconfig\b/i, 'cấu hình ứng dụng chứa bí mật'],
-  [/\/proc\/[^\s/]+\/environ|_history\b|\.lesshst\b|\.viminfo\b/, 'biến môi trường / lịch sử lệnh'],
-  [/\/var\/lib\/(mysql|postgresql|pgsql|mongodb|redis)\b|\/etc\/(letsencrypt|ssl\/private|pki\/tls\/private)/, 'dữ liệu DB / khoá TLS'],
-  [/\b(vault|token|passw(or)?d|passwd)s?\b.*\.(txt|json|ya?ml|conf|cfg|ini|php|xml|properties)\b/i, 'file có vẻ chứa mật khẩu'],
-  [/\bshow-environment\b/, 'biến môi trường của systemd']
+const SENSITIVE: ReadonlyArray<readonly [pattern: RegExp, what: McpSensitiveKind]> = [
+  [/\b(shadow|gshadow|sudoers|opasswd)\b/, 'system-passwords'],
+  [/(^|[\s/'"=])\.ssh(\/|\b)|\bid_(rsa|dsa|ecdsa|ed25519)\b|ssh_host_\w+_key\b|authorized_keys/, 'ssh-keys'],
+  [/\.(pem|key|p12|pfx|jks|keystore|kdbx|gpg|asc)\b/i, 'private-keys'],
+  [/(^|[\s/'"=])\.env(\.[\w-]+)?\b|\.pgpass\b|\.my\.cnf\b|\.netrc\b|\.htpasswd\b|\.git-credentials\b|\.npmrc\b|\.dockercfg\b/, 'password-config'],
+  [/\.aws\b|\.kube\b|\.docker\b|\.gnupg\b|\.config\/gcloud|\.azure\b/, 'cloud-credentials'],
+  [/wp-config|\bsettings\.py\b|database\.yml|\bsecrets?\b|\bcredentials?\b|\bkubeconfig\b/i, 'app-secrets'],
+  [/\/proc\/[^\s/]+\/environ|_history\b|\.lesshst\b|\.viminfo\b/, 'env-history'],
+  [/\/var\/lib\/(mysql|postgresql|pgsql|mongodb|redis)\b|\/etc\/(letsencrypt|ssl\/private|pki\/tls\/private)/, 'db-tls'],
+  [/\b(vault|token|passw(or)?d|passwd)s?\b.*\.(txt|json|ya?ml|conf|cfg|ini|php|xml|properties)\b/i, 'password-file'],
+  [/\bshow-environment\b/, 'systemd-env']
 ]
 
 /** Biến môi trường đặt trước lệnh mà không đổi được việc lệnh làm. */
@@ -161,14 +166,14 @@ function baseName(word: string): string {
  * `grep 'a|b'`, dùng cho denylist thì ổn, dùng cho allowlist thì mọi lệnh grep thành "lệnh lạ").
  * Trả `hazard` khi gặp cú pháp mà shell sẽ mở rộng/thực thi còn ở đây không theo được.
  */
-export function splitShellCommands(text: string): { commands: Word[][]; hazard?: string } {
+export function splitShellCommands(text: string): { commands: Word[][]; hazard?: McpShellHazard } {
   const commands: Word[][] = []
   let words: Word[] = []
   let current = ''
   let glob = false
   let started = false
   let quote: "'" | '"' | null = null
-  let hazard: string | undefined
+  let hazard: McpShellHazard | undefined
 
   const endWord = (): void => {
     if (started) words.push({ text: current, glob })
@@ -188,7 +193,7 @@ export function splitShellCommands(text: string): { commands: Word[][]; hazard?:
       else current += ch
       continue
     }
-    if (ch === '$' || ch === '`' || ch === '\\') hazard ??= 'lệnh dùng biến / lệnh lồng / ký tự thoát của shell'
+    if (ch === '$' || ch === '`' || ch === '\\') hazard ??= 'shell-vars'
     if (quote === '"') {
       if (ch === '"') quote = null
       else current += ch
@@ -208,13 +213,13 @@ export function splitShellCommands(text: string): { commands: Word[][]; hazard?:
       continue
     }
     if (ch === '(' || ch === ')' || ch === '{' || ch === '}' || ch === '<' || ch === '>' || ch === '#' || ch === '!') {
-      hazard ??= 'lệnh dùng subshell / chuyển hướng / mở rộng ngoặc của shell'
+      hazard ??= 'shell-syntax'
     }
     if (ch === '*' || ch === '?' || ch === '[') glob = true
     current += ch
     started = true
   }
-  if (quote) hazard ??= 'dấu nháy không đóng'
+  if (quote) hazard ??= 'unclosed-quote'
   endCommand()
   return { commands, hazard }
 }
@@ -267,9 +272,9 @@ function isUnderVarLog(path: string): boolean {
 }
 
 /** Lý do một lệnh ĐƠN không được tự chạy; null = được. */
-function whyNotAuto(command: Word[]): string | null {
+function whyNotAuto(command: Word[]): McpApprovalReason | null {
   const words = unwrap(command)
-  if (!words || words.length === 0) return 'tiền tố lệnh (biến môi trường / sudo với cờ lạ) không kiểm được'
+  if (!words || words.length === 0) return { code: 'prefix' }
 
   const head = words[0]!.text
   const name = baseName(head)
@@ -277,39 +282,35 @@ function whyNotAuto(command: Word[]): string | null {
 
   // Wildcard ngoài /var/log: không biết nó sẽ mở ra file nào (`cat /etc/shad*`)
   const wild = words.find((word) => word.glob && !isUnderVarLog(word.text))
-  if (wild) return `wildcard \`${wild.text}\` nằm ngoài /var/log`
+  if (wild) return { code: 'wildcard', arg: wild.text }
 
   const onlyFlags = ONLY_WITH_FLAGS[name]
   if (onlyFlags) {
-    return args.length > 0 && args.every((arg) => onlyFlags.has(arg))
-      ? null
-      : `\`${name}\` chỉ được tự chạy với cờ kiểm cấu hình / hỏi phiên bản`
+    return args.length > 0 && args.every((arg) => onlyFlags.has(arg)) ? null : { code: 'flags-only', name }
   }
   if (name === 'haproxy') {
     // haproxy -c -f <file>: kiểm cấu hình, không khởi động
     return args.includes('-c') && args.every((arg) => arg === '-c' || arg === '-f' || arg === '-V' || !arg.startsWith('-'))
       ? null
-      : '`haproxy` chỉ được tự chạy ở chế độ kiểm cấu hình (-c)'
+      : { code: 'haproxy' }
   }
 
   const onlyVersion = args.length === 1 && (args[0] === '--version' || args[0] === '-V')
-  if (INTERPRETERS.has(name)) return onlyVersion ? null : `\`${name}\` chạy được mã / lệnh tuỳ ý`
-  if (DB_CLIENTS.has(name)) {
-    return onlyVersion ? null : `\`${name}\` là client cơ sở dữ liệu — câu lệnh bên trong không kiểm được`
-  }
-  if (PRINTS_SECRETS.has(name)) return `\`${name}\` có thể in ra biến môi trường / lịch sử chứa bí mật`
+  if (INTERPRETERS.has(name)) return onlyVersion ? null : { code: 'interpreter', name }
+  if (DB_CLIENTS.has(name)) return onlyVersion ? null : { code: 'db-client', name }
+  if (PRINTS_SECRETS.has(name)) return { code: 'prints-secrets', name }
 
   const strict = STRICT_SUBCOMMANDS[name]
   if (strict) {
-    if (!subcommandAllowed(args, strict)) return `lệnh con của \`${name}\` không nằm trong danh sách chỉ-đọc`
-    if (name === 'git' && args.some((arg) => arg.startsWith('--output'))) return '`git --output` ghi ra file'
+    if (!subcommandAllowed(args, strict)) return { code: 'subcommand', name }
+    if (name === 'git' && args.some((arg) => arg.startsWith('--output'))) return { code: 'git-output' }
     return null
   }
 
   const unless = READ_ONLY_UNLESS[name]
   if (unless) {
     const bad = args.find((arg) => unless.test(arg))
-    return bad === undefined ? null : `\`${name} ${bad}\` có thể đổi trạng thái máy`
+    return bad === undefined ? null : { code: 'state-change', name, arg: bad }
   }
 
   if (GREP_NAMES.has(name)) {
@@ -317,28 +318,28 @@ function whyNotAuto(command: Word[]): string | null {
     if (!recursive) return null
     // grep -r đọc NỘI DUNG mọi file bên dưới: chỉ tự chạy khi phạm vi là log
     const paths = args.filter((arg) => arg.startsWith('/') || arg.startsWith('~') || arg.startsWith('.'))
-    return paths.length > 0 && paths.every(isUnderVarLog) ? null : '`grep -r` ngoài /var/log đọc nội dung cả cây thư mục'
+    return paths.length > 0 && paths.every(isUnderVarLog) ? null : { code: 'grep-recursive' }
   }
   if (name === 'ps') {
     // ps e / ps auxe (kiểu BSD) in kèm biến môi trường của tiến trình
     const printsEnv = args.some(
       (arg, index) => /^[a-zA-Z]*e[a-zA-Z]*$/.test(arg) && !PS_FLAGS_WITH_VALUE.test(args[index - 1] ?? '')
     )
-    return printsEnv ? '`ps e` in kèm biến môi trường của tiến trình' : null
+    return printsEnv ? { code: 'ps-env' } : null
   }
   if (name === 'uniq') {
     // uniq <vào> <ra>: tham số thứ hai là file GHI
     const positional = args.filter((arg) => !arg.startsWith('-'))
-    return positional.length >= 2 ? '`uniq <vào> <ra>` ghi ra file' : null
+    return positional.length >= 2 ? { code: 'uniq-output' } : null
   }
   if (name === 'top' || name === 'htop') {
-    return args.some((arg) => /^-[a-zA-Z]*b/.test(arg)) ? null : `\`${name}\` cần chạy ở chế độ batch (-b)`
+    return args.some((arg) => /^-[a-zA-Z]*b/.test(arg)) ? null : { code: 'top-batch', name }
   }
 
   if (READ_ONLY.has(name)) return null
   // chương trình bất kỳ có sẵn trong PATH (không phải đường dẫn tự chọn) hỏi phiên bản
   if (args.length === 1 && args[0] === '--version' && !head.includes('/')) return null
-  return `\`${name}\` không nằm trong danh sách lệnh đọc đã biết`
+  return { code: 'unknown-command', name }
 }
 
 /** Xếp loại một dòng lệnh do AI gửi tới. */
@@ -347,9 +348,9 @@ export function classifyMcpCommand(command: string): McpCommandVerdict {
   if (!text) return { level: 'blocked', reason: 'Lệnh rỗng' }
 
   const base = isReadOnlyCommand(text)
-  if (!base.ok) return { level: 'blocked', reason: base.reason }
+  if (!base.ok) return { level: 'blocked', reason: base.reason ?? 'write detected' }
 
-  if (/[\r\n]/.test(text)) return { level: 'approval', reason: 'lệnh nhiều dòng' }
+  if (/[\r\n]/.test(text)) return { level: 'approval', reason: { code: 'multiline' } }
 
   // Bỏ các chuyển hướng vô hại (2>&1, >/dev/null) — bộ lọc gốc đã chặn mọi chuyển hướng ra file thật
   const cleaned = text
@@ -357,13 +358,13 @@ export function classifyMcpCommand(command: string): McpCommandVerdict {
     .replaceAll(/\d?>&\d/g, ' ')
 
   const { commands, hazard } = splitShellCommands(cleaned)
-  if (hazard) return { level: 'approval', reason: hazard }
-  if (commands.length === 0) return { level: 'approval', reason: 'không nhận ra lệnh nào' }
+  if (hazard) return { level: 'approval', reason: { code: hazard } }
+  if (commands.length === 0) return { level: 'approval', reason: { code: 'no-command' } }
 
   // Soát cả bản gốc lẫn bản đã bóc nháy: `cat /etc/sha"dow"` phải bị bắt như `cat /etc/shadow`
   const dequoted = commands.map((words) => words.map((word) => word.text).join(' ')).join(' ; ')
   for (const [pattern, what] of SENSITIVE) {
-    if (pattern.test(text) || pattern.test(dequoted)) return { level: 'approval', reason: `lệnh đụng tới ${what}` }
+    if (pattern.test(text) || pattern.test(dequoted)) return { level: 'approval', reason: { code: 'sensitive', what } }
   }
 
   for (const words of commands) {

@@ -566,7 +566,12 @@ The list is shared by every monitored host, which is safe because **an alert onl
 
 Need something not on the list? The box below it takes any **process name as the server sees it** — not the systemd unit name. Type `gunicorn`, `pm2`, `dotnet`, `memcached`, `haproxy`… Find the exact spelling with `ps -eo comm= | sort -u` on the server; letters, digits and `._-` only, up to 15 characters (a Linux limit). A custom name takes effect the next time monitoring starts for that host, because the name goes into the SSH command built when monitoring begins.
 
-**Metrics history**: samples are downsampled into a local `metrics.db` (minute buckets kept 48 h, 10-minute buckets 30 days, auto-pruned — a few MB/month). Press the **chart button** at the top right of a card (in the dock, the Monitoring tab, the Workbench bottom panel or the detached window) to open the **history window** with all six metrics over **1 h / 24 h** and events marked on the charts; offline periods show as gaps. History survives restarts; recording only happens while monitoring runs. The **🏠 Home dashboard** also has a **📈 Monitoring history** section listing every server ever monitored (newest first, 24-hour Load chart each) — click a card there to open its full history, even when monitoring isn't currently running.
+**Metrics history**: samples are downsampled into a local `metrics.db` (minute buckets kept 48 h, 10-minute buckets 30 days, auto-pruned — a few MB/month). Press the **chart button** at the top right of a card (in the dock, the Monitoring tab, the Workbench bottom panel or the detached window) to open the **history window**. History survives restarts; recording only happens while monitoring runs.
+- **Range**: **1 hour**, **6 hours**, **24 hours**, **7 days**, or **Custom** with a start and an end date and time (at least 10 minutes, within the last 30 days). Ranges of up to 6 hours within the last 2 days show one point per minute; longer or older ranges show 10-minute averages, and the line under the charts says which. The window refreshes itself every minute.
+- **Six cards** at the top give the latest Load, CPU, CPU steal, RAM, Disk and TCP connections, each with its peak in the range, in the same colour as its chart.
+- **Charts** have a time axis and a value axis; offline periods show as gaps. Your 📌 markers (blue) and the host's alerts (red / orange) and recoveries (green) are dashed vertical lines — hover one to read it — and the events of the range are listed under the charts, where ✕ removes a marker.
+- **Mark now** at the bottom adds a marker at the current time for this host.
+- **Export CSV** saves the range to a file of your choice: one row per point with the local time, the timestamp, Load per CPU, CPU, steal, RAM, Disk, connections and the share of samples that came through. **Expand** makes the window and its charts larger; **Refresh** reloads at once. The **🏠 Home dashboard** also has a **📈 Monitoring history** section listing every server ever monitored (newest first, 24-hour Load chart each) — click a card there to open its full history, even when monitoring isn't currently running.
 
 **Runs through login scripts**: like Bulk — web-01/02 measure the inner machine, not the gate.
 
@@ -608,7 +613,7 @@ The app reads **every process on the machine** (up to 5,000; it says so if the l
 
 ## 11E. Notifications & event markers — 🔔 in the status bar
 
-**What it is**: one place where every alert the app raises is **kept**, instead of only flashing as a toast that is gone by the morning. Sources: Monitoring thresholds, replication lag/thread alerts, the uptime watcher going down or coming back, a tunnel falling into error (and recovering), URL checks. The bell in the status bar shows the **unread** count in orange.
+**What it is**: one place where every alert the app raises is **kept**, instead of only flashing as a toast that is gone by the morning. Sources: Monitoring thresholds, replication lag/thread alerts, the uptime watcher going down or coming back, a tunnel falling into error (and recovering), URL checks, and what a paired phone does (§14F, source *Phone*). The bell in the status bar shows the **unread** count in orange.
 
 - **The list** is grouped by day (*Today*, *Yesterday*, dates), newest first, with a coloured dot (red critical, orange warning, green recovery, blue marker), the source icon, the host, the detail and the time. Filter by source, tick *Unread only*, ✓ acknowledges one entry, **Mark all read** clears the count, ✕ deletes. Also available as a tab (⊞) or from the palette. Alerts are kept 30 days.
 - **Event markers**: the row at the top adds a 📌 marker — "Deploy v2.3", "Restarted nginx" — for the **whole fleet** or a chosen host. Markers appear as **dashed vertical lines on every metrics chart** (a host's 📈 history and the inline chart on its Monitoring card), together with that host's own alerts (red/orange) and recoveries (green), so a CPU or RAM spike can be matched to what happened just before it. Hover a line to read it. You can also add a marker straight from a host's history window (*＋ Mark now*) and see the events of the range listed under the charts; markers are kept 180 days.
@@ -894,7 +899,7 @@ Needs AI configured (see §14). If not, the settings form opens.
 
 - **Refused, always**: commands that write, delete, restart, install or redirect output into a file.
 - **Runs on its own** (only on hosts set to *run automatically*): plain read commands such as `cat`, `tail`, `grep`, `ls`, `df`, `free`, `ps`, `ss`, `journalctl`, `systemctl status`, `docker ps` / `logs`, `kubectl get`, `nginx -t`, including pipelines of them.
-- **Asks you first**, on every host: shells and interpreters (`bash -c`, `python`, `awk`, `sed`), database clients, `curl`, anything using `$VAR`, `$(…)` or backticks, wildcards outside `/var/log`, `grep -r` outside `/var/log`, and anything touching files that may hold secrets (`.env`, `~/.ssh`, `*.key`, `/etc/shadow`, `wp-config.php`, shell history…). The prompt shows the client name, the host, the exact command and why it is asking. The prompt always opens in the main window; if you are working in another program, the main window is restored when minimised and its taskbar button flashes until you answer. Closing it, pressing Esc or not answering for two minutes is a refusal. An AI client does not wait that long for one call: after about 20 seconds it is told the command is *waiting for approval* and calls again with the same command. You are asked only once — your answer is kept for five minutes for that exact command on that host and used a single time, so approving one run does not approve the next.
+- **Asks you first**, on every host: shells and interpreters (`bash -c`, `python`, `awk`, `sed`), database clients, `curl`, anything using `$VAR`, `$(…)` or backticks, wildcards outside `/var/log`, `grep -r` outside `/var/log`, and anything touching files that may hold secrets (`.env`, `~/.ssh`, `*.key`, `/etc/shadow`, `wp-config.php`, shell history…). The prompt shows the client name, the host, the exact command in its own box (with a copy button) and why it is asking, in the app's language — for example *the command touches SSH keys* or *`python3` can run any code or command*. Three cards under it spell out what *Allow* means: valid for five minutes, used once, for this exact command on this host. A countdown shows how long is left before it denies by itself, and **Deny** has the focus, so a stray Enter never runs the command. The prompt always opens in the main window; if you are working in another program, the main window is restored when minimised and its taskbar button flashes until you answer. Closing it, pressing Esc or not answering for two minutes is a refusal; after two minutes the prompt closes and a notice says it was treated as a no. An AI client does not wait that long for one call: after about 20 seconds it is told the command is *waiting for approval* and calls again with the same command. You are asked only once — your answer is kept for five minutes for that exact command on that host and used a single time, so approving one run does not approve the next.
 
 Commands are limited to 2000 characters, 50 seconds and three at a time. Output is capped, and values that look like secrets are masked before the AI sees them — treat that as a safety net, not a guarantee: a log file can contain anything.
 
@@ -905,6 +910,68 @@ Commands are limited to 2000 characters, 50 seconds and three at a time. Output 
 **Good to know**: the monitoring tool only has data for hosts being monitored in the app, and the inventory tool returns what *Fleet inventory* last collected — neither connects to a server. While the vault is locked every tool answers with an error. The server only runs while the app is open.
 
 **Test**: create a token, enable, set one test host to *always ask* → add the server to Claude Code with the snippet → ask it to "list my hosts and show the uptime of *label*" → the approval prompt appears in the app → allow → the answer comes back and the call is in *Recent activity*. Then ask it to restart a service: it is refused without a prompt.
+
+---
+
+## 14F. Phone remote — *All features* → 📱 Phone remote
+
+**What it is**: a web page on your phone that shows the hosts you choose, opens a terminal to them, starts and stops their tunnels and lists their alarms — from anywhere, not only on the same Wi-Fi. It is **off until you turn it on**, and every host is hidden from the phone until you give it a level. Also in the command palette (*Phone remote*).
+
+**How it reaches the phone**: the app listens on this computer only (`127.0.0.1`, port 47822 by default) and opens a **Cloudflare tunnel** with `cloudflared`, which connects *out* to Cloudflare, so you open no port on your router. The phone never receives a password or a key: every SSH connection still runs on this computer, exactly as if you had opened it here. While the vault is locked, the phone can do nothing, and it cannot unlock the vault.
+
+**Turn it on**
+
+1. Open *Phone remote*. The left column shows the status, the phone sessions, pairing and the paired devices; the right column has the tunnel settings and the hosts the phone can see.
+2. Pick the tunnel mode in the right column:
+   - **Quick** (default) needs no account. The address is a random `*.trycloudflare.com` that **changes every time the tunnel restarts**, and a phone has to pair again after each change. Cloudflare offers this mode for testing only.
+   - **Fixed**: create a tunnel in Cloudflare Zero Trust, point a public hostname at `http://127.0.0.1:<the port shown here>`, then paste the address (`https://remote.example.com`) and the tunnel token here and **Save**. The token is kept encrypted in the vault. A phone paired once keeps working across restarts. Your domain must be fully on Cloudflare. *This mode has not been tried with a real Cloudflare account yet.*
+3. Press **Turn on**. The first time, the app downloads `cloudflared` (about 40–60 MB) from Cloudflare's release page on GitHub, shows the progress, and checks the file against a hash pinned in the app before running it — and again every time it starts. If this computer cannot reach GitHub, enter the path of a `cloudflared` you installed yourself (the app does not check the hash of a file you choose).
+4. Wait for **Ready**. The app says *Ready* only after a test request has gone through the tunnel and come back to this computer. If it cannot start, the status says why — the port is used by another program, the download failed or did not match its hash, Cloudflare is limiting how often quick tunnels can be created (wait a few minutes), the test request did not come back (often a network that blocks Cloudflare, or DNS that has not caught up) — with **Retry** and the last lines of the log under **Details**.
+
+While it is on, the computer does not go to sleep on its own. Saving tunnel changes while it is on restarts the tunnel and closes the phone sessions. **Turn off** stops `cloudflared`, closes the port and ends every session.
+
+**Choose what the phone can see** (right column, *Hosts the phone can see*): each host has four levels.
+
+| Level | The phone can |
+|---|---|
+| Hidden (default) | nothing — the host is not listed |
+| View only | see the host and its monitoring numbers, but not open a terminal |
+| Control, confirm | open a terminal; each command typed in the command box needs a tap to confirm |
+| Control, auto-run | the same, except that read-only commands run straight away |
+
+Only SSH hosts can be controlled. *Open hosts only* and the filter box help on a long list. A host you hide while a phone has a terminal open to it is closed at once.
+
+**Pair a phone** (once per address)
+
+1. Press **Create QR code** (*Pair a phone*). The code works **once** and expires after **2 minutes** — do not share a photo of it.
+2. Scan it with the phone's camera and open the link. Give the phone a name (it is shown on the computer) and press **Pair**.
+3. The computer asks *A phone wants to pair*, with a **6-digit code**. Compare it with the code on the phone and press **Codes match, approve** only if they are the same. This stops someone who saw the QR code from pairing before you. **Deny** has the focus; if nobody answers, the request is denied.
+4. The phone asks for a **PIN** of 6–12 digits, twice. The **computer** checks it, not the phone: 5 wrong tries lock the phone for 15 minutes, and 10 revoke it.
+
+The phone shows the computer's **fingerprint**; it must be the same as the one on the Phone remote page. If the phone ever says *the computer that answered is not the paired one*, do not enter the PIN.
+
+A session ends after **15 minutes** without use and after **12 hours** at most; then the phone asks for the PIN again. In Quick mode the address changes when the tunnel restarts; the paired device then shows *Paired at an old address, pair again*.
+
+**On the phone** — four tabs, in the phone's language (Vietnamese, English or Japanese):
+- **Hosts**: the hosts you shared, with their access level, a *production* label for hosts in a production group, and Load / CPU / RAM / Disk when this computer is monitoring them. **Terminal** opens a session.
+- **Terminal**: the session runs on this computer and shows on the phone. Type a command in the box at the bottom and press **Run**. It runs at once only when it is read-only and the host is set to *auto-run*. Otherwise the phone shows the command and **why it needs confirmation**, and waits for **Run command**; on a host in a production group you also type the host name exactly. Commands are one line each.
+  - **Direct typing** sends every key straight to the terminal, for `vim`, `top` or `less`. Turn it on for one session at a time; a red label says *DIRECT TYPING* while it is on. Keys typed this way are not checked one by one.
+  - A phone can keep up to **6** terminals open. Leaving the page does not close a session: open the page again, enter the PIN, and you are back where you were, with recent output. **Close session** ends it.
+  - The phone never asks for a password. A host whose password (or login-script secret) is not saved, or whose host key this computer has not trusted yet, says so: connect to it once on the computer first. A host key that has **changed** is refused.
+- **Tunnels**: start and stop the tunnels of the hosts you shared.
+- **Alarms**: the alarms and recoveries of those hosts, with a badge for new ones.
+
+The `⋯` menu on the phone has **Log out** and **Forget this device** (also revoke it on the computer).
+
+**What you see on the computer**
+- The status bar shows *📱 name is in control* while a phone is connected, with **Disconnect now** (also on the Phone remote page, under *Connected*). Disconnecting keeps the phone paired.
+- A terminal opened from the phone appears as a tab with a 📱 badge showing the phone's name and size. It keeps the phone's screen size instead of filling the window, so the phone's display stays right. If the phone closes it, the tab says so.
+- Pairing, connecting, opening a terminal, every command run, direct typing on or off, and tunnels started or stopped are recorded in **Notifications** (11E) under the *Phone* source. Values that look like secrets are masked in the commands.
+- *Paired devices* lists each phone with the dates it was paired and last used, and whether it is locked after wrong PINs. **Revoke** closes its sessions at once; using it again means pairing from scratch.
+
+**Worth knowing**: traffic between the phone and this computer is end-to-end encrypted, so Cloudflare cannot read it. But the page the phone opens also comes through Cloudflare, so in theory whoever controls that path could change the page's code. Turn the feature on only when you need it, and revoke phones you no longer use.
+
+**Test**: set one test host to *Control, confirm* → **Turn on** → wait for *Ready* → **Create QR code** → scan it → compare the 6-digit codes and approve → set a PIN → open the host → **Terminal** → `uptime` asks for confirmation → **Run command** → the output shows on the phone, and a 📱 tab with the same session appears on the computer → the command is in Notifications under *Phone* → **Revoke** the phone → the phone says it was revoked.
 
 ---
 
@@ -1545,6 +1612,7 @@ pixiv's VRoid Project gives away a [seven-animation pack](https://vroid.booth.pm
 - **Sync** currently has only the **folder** backend (Google Drive/Dropbox/Syncthing/network share); WebDAV, S3, Git are planned.
 - **Secrets manager** supports 1Password, Bitwarden, HashiCorp Vault via CLI; KeePassXC is planned.
 - **Plugin system** is at **v1** (commands + observe/write output + panel + storage + Marketplace tab with ed25519-signed entries); no new protocols, permission enforcement, or output transform yet — see §16B-D.
+- **Phone remote** (§14F) has not yet been tried with a real Cloudflare account in *Fixed* mode. In *Quick* mode the address changes whenever the tunnel restarts, so phones must pair again, and Cloudflare offers that mode for testing only. The phone cannot run snippets, transfer files or receive push notifications. On the phone, the reason shown for a command that changes something (`systemctl restart`…) is in Vietnamese only, and so is the *blocked* step of the AI troubleshooter (§14C).
 - **Remote desktop (VNC/RDP)** tunnels through **jump-host chains** only; a target reachable solely via an interactive **login-script gate** is not yet supported. **RDP** launches the OS client through a tunnel (not embedded); embedded FreeRDP isn't planned. VNC requires a real VNC server on the target and network reachability (LAN or SSH tunnel).
 - **AI troubleshooter** runs **read-only** commands only (blocked by a main-process guard + your per-step approval); to apply a fix you run it yourself.
 - **Local dev stack** is **Windows-only** for now; `.test` domains and local HTTPS aren't wired up yet, there's no WordPress downloader, and no local↔server deploy or share link — see §16C-E. phpMyAdmin 5.2 needs PHP ≤ 8.3 (install 8.3 alongside 8.4 and the app picks it automatically).

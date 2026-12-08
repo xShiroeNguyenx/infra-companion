@@ -38,6 +38,7 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   security: { label: 'Security', icon: '🛡️' },
   'folder-sync': { label: 'Folder sync', icon: '🧲' },
   mcp: { label: 'MCP server', icon: '🔌' },
+  remote: { label: 'Phone remote', icon: '📱' },
   docker: { label: 'Docker', icon: '🐳' },
   office: { label: 'Infra office', icon: '🏢' },
   bulk: { label: 'Bulk run', icon: '⚡' },
@@ -55,8 +56,10 @@ function tabTitle(tab: AppTab): string {
   const tool = toolMeta(tab.kind)
   if (tool) return tool.label
   const active = tab.panes.find((p) => p.id === tab.activePaneId) ?? tab.panes[0]
-  if (tab.panes.length > 1) return `${active?.title ?? 'terminal'} +${tab.panes.length - 1}`
-  return active?.title ?? 'terminal'
+  // Phiên do điện thoại mở luôn có dấu 📱 — người ở máy phải thấy ngay tab nào không phải của mình
+  const phone = tab.panes.some((p) => p.remote) ? '📱 ' : ''
+  if (tab.panes.length > 1) return `${phone}${active?.title ?? 'terminal'} +${tab.panes.length - 1}`
+  return `${phone}${active?.title ?? 'terminal'}`
 }
 
 function tabSubtitle(tab: AppTab): string | undefined {
@@ -65,6 +68,7 @@ function tabSubtitle(tab: AppTab): string | undefined {
   const tool = toolMeta(tab.kind)
   if (tool) return tool.label
   const active = tab.panes.find((p) => p.id === tab.activePaneId) ?? tab.panes[0]
+  if (active?.remote) return `${active.subtitle ?? active.title} · 📱 ${active.remote.deviceName}`
   return active?.subtitle
 }
 

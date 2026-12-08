@@ -146,9 +146,16 @@ describe('run_command', () => {
     const backend = makeBackend({ approve, exec })
     const result = await createMcpToolRunner(backend)('run_command', { host_id: 'h-auto', command: 'cat /etc/shadow' }, ctx)
     expect(result.isError).toBe(true)
-    expect(approve).toHaveBeenCalledWith(expect.objectContaining({ client: 'test-client', hostId: 'h-auto', hostLabel: 'web-01', command: 'cat /etc/shadow' }))
+    // Lý do sang app ở dạng mã (hộp duyệt tự dịch); nhật ký giữ câu tiếng Việt như trước
+    expect(approve).toHaveBeenCalledWith({
+      client: 'test-client',
+      hostId: 'h-auto',
+      hostLabel: 'web-01',
+      command: 'cat /etc/shadow',
+      reason: { code: 'sensitive', what: 'system-passwords' }
+    })
     expect(exec).not.toHaveBeenCalled()
-    expect(backend.logs[0]).toMatchObject({ outcome: 'denied' })
+    expect(backend.logs[0]).toMatchObject({ outcome: 'denied', detail: 'lệnh đụng tới file mật khẩu / sudoers của hệ thống' })
   })
 
   it('host "luôn hỏi" → lệnh đọc quen thuộc cũng hỏi; đồng ý thì chạy', async () => {
@@ -157,6 +164,7 @@ describe('run_command', () => {
     const result = await createMcpToolRunner(backend)('run_command', { host_id: 'h-ask', command: 'uptime' }, ctx)
     expect(result.isError).toBeUndefined()
     expect(approve).toHaveBeenCalledTimes(1)
+    expect(approve).toHaveBeenCalledWith(expect.objectContaining({ reason: { code: 'host-ask' } }))
     expect(backend.logs[0]).toMatchObject({ outcome: 'ok', detail: 'exit 0 · đã duyệt' })
   })
 

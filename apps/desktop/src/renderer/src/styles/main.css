@@ -1048,6 +1048,17 @@
   mask-image: linear-gradient(to right, transparent, #000 16%), linear-gradient(to bottom, transparent, #000 22%);
   mask-composite: intersect;
 }
+/* Mascot ở đầu hộp duyệt lệnh AI: mờ mép trái + mép trên để hoà vào sóng của phần đầu */
+:root[data-theme='neon'] .ui-mcp-mascot {
+  mask-image: linear-gradient(to right, transparent, #000 24%), linear-gradient(to bottom, transparent, #000 16%);
+  mask-composite: intersect;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c-accent) 45%, transparent));
+}
+/* Biểu đồ của popup Lịch sử: quầng sáng theo màu chỉ số. Đặt trên cả thẻ <svg> (không trên từng
+   <path>) vì SVG co giãn không đều — bóng gắn vào path sẽ bị kéo méo theo hai trục. */
+:root[data-theme='neon'] .ui-hist-plot {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 60%, transparent));
+}
 /* Thanh công cụ + khung của tab terminal — chỉ Neon. Dark/Light giữ thanh 28px phẳng: ở đó mỗi
    dòng terminal đều quý, nên phần nới rộng + khung chỉ dành cho người đã chọn Neon. */
 :root[data-theme='neon'] .ui-termbar {

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { SessionKind, SessionStatus, TerminalCreateRequest } from '@infra/shared'
+import type { RemoteTerminalEventDto, SessionKind, SessionStatus, TerminalCreateRequest } from '@infra/shared'
 import { clearTermSession } from '../lib/termBus'
 import { errorMessage, useToastsStore } from './toasts'
 import { useDataStore } from './data'
@@ -31,6 +31,11 @@ export interface Pane {
   exitReason?: string
   /** Cách tạo pane này — để lưu/dựng lại workspace. */
   origin?: PaneOrigin
+  /**
+   * Phiên do điện thoại mở (tab 📱). Cỡ terminal theo điện thoại: pane không fit theo khung và
+   * không gửi resize. Không có `origin` nên không vào workspace và không có nút "kết nối lại".
+   */
+  remote?: { deviceName: string; cols: number; rows: number }
 }
 
 /**
@@ -76,6 +81,8 @@ export const TOOL_TAB_KINDS = [
   'folder-sync',
   /** MCP server — sơ đồ AI ↔ máy này ↔ host cần bề ngang, và là thứ để mở cạnh lúc AI đang gọi. */
   'mcp',
+  /** Điều khiển từ điện thoại — trạng thái đường hầm, QR ghép, thiết bị, quyền theo host. */
+  'remote',
   /** Docker — bảng container theo host + lưới cả fleet, cần bề ngang của tab. */
   'docker',
   /** Văn phòng hạ tầng — ai đang làm gì trên máy nào, vẽ thành người ngồi ở bàn. */
@@ -193,6 +200,8 @@ interface TabsState {
   toggleBroadcast: (tabId: string) => void
   applyStatus: (sessionId: string, status: SessionStatus, detail?: string) => void
   applyExit: (sessionId: string, exitCode: number | null, reason?: string) => void
+  /** Phiên do điện thoại mở: thêm tab 📱 ở NỀN — không giật focus khỏi việc người ở máy đang làm. */
+  applyRemoteTerminal: (event: RemoteTerminalEventDto) => void
   cycleTab: (direction: 1 | -1) => void
   activeTab: () => AppTab | undefined
   /** Chụp layout hiện tại thành spec để lưu workspace (bỏ pane/tab không mở lại được). */
@@ -651,6 +660,29 @@ export const useTabsStore = create<TabsState>((set, get) => ({
     set((state) => ({
       tabs: mapPaneBySession(state.tabs, sessionId, (p) => ({ ...p, status: 'exited', exitCode, exitReason: reason }))
     })),
+
+  applyRemoteTerminal: (event) => {
+    if (event.type === 'resized') {
+      set((state) => ({
+        tabs: mapPaneBySession(state.tabs, event.sessionId, (p) =>
+          p.remote ? { ...p, remote: { ...p.remote, cols: event.cols, rows: event.rows } } : p
+        )
+      }))
+      return
+    }
+    if (get().tabs.some((tab) => tab.panes.some((p) => p.sessionId === event.sessionId))) return
+    const pane: Pane = {
+      id: newPaneId(),
+      sessionId: event.sessionId,
+      kind: 'ssh',
+      title: event.title,
+      subtitle: event.subtitle,
+      status: 'connecting',
+      remote: { deviceName: event.deviceName, cols: event.cols, rows: event.rows }
+    }
+    const tab: AppTab = { id: newTabId(), kind: 'terminal', panes: [pane], activePaneId: pane.id, broadcast: false }
+    set((s) => ({ tabs: [...s.tabs, tab] }))
+  },
 
   cycleTab: (direction) => {
     const { tabs, activeId } = get()

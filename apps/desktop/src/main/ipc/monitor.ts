@@ -1,7 +1,17 @@
-import { app, ipcMain, Notification, BrowserWindow, type WebContents } from 'electron'
+import { app, dialog, ipcMain, Notification, BrowserWindow, type WebContents } from 'electron'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { AlertEngine, MetricsStore, MonitorService, buildWebhookRequest, formatAlertText, type AlertRules } from '@infra/core'
-import { IPC, type MetricSampleDto, type MonitorAlertDto, type MonitorSettingsDto } from '@infra/shared'
+import {
+  AlertEngine,
+  MetricsStore,
+  MonitorService,
+  buildWebhookRequest,
+  formatAlertText,
+  metricHistoryFileName,
+  metricHistoryToCsv,
+  type AlertRules
+} from '@infra/core'
+import { IPC, type MetricHistoryExportResult, type MetricSampleDto, type MonitorAlertDto, type MonitorSettingsDto } from '@infra/shared'
 import { touchActivity } from './vault'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { recordEvent } from './events'
@@ -190,6 +200,29 @@ export function registerMonitorIpc(): () => void {
   // Lịch sử metrics — lazy-open để xem được cả khi chưa start monitoring phiên này
   ipcMain.handle(IPC.METRICS_QUERY, (_event, hostId: string, fromTs: number, toTs: number, res: 1 | 10) =>
     getMetrics().query(hostId, fromTs, toTs, res === 10 ? 10 : 1)
+  )
+  // Nút ⤓ của popup Lịch sử: main tự đọc kho rồi ghi file — dữ liệu không phải đi vòng qua renderer,
+  // và renderer không có đường nào ghi file tuỳ ý (đường dẫn do người dùng chọn trong hộp Lưu).
+  ipcMain.handle(
+    IPC.METRICS_EXPORT_CSV,
+    async (event, hostId: string, label: string, fromTs: number, toTs: number, res: 1 | 10): Promise<MetricHistoryExportResult> => {
+      try {
+        const points = getMetrics().query(hostId, fromTs, toTs, res === 10 ? 10 : 1)
+        if (points.length === 0) return { ok: false, error: 'empty' }
+        const tz = new Date().getTimezoneOffset()
+        const options = {
+          defaultPath: metricHistoryFileName(String(label ?? ''), Date.now(), tz),
+          filters: [{ name: 'CSV', extensions: ['csv'] }]
+        }
+        const parent = BrowserWindow.fromWebContents(event.sender)
+        const pick = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
+        if (pick.canceled || !pick.filePath) return { ok: false, error: 'canceled' }
+        await writeFile(pick.filePath, metricHistoryToCsv(points, tz), 'utf8')
+        return { ok: true, path: pick.filePath }
+      } catch (error) {
+        return { ok: false, error: 'failed', detail: error instanceof Error ? error.message : String(error) }
+      }
+    }
   )
   // Danh sách host từng được monitor (mục "Lịch sử monitoring" trên Dashboard)
   ipcMain.handle(IPC.METRICS_HOSTS, () => getMetrics().listHosts())

@@ -1049,6 +1049,9 @@ export interface MetricHistoryHostDto {
   lastTs: number
 }
 
+/** Kết quả nút xuất CSV của popup Lịch sử. */
+export type MetricHistoryExportResult = { ok: true; path: string } | { ok: false; error: 'canceled' | 'empty' | 'failed'; detail?: string }
+
 /** Một bucket lịch sử metrics (đầu bucket, giá trị trung bình trong bucket). */
 export interface MetricHistoryPointDto {
   ts: number
@@ -1563,7 +1566,7 @@ export type AppEventKind = 'alert' | 'recover' | 'info' | 'marker'
  * Nguồn phát: từng hệ theo dõi trong app, `terminal` = mẫu báo động F25 khớp output,
  * `user` = marker tay, `app` = chính ứng dụng.
  */
-export type AppEventSource = 'monitor' | 'replication' | 'watcher' | 'tunnel' | 'http' | 'terminal' | 'user' | 'app'
+export type AppEventSource = 'monitor' | 'replication' | 'watcher' | 'tunnel' | 'http' | 'terminal' | 'user' | 'app' | 'remote'
 export type AppEventSeverity = 'info' | 'warning' | 'critical'
 
 export interface AppEventDto {
@@ -2582,6 +2585,8 @@ export interface InfraApi {
     queryHistory(hostId: string, fromTs: number, toTs: number, res: 1 | 10): Promise<MetricHistoryPointDto[]>
     /** Các host từng được monitor (còn dữ liệu lịch sử), mới nhất trước — cho mục Dashboard. */
     historyHosts(): Promise<MetricHistoryHostDto[]>
+    /** Xuất lịch sử một host ra CSV — main tự truy vấn rồi hỏi chỗ lưu (hộp Lưu của hệ điều hành). */
+    exportHistoryCsv(hostId: string, label: string, fromTs: number, toTs: number, res: 1 | 10): Promise<MetricHistoryExportResult>
   }
   /** F39 — watcher nền: check TCP host:port định kỳ, chấm xanh/đỏ ở sidebar. */
   watcher: {
@@ -2964,6 +2969,30 @@ export interface InfraApi {
     clearActivity(): Promise<void>
     onState(cb: (state: import('./mcp').McpStateDto) => void): () => void
     onActivity(cb: (entry: import('./mcp').McpActivityDto) => void): () => void
+  }
+  /** Điều khiển từ điện thoại (docs/PLAN-PHONE-REMOTE.md). */
+  remote: {
+    status(): Promise<import('./remote').RemoteStatusDto>
+    getSettings(): Promise<import('./remote').RemoteSettingsDto>
+    /** Lưu cấu hình; đang chạy mà đổi chế độ/cổng/đường dẫn thì phải tắt bật lại mới có hiệu lực. */
+    saveSettings(input: import('./remote').RemoteSettingsInput): Promise<import('./remote').RemoteSettingsDto>
+    enable(): Promise<import('./remote').RemoteStatusDto>
+    disable(): Promise<import('./remote').RemoteStatusDto>
+    /** Lời mời ghép mới (huỷ lời mời cũ). Đây là lần DUY NHẤT bí mật ghép rời main. */
+    createOffer(): Promise<import('./remote').RemoteOfferDto>
+    cancelOffer(): Promise<void>
+    decidePairing(requestId: string, approve: boolean): Promise<void>
+    devices(): Promise<import('./remote').RemoteDeviceDto[]>
+    /** Thu hồi = ngắt ngay mọi phiên của thiết bị đó và xoá nó khỏi danh sách. */
+    revokeDevice(id: string): Promise<void>
+    /** Ngắt mọi phiên đang mở (thiết bị vẫn còn ghép). */
+    kick(): Promise<void>
+    onStatus(cb: (status: import('./remote').RemoteStatusDto) => void): () => void
+    onPairRequest(cb: (request: import('./remote').RemotePairRequestDto) => void): () => void
+    onPairResolved(cb: (requestId: string) => void): () => void
+    onDevices(cb: () => void): () => void
+    /** Phiên terminal do điện thoại mở — hiện thành tab 📱, cỡ theo điện thoại. */
+    onTerminal(cb: (event: import('./remote').RemoteTerminalEventDto) => void): () => void
   }
   prompts: {
     onHostKey(cb: (q: HostKeyQuestion) => void): () => void

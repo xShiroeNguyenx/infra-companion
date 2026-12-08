@@ -68,6 +68,7 @@ export const TOOL_ART: Readonly<Record<string, { art?: string; tone: Tone }>> = 
   'key-rotate': { art: artKeyRotate, tone: 'cyan' },
   jobs: { art: artJobs, tone: 'blue' },
   mcp: { art: artMcp, tone: 'pink' },
+  remote: { tone: 'cyan' },
   office: { art: artOffice, tone: 'blue' },
   docker: { art: artDocker, tone: 'blue' },
   // Chẩn đoán

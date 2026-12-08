@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { DetachedMonitorApp } from './components/DetachedMonitorApp'
 import { DetachedTunnelsApp } from './components/DetachedTunnelsApp'
+import { CrashScreen, ErrorBoundary } from './components/ErrorBoundary'
 import { VrmOverlayApp } from './components/VrmOverlayApp'
 import {
   applyAccent,
@@ -50,5 +51,11 @@ function Root() {
   return <App />
 }
 
-// Không dùng StrictMode: double-mount trong dev làm xterm/PTY khởi tạo 2 lần
-createRoot(document.getElementById('root')!).render(<Root />)
+// Không dùng StrictMode: double-mount trong dev làm xterm/PTY khởi tạo 2 lần.
+// Lớp chặn ngoài cùng: lỗi render lọt tới đây thì hiện màn hình báo lỗi + nút nạp lại thay vì cửa sổ
+// trơn màu nền. Cửa sổ nhân vật trong suốt nằm trên desktop → không vẽ gì, đừng để lại ô báo lỗi.
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary fallback={(error) => (isOverlay ? null : <CrashScreen error={error} />)}>
+    <Root />
+  </ErrorBoundary>
+)

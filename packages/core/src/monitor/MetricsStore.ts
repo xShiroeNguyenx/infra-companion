@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { METRIC_MINUTE_KEEP_MS, METRIC_TEN_MIN_KEEP_MS } from '@infra/shared'
 import type { MetricSample } from './MonitorService'
 import { accumulate, bucketStart, finishBucket, newBucket, type Bucket, type BucketRes, type MetricRow } from './downsample'
 
@@ -37,8 +38,10 @@ const MIGRATIONS: string[] = [
   `
 ]
 
-const MINUTE_RETENTION_MS = 48 * 3_600_000 // res 1: 48 giờ
-const TEN_MIN_RETENTION_MS = 30 * 24 * 3_600_000 // res 10: 30 ngày
+// Giữ dữ liệu: res 1 = 48 giờ, res 10 = 30 ngày. Hằng số nằm ở shared vì popup Lịch sử dựa vào
+// chúng để chọn độ phân giải và giới hạn khoảng tự chọn.
+const MINUTE_RETENTION_MS = METRIC_MINUTE_KEEP_MS
+const TEN_MIN_RETENTION_MS = METRIC_TEN_MIN_KEEP_MS
 const PRUNE_INTERVAL_MS = 3_600_000
 
 export interface MetricHistoryPoint {

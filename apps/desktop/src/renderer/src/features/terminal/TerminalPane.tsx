@@ -140,6 +140,12 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
   const promptHintShownRef = useRef(false)
   const [promptHint, setPromptHint] = useState(false)
   const fitRef = useRef<FitAddon | null>(null)
+  /**
+   * Tab 📱 (phiên do điện thoại mở): cỡ terminal là cỡ của ĐIỆN THOẠI — không fit theo khung, không
+   * báo main đổi cỡ PTY. Cửa sổ desktop to hơn mà kéo PTY theo thì mọi thứ trên điện thoại vỡ dòng.
+   */
+  const remoteSizeRef = useRef<{ cols: number; rows: number } | null>(pane.remote ? { cols: pane.remote.cols, rows: pane.remote.rows } : null)
+  const fitNowRef = useRef<(() => void) | null>(null)
   const searchRef = useRef<SearchAddon | null>(null)
   const webglRef = useRef<WebglAddon | null>(null)
   const [findOpen, setFindOpen] = useState(false)
@@ -293,8 +299,17 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
     // DOM renderer khi gõ/cuộn). Vụ "khung đen" WebGL cache nền khi đổi theme ngày trước
     // được xử lý bằng clearTextureAtlas() trong effect đổi theme. Gỡ addon = tự về DOM renderer.
 
-    fit.fit()
-    window.infra.terminal.resize(pane.sessionId, term.cols, term.rows)
+    const fitNow = (): void => {
+      const fixed = remoteSizeRef.current
+      if (!fixed) {
+        fit.fit()
+        return
+      }
+      if (term.cols !== fixed.cols || term.rows !== fixed.rows) term.resize(fixed.cols, fixed.rows)
+    }
+    fitNowRef.current = fitNow
+    fitNow()
+    if (!remoteSizeRef.current) window.infra.terminal.resize(pane.sessionId, term.cols, term.rows)
 
     // F25 — tô màu + báo động theo mẫu. Gắn TRƯỚC khi ghi lại buffer cũ để buffer đó cũng được tô.
     const highlighter = attachHighlighter(term, {
@@ -382,9 +397,9 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
       promptNav.resetCursor()
       handleInput(data)
     })
-    const resizeDisposable = term.onResize(({ cols, rows }) =>
-      window.infra.terminal.resize(pane.sessionId, cols, rows)
-    )
+    const resizeDisposable = term.onResize(({ cols, rows }) => {
+      if (!remoteSizeRef.current) window.infra.terminal.resize(pane.sessionId, cols, rows)
+    })
     // F46: nút ✨ Giải thích chỉ hiện khi đang có selection
     const selectionDisposable = term.onSelectionChange(() =>
       setHasSelection(term.getSelection().trim().length > 0)
@@ -440,7 +455,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
     const cursorMoveDisposable = term.onCursorMove(scheduleSuggest)
 
     const resizeObserver = new ResizeObserver(() => {
-      if (host.offsetParent !== null) fit.fit()
+      if (host.offsetParent !== null) fitNow()
     })
     resizeObserver.observe(host)
 
@@ -570,6 +585,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
       term.dispose() // dispose cả WebglAddon đã nạp
       termRef.current = null
       fitRef.current = null
+      fitNowRef.current = null
       searchRef.current = null
       webglRef.current = null
     }
@@ -676,7 +692,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
   useEffect(() => {
     if (!tabVisible || !paneActive) return
     const frame = requestAnimationFrame(() => {
-      fitRef.current?.fit()
+      fitNowRef.current?.()
       termRef.current?.focus()
     })
     return () => cancelAnimationFrame(frame)
@@ -775,11 +791,19 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
     term.options.lineHeight = lineHeight
     term.options.cursorStyle = cursorStyle
     const frame = requestAnimationFrame(() => {
-      const fit = fitRef.current
-      if (fit && hostRef.current?.offsetParent !== null) fit.fit()
+      if (hostRef.current?.offsetParent !== null) fitNowRef.current?.()
     })
     return () => cancelAnimationFrame(frame)
   }, [fontFamily, fontSize, lineHeight, cursorStyle])
+
+  // Điện thoại xoay ngang / đổi cỡ chữ → main báo cỡ mới, terminal ở đây theo đúng cỡ đó
+  const remoteCols = pane.remote?.cols
+  const remoteRows = pane.remote?.rows
+  useEffect(() => {
+    if (remoteCols === undefined || remoteRows === undefined) return
+    remoteSizeRef.current = { cols: remoteCols, rows: remoteRows }
+    fitNowRef.current?.()
+  }, [remoteCols, remoteRows])
 
   const findNext = (backward: boolean): void => {
     if (!findText) return
@@ -935,11 +959,22 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
       {/* Trạng thái "đang kết nối" do TerminalTabView vẽ (ConnectingScreen): màn đó có nút ghi
           log/ghi hình/huỷ, mà trạng thái ghi log thuộc về thanh công cụ của tab. */}
 
+      {pane.remote && (
+        <div
+          className="pointer-events-none absolute right-2 top-1.5 z-10 rounded border border-cyan-500/40 bg-black/60 px-2 py-0.5 text-[11px] text-cyan-200"
+          title={t('remote.tab.sizeHint')}
+        >
+          📱 {t('remote.tab.badge', { device: pane.remote.deviceName, cols: pane.remote.cols, rows: pane.remote.rows })}
+        </div>
+      )}
+
       {pane.status === 'exited' && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60">
           <div className="bg-elevated border-edge-strong max-w-[90%] rounded-lg border px-5 py-3 text-center shadow-xl">
             <p className="text-content text-xs">
-              {pane.exitReason ?? `exit code ${pane.exitCode ?? '?'}`}
+              {pane.exitReason === 'remote-closed'
+                ? t('remote.tab.closedByPhone')
+                : (pane.exitReason ?? `exit code ${pane.exitCode ?? '?'}`)}
             </p>
             <div className="mt-2.5 flex items-center justify-center gap-2">
               {/* Thử lại thủ công sau khi auto-retry 3 lần thất bại — mở phiên mới vào cùng pane */}

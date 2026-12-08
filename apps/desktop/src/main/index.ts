@@ -18,6 +18,7 @@ import { registerDiagIpc } from './ipc/diag'
 import { disposeLogTails, registerLogTailIpc } from './ipc/logTail'
 import { registerMonitorIpc } from './ipc/monitor'
 import { registerMcpIpc } from './ipc/mcp'
+import { registerRemoteIpc } from './ipc/remote'
 import { registerEventsIpc } from './ipc/events'
 import { registerHttpChecksIpc, startHttpChecks } from './ipc/httpChecks'
 import { registerInventoryIpc } from './ipc/inventory'
@@ -355,11 +356,13 @@ registerSecurityIpc()
 const disposeFolderSync = registerFolderSyncIpc()
 const disposeMonitor = registerMonitorIpc()
 const disposeMcp = registerMcpIpc(() => mainWin)
+// Terminal đăng ký trước: điện thoại mở terminal qua cầu nối của nó
+const terminal = registerTerminalIpc()
+const disposeRemote = registerRemoteIpc(() => mainWin, terminal.bridge)
 const disposeWatcher = registerWatcherIpc()
 registerHostToolsIpc()
 registerDockerIpc()
 const disposeReplication = registerReplicationIpc()
-const terminal = registerTerminalIpc()
 const disposeSftp = registerSftpIpc()
 const disposeVnc = registerVncIpc()
 const disposeRdp = registerRdpIpc()
@@ -459,6 +462,7 @@ app.on('before-quit', (event) => {
   disposeTunnels()
   disposeMonitor()
   disposeMcp()
+  disposeRemote()
   disposeReplication()
   disposeWatcher()
   disposeFonts()

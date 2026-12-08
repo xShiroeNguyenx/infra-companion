@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import { TunnelService } from '@infra/core'
-import { IPC, pickAutoStartRules, type TunnelRuleDto, type TunnelRuleInput } from '@infra/shared'
+import { IPC, pickAutoStartRules, type TunnelRuleDto, type TunnelRuleInput, type TunnelStateDto } from '@infra/shared'
 import { getVault, touchActivity } from './vault'
-import { makeHostKeyVerifier, prepareConnection } from './connection'
+import { makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
 import { recordEvent } from './events'
 
 /**
@@ -62,6 +62,31 @@ async function startRule(sender: WebContents, rule: TunnelRuleDto): Promise<void
     verifyHostKey: makeHostKeyVerifier(sender),
     loginSteps: prepared.loginSteps
   })
+}
+
+/**
+ * Bật tunnel khi không có ai ở máy (điện thoại): không bật hộp hỏi nào — thiếu mật khẩu thì
+ * `prepareConnection` ném `NeedsDesktopError`, host key lạ thì từ chối. `TunnelService.start` nuốt
+ * lỗi vào state nên phải đọc lại state để trả lý do thật.
+ */
+export async function startTunnelUnattended(
+  id: string
+): Promise<{ state: TunnelStateDto; hostKeyRejected: 'unknown' | 'mismatch' | null }> {
+  const rule = getVault().getTunnel(id)
+  if (!rule) throw new Error('tunnel-missing')
+  let hostKeyRejected: 'unknown' | 'mismatch' | null = null
+  if (!service.isRunning(id)) {
+    const prepared = await prepareConnection(null, rule.hostId)
+    await service.start(rule, {
+      chain: prepared.chain,
+      verifyHostKey: makeKnownHostVerifier((kind) => {
+        hostKeyRejected = kind
+      }),
+      loginSteps: prepared.loginSteps
+    })
+  }
+  const state = service.states().find((s) => s.ruleId === id) ?? { ruleId: id, status: 'stopped' as const }
+  return { state, hostKeyRejected }
 }
 
 /**

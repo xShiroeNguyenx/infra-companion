@@ -5,13 +5,26 @@ import { IPC, type LoginStep } from '@infra/shared'
 import { askRenderer } from './prompts'
 import { getVault } from './vault'
 
+/**
+ * Kết nối mở từ chỗ không có ai để hỏi (điện thoại): thiếu mật khẩu / bí mật login script / host key
+ * lạ thì DỪNG kèm lý do, thay vì bật hộp hỏi lên màn hình desktop không người ngồi — hộp đó sẽ treo
+ * kết nối tới khi có người bấm, và ai đi ngang bấm "Đồng ý" là duyệt hộ một host key lạ.
+ */
+export class NeedsDesktopError extends Error {
+  constructor(readonly need: 'password' | 'login-secret') {
+    super(`needs-${need}`)
+    this.name = 'NeedsDesktopError'
+  }
+}
+
 /** Phân giải 1 endpoint (đã resolve từ vault) thành ChainEndpoint — hỏi password nếu thiếu. */
-async function toChainEndpoint(sender: WebContents, endpoint: ResolvedEndpoint): Promise<ChainEndpoint> {
+async function toChainEndpoint(sender: WebContents | null, endpoint: ResolvedEndpoint): Promise<ChainEndpoint> {
   let password = endpoint.password
   if (endpoint.secretRef) {
     // F11: lấy password từ secret manager (op/bw/vault) đúng lúc kết nối
     password = await resolveSecret(endpoint.secretRef)
   } else if (endpoint.needsPassword) {
+    if (!sender) throw new NeedsDesktopError('password')
     const answer = await askRenderer<string | null>(sender, IPC.PROMPT_PASSWORD, {
       target: `${endpoint.username}@${endpoint.host}`
     })
@@ -55,6 +68,24 @@ export function makeHostKeyVerifier(sender: WebContents) {
   }
 }
 
+/**
+ * Host key chỉ chấp nhận khi ĐÃ có trong known_hosts và khớp — dùng cho kết nối mở từ điện thoại.
+ * Host lạ hoặc đổi key thì từ chối và báo qua `onReject`; người dùng phải kết nối một lần trên máy
+ * này (nơi có hộp so vân tay) rồi điện thoại mới dùng được.
+ */
+export function makeKnownHostVerifier(onReject: (kind: 'unknown' | 'mismatch', info: HostKeyInfo) => void) {
+  return async (info: HostKeyInfo): Promise<boolean> => {
+    const vault = getVault()
+    const known = vault.findKnownHost(info.host, info.port, info.keyType)
+    if (known && known.fingerprintSha256 === info.fingerprint) {
+      vault.touchKnownHost(info.host, info.port, info.keyType)
+      return true
+    }
+    onReject(known ? 'mismatch' : 'unknown', info)
+    return false
+  }
+}
+
 export interface PreparedConnection {
   /** [hop1, …, target] — password thiếu đã được hỏi user. */
   chain: ChainEndpoint[]
@@ -76,7 +107,11 @@ export interface PreparedConnection {
  * Phân giải host (inheritance + jump chain + secrets); endpoint nào thiếu password
  * thì hỏi user qua modal — theo đúng thứ tự hop trước, target sau.
  */
-export async function prepareConnection(sender: WebContents, hostId: string): Promise<PreparedConnection> {
+export async function prepareConnection(
+  /** `null` = không có ai để hỏi (điện thoại): thiếu gì thì ném `NeedsDesktopError`. */
+  sender: WebContents | null,
+  hostId: string
+): Promise<PreparedConnection> {
   const vault = getVault()
   const resolved = vault.resolveConnection(hostId)
   const endpoints = [...resolved.hops, resolved.target]
@@ -88,6 +123,7 @@ export async function prepareConnection(sender: WebContents, hostId: string): Pr
   const loginSteps: LoginStep[] = []
   for (const [index, step] of resolved.loginSteps.entries()) {
     if (step.secret && !step.send) {
+      if (!sender) throw new NeedsDesktopError('login-secret')
       const answer = await askRenderer<string | null>(sender, IPC.PROMPT_PASSWORD, {
         target: `login script — bước ${index + 1} (${step.expect || 'mật khẩu'})`
       })
@@ -128,7 +164,7 @@ export interface PreparedForward {
  * Chuẩn bị tunnel tới cổng VNC/RDP của host (F13). Khác prepareConnection: máy ĐÍCH không
  * phải SSH — chỉ resolve jump chain (các hop SSH) rồi trả host:port đích để forwardOut.
  */
-export async function prepareForward(sender: WebContents, hostId: string): Promise<PreparedForward> {
+export async function prepareForward(sender: WebContents | null, hostId: string): Promise<PreparedForward> {
   const vault = getVault()
   const resolved = vault.resolveConnection(hostId)
   const jumps: ChainEndpoint[] = []

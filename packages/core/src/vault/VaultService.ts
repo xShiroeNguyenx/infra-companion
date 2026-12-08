@@ -1619,6 +1619,52 @@ export class VaultService {
     db.prepare('DELETE FROM meta WHERE key = ?').run('gdrive_account')
   }
 
+  // -------------------------------------------------------------------------
+  // Điều khiển từ điện thoại (docs/PLAN-PHONE-REMOTE.md). Khoá công khai của desktop là JSON
+  // thường; khoá RIÊNG, danh sách thiết bị (có bản băm PIN) và tunnel token đều MÃ HOÁ DEK.
+  // Meta không nằm trong snapshot sync → thiết bị đã ghép thuộc về ĐÚNG máy này, không lan
+  // sang máy khác (mỗi máy một khoá desktop riêng, điện thoại ghim khoá đó).
+  // -------------------------------------------------------------------------
+
+  getRemoteIdentity(): { publicKey: string; privateKeyPkcs8: string } | null {
+    const publicKey = this.readMeta('remote_identity_pub')
+    const enc = this.readMeta('remote_identity_key')
+    if (!publicKey || !enc) return null
+    const privateKeyPkcs8 = decryptField(this.requireDek(), enc)
+    return privateKeyPkcs8 ? { publicKey, privateKeyPkcs8 } : null
+  }
+
+  setRemoteIdentity(publicKey: string, privateKeyPkcs8: string): void {
+    this.writeMeta('remote_identity_key', encryptField(this.requireDek(), privateKeyPkcs8))
+    this.writeMeta('remote_identity_pub', publicKey)
+  }
+
+  getRemoteDevicesJson(): string | null {
+    const enc = this.readMeta('remote_devices')
+    return enc ? decryptField(this.requireDek(), enc) : null
+  }
+
+  setRemoteDevicesJson(json: string): void {
+    this.writeMeta('remote_devices', encryptField(this.requireDek(), json))
+  }
+
+  hasRemoteTunnelToken(): boolean {
+    return this.readMeta('remote_tunnel_token') !== null
+  }
+
+  /** Token thật của Cloudflare Tunnel — chỉ dùng trong main process, không bao giờ qua IPC. */
+  getRemoteTunnelToken(): string | undefined {
+    const enc = this.readMeta('remote_tunnel_token')
+    if (!enc) return undefined
+    return decryptField(this.requireDek(), enc) ?? undefined
+  }
+
+  /** '' = xoá. */
+  setRemoteTunnelToken(token: string): void {
+    if (token === '') this.ensureDb().prepare('DELETE FROM meta WHERE key = ?').run('remote_tunnel_token')
+    else this.writeMeta('remote_tunnel_token', encryptField(this.requireDek(), token))
+  }
+
   /**
    * v0.2.13 → v0.2.14: token đơn ở 'do_token' thành tài khoản đầu tiên của danh bạ.
    * Blob mã hoá chuyển NGUYÊN TRẠNG sang khoá mới (không giải mã nên không cần DEK).

@@ -30,6 +30,9 @@ import {
   type McpApprovalQuestion,
   type McpStateDto,
   type PasswordQuestion,
+  type RemotePairRequestDto,
+  type RemoteTerminalEventDto,
+  type RemoteStatusDto,
   type PluginNotifyDto,
   type PluginPanelDto,
   type PluginPromptDto,
@@ -295,7 +298,8 @@ const api: InfraApi = {
     setSettings: (s) => ipcRenderer.invoke(IPC.MONITOR_SET_SETTINGS, s),
     testWebhook: (url) => ipcRenderer.invoke(IPC.MONITOR_TEST_WEBHOOK, url),
     queryHistory: (hostId, fromTs, toTs, res) => ipcRenderer.invoke(IPC.METRICS_QUERY, hostId, fromTs, toTs, res),
-    historyHosts: () => ipcRenderer.invoke(IPC.METRICS_HOSTS)
+    historyHosts: () => ipcRenderer.invoke(IPC.METRICS_HOSTS),
+    exportHistoryCsv: (hostId, label, fromTs, toTs, res) => ipcRenderer.invoke(IPC.METRICS_EXPORT_CSV, hostId, label, fromTs, toTs, res)
   },
   watcher: {
     start: (targets) => ipcRenderer.send(IPC.WATCHER_START, targets),
@@ -494,6 +498,24 @@ const api: InfraApi = {
     clearActivity: () => ipcRenderer.invoke(IPC.MCP_CLEAR_ACTIVITY),
     onState: (cb) => subscribe<McpStateDto>(IPC.MCP_STATE_EVENT, cb),
     onActivity: (cb) => subscribe<McpActivityDto>(IPC.MCP_ACTIVITY_EVENT, cb)
+  },
+  remote: {
+    status: () => ipcRenderer.invoke(IPC.REMOTE_STATUS),
+    getSettings: () => ipcRenderer.invoke(IPC.REMOTE_SETTINGS_GET),
+    saveSettings: (input) => ipcRenderer.invoke(IPC.REMOTE_SETTINGS_SAVE, input),
+    enable: () => ipcRenderer.invoke(IPC.REMOTE_ENABLE),
+    disable: () => ipcRenderer.invoke(IPC.REMOTE_DISABLE),
+    createOffer: () => ipcRenderer.invoke(IPC.REMOTE_OFFER_CREATE),
+    cancelOffer: () => ipcRenderer.invoke(IPC.REMOTE_OFFER_CANCEL),
+    decidePairing: (requestId, approve) => ipcRenderer.invoke(IPC.REMOTE_PAIR_DECIDE, requestId, approve),
+    devices: () => ipcRenderer.invoke(IPC.REMOTE_DEVICES),
+    revokeDevice: (id) => ipcRenderer.invoke(IPC.REMOTE_DEVICE_REVOKE, id),
+    kick: () => ipcRenderer.invoke(IPC.REMOTE_KICK),
+    onStatus: (cb) => subscribe<RemoteStatusDto>(IPC.REMOTE_STATUS_EVENT, cb),
+    onPairRequest: (cb) => subscribe<RemotePairRequestDto>(IPC.REMOTE_PAIR_REQUEST_EVENT, cb),
+    onPairResolved: (cb) => subscribe<string>(IPC.REMOTE_PAIR_RESOLVED_EVENT, cb),
+    onDevices: (cb) => subscribe<void>(IPC.REMOTE_DEVICES_EVENT, () => cb()),
+    onTerminal: (cb) => subscribe<RemoteTerminalEventDto>(IPC.REMOTE_TERMINAL_EVENT, cb)
   },
   prompts: {
     onHostKey: (cb) => subscribe<HostKeyQuestion>(IPC.PROMPT_HOSTKEY, cb),

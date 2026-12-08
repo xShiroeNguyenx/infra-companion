@@ -103,6 +103,7 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'fleet', modal: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
   { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', tab: 'mcp', common: false },
+  { id: 'remote', menuKey: 'menu.remote', descKey: 'features.dRemote', category: 'fleet', tab: 'remote', common: false },
   // Bảng container rộng + lưới cả fleet → TAB ngay từ đầu, không có bản popup
   // Mặt bằng phòng/bàn của cả fleet — cần bề ngang của tab
   { id: 'office', menuKey: 'menu.office', descKey: 'features.dOffice', category: 'fleet', tab: 'office', common: false },

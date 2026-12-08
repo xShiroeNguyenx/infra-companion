@@ -1,11 +1,14 @@
 import {
+  MCP_APPROVAL_TTL_MS,
   capOutputForMcp,
+  formatMcpReason,
   redactCommand,
   redactOutput,
   type AppEventDto,
   type InventoryRowDto,
   type McpActivityDto,
   type McpActivityOutcome,
+  type McpApprovalReason,
   type McpHostAccess,
   type MetricSampleDto
 } from '@infra/shared'
@@ -49,7 +52,7 @@ export interface McpBackend {
   events(query: { since: number; limit: number }): AppEventDto[]
   inventory(): InventoryRowDto[]
   /** Hỏi người dùng trong app. Hết giờ (2 phút) / không có cửa sổ → false. */
-  approve(question: { client: string; hostId: string; hostLabel: string; command: string; reason: string }): Promise<boolean>
+  approve(question: { client: string; hostId: string; hostLabel: string; command: string; reason: McpApprovalReason }): Promise<boolean>
   exec(hostId: string, command: string, opts: { timeoutMs: number; maxOutputBytes: number }): Promise<McpExecResult>
   log(entry: McpActivityDto): void
   now(): number
@@ -67,8 +70,7 @@ export const MCP_CALL_BUDGET_S = 50
 export const MCP_MAX_TIMEOUT_S = MCP_CALL_BUDGET_S
 /** Giữ lời gọi tối đa bấy lâu để chờ người dùng bấm duyệt; quá thì trả "đang chờ duyệt". */
 export const MCP_APPROVAL_WAIT_MS = 20_000
-/** Câu trả lời duyệt/từ chối được nhớ bấy lâu cho ĐÚNG cặp host + lệnh, dùng một lần. */
-export const MCP_APPROVAL_TTL_MS = 5 * 60_000
+export { MCP_APPROVAL_TTL_MS }
 export const MCP_MAX_PENDING_APPROVALS = 5
 export const MCP_MAX_CONCURRENT = 3
 /** Trần thu từ server (byte) và trần trả cho AI (ký tự, sau khi che bí mật). */
@@ -378,7 +380,7 @@ export function createMcpToolRunner(
 
         const verdict = classifyMcpCommand(command)
         if (verdict.level === 'blocked') {
-          return done(fail(`Refused: this is not a read-only command (${verdict.reason ?? 'write detected'}). Only read-only commands can run through MCP.`), {
+          return done(fail(`Refused: this is not a read-only command (${verdict.reason}). Only read-only commands can run through MCP.`), {
             ...base,
             outcome: 'blocked',
             detail: verdict.reason
@@ -387,7 +389,10 @@ export function createMcpToolRunner(
 
         // Chờ duyệt KHÔNG chiếm suất chạy lệnh: câu hỏi treo 2 phút không được chặn lệnh khác
         const startedAt = backend.now()
-        const reason = verdict.level === 'approval' ? (verdict.reason ?? 'lệnh cần duyệt') : host.access === 'ask' ? 'host này đặt "luôn hỏi"' : null
+        const reason: McpApprovalReason | null =
+          verdict.level === 'approval' ? verdict.reason : host.access === 'ask' ? { code: 'host-ask' } : null
+        // Nhật ký hoạt động giữ câu tiếng Việt như trước; hộp duyệt tự dịch theo ngôn ngữ của app
+        const reasonText = reason === null ? null : formatMcpReason(reason, 'vi')
         if (reason !== null) {
           const approval = await requestApproval({ client, hostId: host.id, hostLabel: host.label, command, reason })
           if (approval === 'pending') {
@@ -397,7 +402,7 @@ export function createMcpToolRunner(
                   'Call run_command again with exactly the same host_id and command to get the result — do not change the command, ' +
                   'and tell the user a prompt is waiting for them in the app.'
               ),
-              { ...base, outcome: 'pending', detail: reason }
+              { ...base, outcome: 'pending', detail: reasonText ?? undefined }
             )
           }
           if (approval === 'full') {
@@ -410,7 +415,7 @@ export function createMcpToolRunner(
             return done(fail('The user declined this command (or did not answer in time). Do not retry it unless the user asks.'), {
               ...base,
               outcome: 'denied',
-              detail: reason
+              detail: reasonText ?? undefined
             })
           }
         }
