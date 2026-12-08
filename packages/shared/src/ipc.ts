@@ -26,6 +26,8 @@ export const IPC = {
   SNIPPETS_LIST: 'snippets:list',
   SNIPPETS_SAVE: 'snippets:save',
   SNIPPETS_DELETE: 'snippets:delete',
+  SNIPPETS_EXPORT: 'snippets:export',
+  SNIPPETS_IMPORT: 'snippets:import',
 
   TUNNELS_LIST: 'tunnels:list',
   TUNNELS_SAVE: 'tunnels:save',

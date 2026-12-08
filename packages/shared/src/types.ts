@@ -168,6 +168,22 @@ export interface SnippetDto {
   script: string
 }
 
+/**
+ * Kết quả xuất/nhập file snippet. `reason` cho renderer tự viết câu (i18n), không trả câu sẵn:
+ * `canceled` = user đóng hộp chọn file, `locked` = vault khoá, `json`/`kind` = file hỏng / không phải
+ * file snippet, `empty` = không có gì để xuất, `io` = lỗi đọc/ghi (`message` mang chi tiết).
+ */
+export interface SnippetFileResult {
+  ok: boolean
+  /** Xuất: số snippet đã ghi. Nhập: số snippet đã thêm. */
+  count: number
+  duplicates?: number
+  invalid?: number
+  path?: string
+  reason?: 'canceled' | 'locked' | 'json' | 'kind' | 'empty' | 'io'
+  message?: string
+}
+
 export interface SnippetInput {
   id?: string
   label: string
@@ -2336,6 +2352,10 @@ export interface InfraApi {
     listSnippets(): Promise<SnippetDto[]>
     saveSnippet(input: SnippetInput): Promise<SnippetDto>
     deleteSnippet(id: string): Promise<void>
+    /** Hộp lưu file rồi ghi mọi snippet ra JSON (chữ thường, không mã hoá). */
+    exportSnippets(): Promise<SnippetFileResult>
+    /** Hộp mở file, thêm các snippet chưa có (trùng cả tên lẫn lệnh thì bỏ). */
+    importSnippets(): Promise<SnippetFileResult>
   }
   tunnels: {
     list(): Promise<TunnelRuleDto[]>

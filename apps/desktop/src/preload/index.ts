@@ -75,7 +75,9 @@ const api: InfraApi = {
     listHistory: (limit) => ipcRenderer.invoke(IPC.HISTORY_LIST, limit),
     listSnippets: () => ipcRenderer.invoke(IPC.SNIPPETS_LIST),
     saveSnippet: (input: SnippetInput) => ipcRenderer.invoke(IPC.SNIPPETS_SAVE, input),
-    deleteSnippet: (id) => ipcRenderer.invoke(IPC.SNIPPETS_DELETE, id)
+    deleteSnippet: (id) => ipcRenderer.invoke(IPC.SNIPPETS_DELETE, id),
+    exportSnippets: () => ipcRenderer.invoke(IPC.SNIPPETS_EXPORT),
+    importSnippets: () => ipcRenderer.invoke(IPC.SNIPPETS_IMPORT)
   },
   tunnels: {
     list: () => ipcRenderer.invoke(IPC.TUNNELS_LIST),

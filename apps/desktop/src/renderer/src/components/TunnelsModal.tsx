@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { type TunnelRuleDto, type TunnelStatus, type TunnelType } from '@infra/shared'
 import { useDataStore } from '../stores/data'
+import { useUiStore } from '../stores/ui'
 import { pinnedFirst, useTunnelFavoritesStore } from '../stores/favorites'
 import { Button, ConfirmModal, Field, ModalOrPanel, Select, TextInput } from './ui'
 import { BoltIcon } from './icons'
@@ -136,7 +137,18 @@ function HexGlyph({ id }: { id: 'edit' | 'details' | 'delete' }) {
  * sơ đồ cần 58px cho mỗi tunnel nên ở đó phải cuộn liên tục. Bản gọn xếp mỗi host thành một khối,
  * các khối dàn ngang theo bề rộng, mỗi tunnel một dòng — vẫn thấy tunnel nào đi qua host nào.
  */
-export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => void; embedded?: boolean; compact?: boolean }) {
+export function TunnelsModal({
+  onClose,
+  embedded,
+  compact,
+  consumeIntent
+}: {
+  onClose?: () => void
+  embedded?: boolean
+  compact?: boolean
+  /** Hộp mở từ App: làm ngay việc panel Workbench nhờ (form tạo / sửa tunnel X) — xem `formIntent`. */
+  consumeIntent?: boolean
+}) {
   const t = useT()
   const { hosts, tunnels, tunnelStates, saveTunnel, deleteTunnel, startTunnel, stopTunnel } = useDataStore()
   const favIds = useTunnelFavoritesStore((s) => s.ids)
@@ -188,6 +200,19 @@ export function TunnelsModal({ onClose, embedded, compact }: { onClose?: () => v
     setError(null)
     setMode('add')
   }
+
+  // Chạy một lần lúc mở: đọc rồi xoá ngay, để đóng hộp mở lại bằng menu không bị nhảy vào form cũ
+  useEffect(() => {
+    if (!consumeIntent) return
+    const ui = useUiStore.getState()
+    const intent = ui.formIntent
+    if (intent?.target !== 'tunnels') return
+    ui.setFormIntent(null)
+    if (intent.kind === 'new') return openAdd()
+    const rule = useDataStore.getState().tunnels.find((r) => r.id === intent.id)
+    if (rule) openEdit(rule)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ lúc mở hộp
+  }, [])
 
   const submit = async (): Promise<void> => {
     setError(null)

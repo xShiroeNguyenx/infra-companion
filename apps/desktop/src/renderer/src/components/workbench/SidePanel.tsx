@@ -7,7 +7,9 @@ import { useUiStore, type WorkbenchPanel } from '../../stores/ui'
 import { WORKBENCH_PANELS } from '../../features/workbench/workbench'
 import { HistoryView } from '../../features/navigator/HistoryView'
 import { Sidebar } from '../Sidebar'
-import { SnippetsBlock, TunnelsBlock, WorkspacesBlock } from '../SidebarBlocks'
+import { WorkspacesBlock } from '../SidebarBlocks'
+import { SnippetsPanel } from './SnippetsPanel'
+import { TunnelsPanel } from './TunnelsPanel'
 import { Button } from '../ui'
 import { CategoryGlyph, Chevron, NavGlyph, SearchIcon } from '../icons'
 import { useEventsStore } from '../../stores/events'
@@ -19,7 +21,9 @@ import { useT } from '../../i18n'
  *
  *  · **Hosts** = chính `<Sidebar fluid />` của theme Infra (ô tìm, quick-connect, ★, nhóm gập, các
  *    khối, hàng nút đáy) — đây là phần đắt nhất và đã có sẵn, không viết lại;
- *  · **Tunnels / Snippets / Workspaces** = ba khối gọn của SidebarBlocks (không giới hạn 8 dòng)
+ *  · **Tunnels / Snippets** = panel riêng (`TunnelsPanel` / `SnippetsPanel`): tìm, chip lọc, thẻ
+ *    từng mục, menu ⋮; form tạo/sửa vẫn là của hộp tương ứng (mở thẳng vào form qua `formIntent`);
+ *  · **Workspaces** = khối gọn của SidebarBlocks (không giới hạn 8 dòng)
  *    + nút *Quản lý…* mở modal đầy đủ để sửa/xoá — panel 260px không phải chỗ đặt form;
  *  · **Keys / Tools** = danh sách gọn viết ở đây; **History** = trang lịch sử có sẵn.
  *
@@ -59,6 +63,11 @@ export function SidePanel() {
         // Công cụ: không có dòng tiêu đề như ảnh mẫu — dòng thương hiệu và ô đang sáng ở thanh icon
         // đã nói đang ở đâu; đóng panel bằng « ở dòng thương hiệu, bấm lại ô, hoặc Ctrl+Shift+H.
         <ToolsPanel />
+      ) : panel === 'tunnels' ? (
+        // Tunnels / Snippets có tiêu đề riêng (số đang chạy, mô tả, nút) nên không dùng dòng tiêu đề chung
+        <TunnelsPanel />
+      ) : panel === 'snippets' ? (
+        <SnippetsPanel />
       ) : (
         <>
           <div className="flex shrink-0 items-center gap-2 px-3 pt-2.5 pb-1">
@@ -97,18 +106,6 @@ export function SidePanel() {
 function PanelBody({ panel }: { readonly panel: WorkbenchPanel }) {
   const setModal = useUiStore((s) => s.setModal)
   switch (panel) {
-    case 'tunnels':
-      return (
-        <ListPanel onManage={() => setModal('tunnels')}>
-          <TunnelsBlock limit={Infinity} />
-        </ListPanel>
-      )
-    case 'snippets':
-      return (
-        <ListPanel onManage={() => setModal('snippets')}>
-          <SnippetsBlock limit={Infinity} />
-        </ListPanel>
-      )
     case 'workspaces':
       return (
         <ListPanel onManage={() => setModal('workspaces')}>

@@ -121,6 +121,9 @@ const AI_DOCK_DEFAULT = 400
  */
 export type AiDockTab = 'ai' | 'ai-diagnose' | 'codex'
 
+/** Hộp Tunnels / Snippets mở thẳng vào form: tạo mới, hoặc sửa một mục (panel Workbench dùng). */
+export type FormIntent = { target: 'tunnels' | 'snippets' } & ({ kind: 'new' } | { kind: 'edit'; id: string })
+
 interface UiState {
   modal: AppModal
   /** Theme Workbench: panel phụ đang hiện gì (nhớ qua localStorage). */
@@ -149,6 +152,13 @@ interface UiState {
   navSection: NavSection
   setNavSection: (s: NavSection) => void
   setModal: (m: AppModal) => void
+  /**
+   * Việc hộp Tunnels/Snippets phải làm ngay khi mở (form tạo/sửa). Nơi gọi đặt trước rồi mới
+   * `setModal(...)`; CHỈ hộp mở từ App đọc (một lần, rồi xoá) — bản nhúng ở panel đáy/tab/trang
+   * Navigator không được nuốt mất nó.
+   */
+  formIntent: FormIntent | null
+  setFormIntent: (intent: FormIntent | null) => void
   /**
    * Trợ lý AI (F09) — DOCK cạnh terminal, nên có cờ riêng thay vì nằm trong `modal`.
    *
@@ -275,6 +285,8 @@ function readNavSection(): NavSection {
  */
 export const useUiStore = create<UiState>((set) => ({
   modal: null,
+  formIntent: null,
+  setFormIntent: (formIntent) => set({ formIntent }),
   // Mở cửa sổ chẩn đoán (từ menu/palette/pill) luôn xoá cờ thu nhỏ để hiện đầy đủ.
   setModal: (modal) => {
     // Đếm lượt dùng cho lưới công cụ Dashboard. Đặt ở ĐÂY vì mọi đường mở công cụ (menu `⋯`,

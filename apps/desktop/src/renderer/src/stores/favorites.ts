@@ -41,6 +41,9 @@ export const useFavoritesStore = createFavoritesStore('infra.favorites')
 /** Ghim tunnel lên đầu danh sách (modal/tab, Dashboard, cửa sổ tách rời). */
 export const useTunnelFavoritesStore = createFavoritesStore('infra.tunnelFavorites')
 
+/** Snippet yêu thích (★ ở panel Snippets của Workbench) — chip *Yêu thích* lọc theo danh sách này. */
+export const useSnippetFavoritesStore = createFavoritesStore('infra.snippetFavorites')
+
 /**
  * Đưa các mục được ghim lên đầu, giữ nguyên thứ tự sẵn có trong từng nửa
  * (partition ổn định — tunnels đã được data store sắp A→Z theo tên).

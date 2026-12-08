@@ -719,8 +719,8 @@ export default function App() {
       <WhatsNewHost locked={locked} />
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} extraCommands={paletteCommands} />}
       {cmdHistoryOpen && <CommandHistoryPalette onClose={() => useUiStore.getState().setCmdHistoryOpen(false)} />}
-      {modal === 'snippets' && <SnippetsModal onClose={() => setModal(null)} />}
-      {modal === 'tunnels' && <TunnelsModal onClose={() => setModal(null)} />}
+      {modal === 'snippets' && <SnippetsModal consumeIntent onClose={() => setModal(null)} />}
+      {modal === 'tunnels' && <TunnelsModal consumeIntent onClose={() => setModal(null)} />}
       {modal === 'keys' && <KeysModal onClose={() => setModal(null)} />}
       {modal === 'notifications' && <NotificationsModal onClose={() => setModal(null)} />}
       {modal === 'http-checks' && <HttpChecksModal onClose={() => setModal(null)} />}

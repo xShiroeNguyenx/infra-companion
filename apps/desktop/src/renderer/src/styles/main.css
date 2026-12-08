@@ -395,6 +395,153 @@
     0 0 20px -6px color-mix(in srgb, var(--c-danger) 60%, transparent),
     0 10px 24px -10px rgb(0 0 0 / 0.6);
 }
+/* Dòng đang chọn của bảng: rule hover toàn cục ở trên đè nền utility, nên dòng chọn phải tự giữ
+   màu — không thì rê chuột qua dòng đang chọn là nó nhạt đi như chưa chọn */
+:root[data-theme='neon'] tbody tr[aria-selected='true'] {
+  background-color: color-mix(in srgb, var(--c-accent) 24%, transparent);
+}
+:root[data-theme='neon'] tbody tr[aria-selected='true']:hover {
+  background-color: color-mix(in srgb, var(--c-accent) 30%, transparent);
+}
+
+/* ── Trang SFTP ──────────────────────────────────────────────────────────────────────────────── */
+:root[data-theme='neon'] .ui-sftp-hero {
+  border-bottom-color: color-mix(in srgb, var(--c-accent) 35%, transparent);
+  background:
+    radial-gradient(700px 140px at 25% 0, color-mix(in srgb, var(--c-accent) 18%, transparent), transparent 70%),
+    var(--c-panel);
+}
+/* Đầu trang SFTP thấp hơn hộp Monitoring nên sóng đi xuyên dòng phụ đề: tắt dần ở phần có chữ,
+   chỉ hiện rõ từ giữa sang phải (chỗ trống trước nút trạng thái). */
+:root[data-theme='neon'] .ui-sftp-hero .ui-mon-wave {
+  mask-image: linear-gradient(to right, transparent 0, transparent 30%, #000 52%);
+}
+:root[data-theme='neon'] .ui-sftp-logo {
+  border-color: color-mix(in srgb, var(--c-accent) 70%, white);
+  background: linear-gradient(140deg, color-mix(in srgb, #38bdf8 38%, transparent), color-mix(in srgb, var(--c-accent) 38%, transparent));
+  color: #e0e7ff;
+  box-shadow: 0 0 20px -4px color-mix(in srgb, var(--c-accent) 80%, transparent);
+}
+:root[data-theme='neon'] .ui-sftp-status {
+  border-color: color-mix(in srgb, var(--c-accent) 40%, transparent);
+  background-color: color-mix(in srgb, var(--c-app) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-sftp-status[data-state='connected'] {
+  border-color: color-mix(in srgb, var(--c-success) 55%, transparent);
+  color: var(--c-content);
+  box-shadow: 0 0 14px -5px var(--c-success);
+}
+:root[data-theme='neon'] .ui-sftp-connect {
+  background:
+    radial-gradient(520px 280px at 50% 28%, color-mix(in srgb, var(--c-accent) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--c-panel) 90%, var(--c-accent)), var(--c-panel));
+}
+:root[data-theme='neon'] .ui-sftp-art {
+  filter: drop-shadow(0 0 26px color-mix(in srgb, var(--c-accent) 40%, transparent));
+}
+:root[data-theme='neon'] .ui-sftp-split {
+  box-shadow: 0 0 24px -4px color-mix(in srgb, var(--c-accent) 85%, transparent);
+}
+:root[data-theme='neon'] .ui-sftp-feat {
+  border-color: color-mix(in srgb, var(--c-accent) 30%, var(--c-edge));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-panel) 86%, var(--c-accent)), var(--c-panel));
+}
+:root[data-theme='neon'] .ui-sftp-feat[data-link]:hover {
+  border-color: color-mix(in srgb, var(--c-accent) 75%, white);
+  box-shadow: 0 0 16px -5px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+
+/* ── Panel Tunnels / Snippets (Workbench) ───────────────────────────────────────────────────── */
+/* Hàng chip một dòng cuộn ngang: không thanh cuộn (lăn chuột dọc là cuộn), mép phải mờ khi còn chip */
+.ui-chiprow {
+  scrollbar-width: none;
+}
+.ui-chiprow::-webkit-scrollbar {
+  display: none;
+}
+.ui-chiprow[data-more] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+/* Nhãn trạng thái kiêm nút Chạy/Dừng (MỌI theme): thường hiện trạng thái, hover đổi thành việc sẽ
+   làm. Panel hẹp (khung `@container` của panel dưới 18rem) chỉ còn icon ▶/■ — đủ chỗ cho tên. */
+.ui-tun-state {
+  min-width: 5.5rem;
+  cursor: pointer;
+}
+.ui-tun-state .ui-tun-lbl {
+  display: inline-flex;
+}
+.ui-tun-state .ui-tun-act {
+  display: none;
+}
+.ui-tun-state:hover .ui-tun-lbl {
+  display: none;
+}
+.ui-tun-state:hover .ui-tun-act {
+  display: inline-flex;
+}
+@container (max-width: 18rem) {
+  .ui-tun-state {
+    min-width: 0;
+    width: 1.5rem;
+    padding: 0;
+  }
+  .ui-tun-state .ui-tun-lbl,
+  .ui-tun-state:hover .ui-tun-lbl,
+  .ui-tun-state .ui-tun-act-text {
+    display: none;
+  }
+  .ui-tun-state .ui-tun-act {
+    display: inline-flex;
+  }
+}
+/* Sóng nhỏ trên dòng đang chạy: KÝ HIỆU "đang chạy", không phải số liệu (tunnel không báo lưu
+   lượng). Chạy chậm theo một chiều; tắt hẳn khi người dùng chọn giảm chuyển động. */
+.ui-tun-pulse path {
+  stroke: var(--c-success);
+  stroke-dasharray: 46 14;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tun-pulse path {
+    animation: ui-tun-flow 2.4s linear infinite;
+  }
+}
+@keyframes ui-tun-flow {
+  to {
+    stroke-dashoffset: -60;
+  }
+}
+:root[data-theme='neon'] .ui-tun-pulse {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c-success) 70%, transparent));
+}
+/* Dòng đang chạy sáng xanh — chỉ vài dòng một lúc nên quầng sáng không làm nặng cuộn */
+:root[data-theme='neon'] .ui-tun-row[data-status='active'],
+:root[data-theme='neon'] .ui-tun-row[data-status='starting'] {
+  border-color: color-mix(in srgb, var(--tone) 65%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 14%, var(--c-input)), color-mix(in srgb, var(--c-input) 92%, var(--tone)));
+  box-shadow: 0 0 14px -6px var(--tone);
+}
+:root[data-theme='neon'] .ui-tun-stats,
+:root[data-theme='neon'] .ui-snip-group {
+  border-color: color-mix(in srgb, var(--c-accent) 38%, var(--c-edge));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c-elevated) 82%, var(--c-accent)), var(--c-panel));
+}
+:root[data-theme='neon'] .ui-tun-stats {
+  box-shadow: 0 0 20px -8px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-snip-row[data-fav] {
+  border-color: color-mix(in srgb, var(--c-accent) 75%, white);
+  box-shadow: 0 0 14px -5px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+:root[data-theme='neon'] .ui-snip-run {
+  border-color: color-mix(in srgb, var(--c-accent) 85%, white);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--c-accent) 55%, transparent), color-mix(in srgb, var(--c-accent) 25%, transparent));
+  color: #fff;
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--c-accent) 80%, transparent);
+}
+:root[data-theme='neon'] .ui-snip-new {
+  box-shadow: 0 0 20px -4px color-mix(in srgb, var(--c-accent) 80%, transparent);
+}
 /* Thanh đo: gradient từ mờ tới đậm theo màu ngưỡng (`--tone` đặt inline) */
 :root[data-theme='neon'] .ui-meter {
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 45%, transparent), var(--tone));

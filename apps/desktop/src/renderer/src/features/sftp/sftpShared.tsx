@@ -105,23 +105,33 @@ export function useTransferQueue(
 }
 
 /**
- * Gửi yêu cầu truyền và nói rõ khi KHÔNG có gì vào hàng đợi — nếu im lặng thì bấm → xong
- * không thấy gì xảy ra, không biết là thư mục rỗng hay nút hỏng.
+ * Gửi yêu cầu truyền cho TỪNG mục đã chọn rồi báo MỘT lần, và nói rõ khi KHÔNG có gì vào hàng
+ * đợi — nếu im lặng thì bấm → xong không thấy gì xảy ra, không biết là thư mục rỗng hay nút hỏng.
+ * Mục lỗi báo riêng tên của nó; các mục khác vẫn được gửi tiếp.
  */
-export async function requestTransfer(
-  request: () => Promise<TransferEnqueueResult>,
+export async function requestTransfers(
+  requests: ReadonlyArray<{ readonly label: string; readonly run: () => Promise<TransferEnqueueResult> }>,
   messages: { readonly duplicate: string; readonly empty: string },
   refreshTarget: () => void
 ): Promise<void> {
-  try {
-    const result = await request()
-    if (result.queued > 0) return
-    useToastsStore.getState().push(result.duplicates > 0 ? messages.duplicate : messages.empty)
-    // thư mục rỗng vẫn được tạo ở đích trong lúc quét — refresh để thấy nó
-    if (result.duplicates === 0) refreshTarget()
-  } catch (error) {
-    useToastsStore.getState().push(errorMessage(error))
+  if (requests.length === 0) return
+  let queued = 0
+  let duplicates = 0
+  let failed = 0
+  for (const request of requests) {
+    try {
+      const result = await request.run()
+      queued += result.queued
+      duplicates += result.duplicates
+    } catch (error) {
+      failed++
+      useToastsStore.getState().push(`${request.label}: ${errorMessage(error)}`)
+    }
   }
+  if (queued > 0 || failed === requests.length) return
+  useToastsStore.getState().push(duplicates > 0 ? messages.duplicate : messages.empty)
+  // thư mục rỗng vẫn được tạo ở đích trong lúc quét — refresh để thấy nó
+  if (duplicates === 0) refreshTarget()
 }
 
 /** "3.2 MB/s" */
@@ -136,41 +146,6 @@ export function formatEta(ms: number): string {
   const totalMin = Math.floor(totalSec / 60)
   if (totalMin < 60) return `${totalMin}m ${String(totalSec % 60).padStart(2, '0')}s`
   return `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, '0')}m`
-}
-
-/** Cột hai mũi tên → (upload) / ← (download) đứng giữa hai pane. */
-export function TransferArrows({
-  canUpload,
-  canDownload,
-  onUpload,
-  onDownload
-}: {
-  readonly canUpload: boolean
-  readonly canDownload: boolean
-  readonly onUpload: () => void
-  readonly onDownload: () => void
-}) {
-  const t = useT()
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 px-1.5">
-      <button
-        className="ui-tbtn border-edge-strong text-content hover:bg-hover rounded border px-2 py-1 text-sm disabled:opacity-40"
-        title={t('sftp.uploadTip')}
-        disabled={!canUpload}
-        onClick={onUpload}
-      >
-        →
-      </button>
-      <button
-        className="ui-tbtn border-edge-strong text-content hover:bg-hover rounded border px-2 py-1 text-sm disabled:opacity-40"
-        title={t('sftp.downloadTip')}
-        disabled={!canDownload}
-        onClick={onDownload}
-      >
-        ←
-      </button>
-    </div>
-  )
 }
 
 /** Hàng đợi transfer ở đáy — tự ẩn khi chưa có gì. */

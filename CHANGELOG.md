@@ -5,6 +5,37 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.7.2] — 2026-12-08
+
+### Changed
+
+- **The SFTP page and SFTP tabs have a new layout** in every colour mode.
+  - The page opens with a header: an icon, the title and a one-line description, a status label (*Not connected*, *Connecting…* or `user@host` in green), then **Select host**, or **Change host** and **Disconnect** once a host is open.
+  - While no host is open, your local files take the larger share on the left. The right side shows *Connect to host* with an illustration in Neon, a **Select host** button whose **▾** lists up to six favourite or recently used SSH hosts, and four cards that say what the page does. The *Sync* card opens the *Folder sync* tool.
+  - Each pane has one toolbar: the path box with a ☆ to bookmark the open folder, **← →** to go back and forward through the folders you visited, **↑** for the parent folder, refresh, new folder, **Upload** on the Local pane or **Download** on the Remote pane, and a filter button. In a narrow pane the path box moves to its own row so it stays readable.
+  - **The ← → arrows between the two panes are gone.** Upload sends what is selected on the left into the folder open on the right, and Download does the reverse. Without a host, *Upload* is greyed out and its tooltip says to select a host first.
+  - A wide pane shows a column on the left with *All*, *Folders*, *Files*, *Recent* (changed in the last 7 days, newest first) and *Bookmarks*, plus filters by file type (Code, Config, Document, Archive, Image, Other) with a count for each. The filter button shows or hides this column in any pane, and a dot on it tells you a filter is on.
+  - Bookmarked folders are kept on this computer, one list for the local disk and one per host, with up to 30 each.
+  - The file list has a checkbox per row, an icon and colour per file type, a *Type* column when there is room, and sorting by clicking a column header.
+- **You can select several files at once**: Ctrl+click adds or removes one, Shift+click selects a range, the header checkbox or **Ctrl+A** selects everything shown, and **Esc** clears the selection. Upload, Download and Delete work on the whole selection. **Delete** asks once for all of them.
+- The bar under each pane shows how many items there are (and how many the filter shows), how many are selected, **Rename**, **Delete** and a **⋯** menu with *Select all*, *Clear selection* and *Copy paths*. On the Remote pane the same menu also has *Edit in local editor*, *chmod*, *Compress* and *Extract*.
+- In the file list, **Enter** opens the selected folder, **Backspace** goes to the parent folder and **Delete** deletes the selection.
+- **The Tunnels panel of the Workbench theme has a new layout.**
+  - The header shows how many tunnels are running, **+** to add one, and a **⋯** menu with *Open the tunnel manager*, *Open in tab*, *Detach*, *Start favorite tunnels*, *Stop all* and *Close panel*.
+  - A search box finds tunnels by name, route, host or port, ignoring Vietnamese accents. The chips under it are *All*, *Running* and *Favorites*, plus *Errors* while a tunnel has failed. A filter button narrows the list by type (L, R, D) and by host.
+  - Each row is coloured by its state (green running, amber opening, red failed), has a ★ to pin it as a favourite, an icon for the kind of tunnel, and a state pill you click to start or stop it. A **⋮** menu adds *Copy address*, *Edit*, *Start automatically when the app opens* and *Delete*. Clicking the name shows the full route and the error.
+  - The bottom of the panel shows how many tunnels there are, how many run and how many are stopped.
+- **The Snippets panel of the Workbench theme has a new layout.**
+  - Snippets are grouped by what the command does (*System*, *Service*, *Network*, *Logs*, *Containers*, *Packages*, *Other*). The app works the group out from the command, so existing snippets are grouped without any change on your side. Groups fold and stay folded.
+  - A search box, chips for each group and *Favorites*, and a view menu that turns grouping off, shows only snippets with variables, or folds every group.
+  - Each row shows the first line of the command and how many variables it asks for, with ☆ to pin it, ▶ to run it, a copy button and a **⋯** menu with *Edit* and *Delete*.
+- **+ in the Tunnels and Snippets panels opens the editor straight on an empty form**, and *Edit* opens it on that tunnel or snippet, instead of opening the list first.
+- Both panels stay readable down to the narrowest panel width (200 px): buttons that do not fit move into the row's menu.
+
+### Added
+
+- **Snippets can be exported to a JSON file and imported back**, with the *Import* and *Export* buttons at the bottom of the Snippets panel. Import skips snippets whose name and command you already have, and skips broken entries, then says how many it added and skipped. The file is plain text, so keep passwords out of your commands.
+
 ## [0.7.1] — 2026-12-08
 
 ### Changed

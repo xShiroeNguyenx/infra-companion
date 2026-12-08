@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { SnippetDto } from '@infra/shared'
 import { useDataStore } from '../stores/data'
+import { useUiStore } from '../stores/ui'
 import { Button, ConfirmModal, Field, ModalOrPanel, TextArea, TextInput } from './ui'
 import { useT } from '../i18n'
 
@@ -8,7 +9,16 @@ import { useT } from '../i18n'
  * CRUD snippets. Biến trong script dùng cú pháp {{ten_bien}}.
  * `embedded` = nhúng phẳng vào vùng chính (theme Navigator → mục Snippets) thay vì popup.
  */
-export function SnippetsModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+export function SnippetsModal({
+  onClose,
+  embedded,
+  consumeIntent
+}: {
+  onClose?: () => void
+  embedded?: boolean
+  /** Hộp mở từ App: mở thẳng form tạo / sửa mà panel Workbench nhờ — xem `formIntent`. */
+  consumeIntent?: boolean
+}) {
   const t = useT()
   const { snippets, saveSnippet, deleteSnippet } = useDataStore()
   const [editing, setEditing] = useState<SnippetDto | 'new' | null>(null)
@@ -22,6 +32,19 @@ export function SnippetsModal({ onClose, embedded }: { onClose?: () => void; emb
     setLabel(snippet === 'new' ? '' : snippet.label)
     setScript(snippet === 'new' ? '' : snippet.script)
   }
+
+  // Một lần lúc mở: đọc rồi xoá ngay, để lần mở sau bằng menu không nhảy vào form cũ
+  useEffect(() => {
+    if (!consumeIntent) return
+    const ui = useUiStore.getState()
+    const intent = ui.formIntent
+    if (intent?.target !== 'snippets') return
+    ui.setFormIntent(null)
+    if (intent.kind === 'new') return startEdit('new')
+    const snippet = useDataStore.getState().snippets.find((s) => s.id === intent.id)
+    if (snippet) startEdit(snippet)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ lúc mở hộp
+  }, [])
 
   const submit = async (): Promise<void> => {
     if (!label.trim() || !script.trim()) return
