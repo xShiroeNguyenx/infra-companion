@@ -3,15 +3,20 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, parse as parsePath, resolve as resolvePath } from 'node:path'
 import { BrowserWindow, app, dialog, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
+  CODEX_APP_MCP_TOKEN_ENV,
   CODEX_DEFAULT_PROFILE,
   WORKSPACE_DRIVE_ORDER,
   classifyModelError,
   classifyProbe,
+  codexAppThreadConfig,
+  codexDeveloperInstructions,
+  declineServerRequest,
   isValidProfileName,
   parseModelListFull,
   parseThreadList,
   rateLimitParts,
   workspaceCandidates,
+  type CodexAppMcp,
   type CodexReadiness,
   type CodexThreadState,
 } from '@infra/core'
@@ -38,6 +43,7 @@ import {
 import { CodexProcess } from '../codex/CodexProcess'
 import { codexVersion, detectCodexBinary } from '../codex/detect'
 import { installCodexCli } from '../codex/install'
+import { getAppMcpAccess } from './mcp'
 
 /**
  * Codex agent — nhúng `codex app-server` (JSON-RPC/JSONL qua stdio).
@@ -226,7 +232,7 @@ async function withShortLived<T>(
     {
       onState: () => {},
       onLog: () => {},
-      onApproval: async () => ({ decision: 'decline' }),
+      onApproval: async (req) => declineServerRequest(req.method),
       onExit: () => {},
       onWarning: (m) => console.log(`[codex] ${m}`),
       onLoginCompleted: events?.onLoginCompleted,
@@ -530,7 +536,7 @@ export function registerCodexIpc(): void {
         {
           onState: () => {},
           onLog: () => {},
-          onApproval: async () => ({ decision: 'decline' }),
+          onApproval: async (req) => declineServerRequest(req.method),
           onExit: () => {
             // Tiến trình chết trước khi login xong: phải báo, không để user ngồi chờ mãi một
             // browser đã không còn ai nghe kết quả.
@@ -851,6 +857,16 @@ export function registerCodexIpc(): void {
         const home = profileHome(settings.activeProfile)
         if (home) await mkdir(home, { recursive: true })
 
+        // MCP server của app — chốt lúc mở phiên. Đang chạy thì phiên nối vào bằng token riêng của
+        // app (qua env, không qua đối số); đang tắt thì chỉ dẫn nói thẳng cho Codex là không tới
+        // được host nào, để nó không đi soi máy này thay vào đó.
+        const mcpAccess = getAppMcpAccess()
+        const appMcp: CodexAppMcp = mcpAccess ? { kind: 'ready', url: mcpAccess.url } : { kind: 'off' }
+        const threadContext = {
+          developerInstructions: codexDeveloperInstructions(appMcp, process.platform),
+          config: codexAppThreadConfig(appMcp),
+        }
+
         const proc = new CodexProcess(
           {
             binary: detected.binary.path,
@@ -861,13 +877,14 @@ export function registerCodexIpc(): void {
             codexHome: home ?? undefined,
             // Reasoning chi tiết tắt mặc định: rất dài và là nguồn IPC nặng nhất.
             optOut: settings.showReasoning ? [] : undefined,
+            extraEnv: mcpAccess ? { [CODEX_APP_MCP_TOKEN_ENV]: mcpAccess.token } : undefined,
           },
           {
             onState: (state) => onProcState(id, state),
             onLog: (lines) => post(id, { sessionId: id, kind: 'log', lines }),
             // GĐ1 chưa có UI duyệt (GĐ3). Từ chối là mặc định AN TOÀN: agent bị chặn thì báo
             // lại và đi đường khác, còn tự duyệt hộ là chạy lệnh không ai xem trước.
-            onApproval: async () => ({ decision: 'decline' }),
+            onApproval: async (req) => declineServerRequest(req.method),
             onExit: (code, error) => {
               // `closed` phải đi NGAY, không đợi 100ms: hoãn nó sau `items` thì UI vẽ delta của
               // một tiến trình đã chết và nút Dừng hiện lại sau khi đã tắt.
@@ -912,8 +929,8 @@ export function registerCodexIpc(): void {
           // Đọc model đang cấu hình + danh sách CLI báo, CHỈ để câu thông báo lúc lỗi nói được
           // việc cần làm. Không ghi đè gì — lần đầu tôi ghi đè và nó chỉ đổi lỗi 400 thành 404.
           await proc.readModelInfo()
-          if (resumeThreadId) await proc.resumeThread(resumeThreadId)
-          else await proc.startThread()
+          if (resumeThreadId) await proc.resumeThread(resumeThreadId, threadContext)
+          else await proc.startThread(threadContext)
         } catch (error) {
           dispose(id)
           return { ok: false, error: error instanceof Error ? error.message : String(error) }

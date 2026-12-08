@@ -5,6 +5,26 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.8.1] — 2026-12-08
+
+### Changed
+
+- **The Codex panel has a new start screen.** It is now a column of cards, and it fits the side column as well as a full tab, in every theme:
+  - a header with the Codex CLI version;
+  - the CLI status, with **Update Codex** and **Check again**;
+  - **Account**: the signed-in account with its plan and quota, where the sign-in is read from, and which profile is in use;
+  - **Working folder**, with whether Codex will reach your servers and a larger **Start session** button;
+  - **Earlier sessions**: each row shows the first message, the folder, the date and the model.
+
+### Fixed
+
+- **The Codex panel now works on your servers instead of on this computer.** Until now a Codex session started with no idea it was inside Infra Companion and no way to reach your hosts. Asked *"check whether app-01 has a problem"*, it went through this Windows computer instead.
+  - A new session now connects to the app's own MCP server by itself, so you do not have to add it to Codex's config. The MCP server must be turned on. Codex then reaches your servers with the same five tools as any other AI client: list the hosts, latest monitoring, recent alerts, inventory, and read-only commands.
+  - Codex is also told where it runs: a host you name is a host saved in the app, never this computer. To check a server it looks up the host, then its monitoring and alerts, then runs a few read-only commands.
+  - Everything an outside AI is limited by still applies. Codex only sees the hosts you shared on the MCP page. Commands that change a server are refused. Commands that need your approval open the same approval dialog. Each call is listed in the MCP activity.
+  - The start screen of the Codex panel says whether Codex will reach your servers, and how many hosts are shared. If the MCP server is off or no host is shared, it says so before you start, with a button that opens the MCP page. Changes there apply to the next session.
+  - Sessions you reopen from *Earlier sessions* get the same connection and guidance.
+
 ## [0.8.0] — 2026-12-08
 
 ### Added

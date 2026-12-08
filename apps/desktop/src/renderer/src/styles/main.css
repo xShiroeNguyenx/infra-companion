@@ -935,6 +935,11 @@
 :root[data-theme='neon'] .ui-mon-start:not(:disabled) {
   box-shadow: 0 0 22px -4px color-mix(in srgb, var(--c-accent) 85%, transparent);
 }
+/* Ô icon theo màu `--tone` của chính nó (màn hình bắt đầu Codex): xanh = sẵn sàng, vàng = cần
+   làm gì đó. Khác `.ui-mon-tile` luôn sáng màu accent. */
+:root[data-theme='neon'] .ui-tone-tile {
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--tone) 75%, transparent);
+}
 /* Màn "đang kết nối" của pane terminal (ConnectingScreen). Phần cho MỌI theme: hiện dần sau
    150ms (kết nối nhanh thì không nháy cả màn hình), thanh chạy vòng (SSH không báo tiến độ nên
    không có %), và co theo cỡ PANE bằng container query — split 4 pane thì mỗi pane chỉ còn đích

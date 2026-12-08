@@ -43,6 +43,10 @@ export type MonGlyphId =
   | 'expand'
   | 'shrink'
   | 'trend'
+  | 'user'
+  | 'users'
+  | 'logout'
+  | 'agent'
 
 const dot = (cx: number, cy: number, r = 1.1): ReactNode => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
 
@@ -221,6 +225,36 @@ const PATHS: Record<MonGlyphId, ReactNode> = {
     <>
       <path d="M3 17.5 9 11.5l4 4 7.5-7.5" />
       <path d="M15 8h5.5v5.5" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="3.8" />
+      <path d="M4.5 20.5c.8-3.8 3.9-6 7.5-6s6.7 2.2 7.5 6" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="8.5" r="3.3" />
+      <path d="M2.8 19.5c.7-3.3 3.2-5.2 6.2-5.2s5.5 1.9 6.2 5.2" />
+      <path d="M15.2 5.6a3.2 3.2 0 0 1 0 6" />
+      <path d="M17.6 14.6c1.9.6 3.2 2.3 3.6 4.9" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M10 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h4" />
+      <path d="M14.5 8 19 12l-4.5 4" />
+      <path d="M19 12H9.5" />
+    </>
+  ),
+  // Agent (Codex trong app): khung chat có dấu nhắc — KHÔNG dùng logo của OpenAI
+  agent: (
+    <>
+      <rect x="3" y="4.5" width="18" height="13" rx="3" />
+      <path d="m7.5 9.5 2.5 2-2.5 2" />
+      <path d="M12.5 13.5h4" />
+      <path d="M9 17.5 7.5 20.5 12 17.5" />
     </>
   )
 }

@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { CodexItemDto, CodexReadinessDto } from '@infra/shared'
-import { useT } from '../i18n'
+import type { CodexItemDto, CodexReadinessDto, McpStateDto } from '@infra/shared'
+import artMascot from '../assets/terminal/connect-mascot.webp?inline'
+import { useT, type I18nKey } from '../i18n'
 import { MiniMarkdown } from '../lib/miniMarkdown'
 import { useCodexStore } from '../stores/codex'
+import { useTabsStore } from '../stores/tabs'
 import type { AiDockPaneSpec } from './AiDock'
+import { HeaderWave } from './HeaderWave'
+import { MonGlyph, type MonGlyphId } from './MonitorGlyphs'
 import { OpenInTabButton } from './OpenInTabButton'
-import { Button, Field, Select, TextInput } from './ui'
+import { toneStyle, type Tone } from './surface'
+import { Button, Select, TextInput } from './ui'
 
 /**
  * Agent Codex — mở dạng TAB (không phải cột dock).
@@ -445,6 +450,95 @@ function ItemView({ item }: { item: CodexItemDto }) {
   )
 }
 
+/** Số phiên bản gọn cho viên thuốc ở phần đầu: `codex-cli 0.154.0` → `v0.154.0`. */
+function shortVersion(raw: string | undefined): string | null {
+  const m = raw ? /\d+\.\d+\.\d+\S*/.exec(raw) : null
+  return m ? `v${m[0]}` : null
+}
+
+/**
+ * Ô icon tô theo `tone` — đầu mọi thẻ của màn hình bắt đầu. Viền, nền và màu nét đều ăn từ
+ * `--tone`, nên trạng thái đổi màu (xanh = sẵn sàng, vàng = cần làm gì đó) chỉ bằng một prop.
+ */
+function Tile({
+  glyph,
+  tone = 'accent',
+  size = 36,
+  round,
+}: {
+  readonly glyph: MonGlyphId
+  readonly tone?: Tone
+  readonly size?: number
+  readonly round?: boolean
+}) {
+  return (
+    <span
+      className={`ui-tone-tile grid shrink-0 place-items-center border ${round ? 'rounded-full' : 'rounded-lg'}`}
+      style={toneStyle(tone, {
+        width: size,
+        height: size,
+        color: 'var(--tone)',
+        borderColor: 'color-mix(in srgb, var(--tone) 45%, transparent)',
+        background: 'color-mix(in srgb, var(--tone) 13%, transparent)',
+      })}
+    >
+      <MonGlyph id={glyph} size={Math.round(size * 0.5)} />
+    </span>
+  )
+}
+
+/** Đầu thẻ: ô icon + tiêu đề + một câu nói thẻ này để làm gì. */
+function CardHead({
+  glyph,
+  tone,
+  title,
+  sub,
+}: {
+  readonly glyph: MonGlyphId
+  readonly tone?: Tone
+  readonly title: string
+  readonly sub?: string
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <Tile glyph={glyph} tone={tone} />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-content text-sm leading-tight font-semibold">{title}</h3>
+        {sub && <p className="text-muted mt-0.5 text-[11px] leading-snug">{sub}</p>}
+      </div>
+    </div>
+  )
+}
+
+/** Dòng ghi chú có icon đầu dòng. `tone` chỉ dùng khi câu đó là việc user phải làm. */
+function NoteRow({
+  glyph = 'info',
+  tone,
+  action,
+  children,
+}: {
+  readonly glyph?: MonGlyphId
+  readonly tone?: 'warning' | 'danger'
+  readonly action?: ReactNode
+  readonly children: ReactNode
+}) {
+  const color = tone === 'warning' ? 'text-warning' : tone === 'danger' ? 'text-danger' : 'text-muted'
+  return (
+    <div className={`flex items-start gap-2 text-[11px] leading-relaxed ${color}`}>
+      <MonGlyph id={glyph} size={14} className="mt-0.5" />
+      <div className="min-w-0 flex-1">{children}</div>
+      {action}
+    </div>
+  )
+}
+
+/**
+ * Màn hình bắt đầu: phần đầu · trạng thái CLI · tài khoản · thư mục + nút bắt đầu.
+ *
+ * Mọi hàng đều `flex-wrap` và thẻ xếp dọc, vì cùng một component này chạy ở cả TAB (rộng tới
+ * 896px) lẫn cột dock AI (mặc định 400px). Root là `@container` để phần đầu biết có đủ chỗ cho
+ * mascot không — đo theo khung chứa chứ không theo cửa sổ, vì cột dock hẹp trong cửa sổ rộng.
+ */
 function StartScreen({
   readiness,
   busy,
@@ -468,65 +562,85 @@ function StartScreen({
   onProbe: () => void
   onStart: () => void
 }) {
-  const t = useT()
   const ok = readiness?.kind === 'ready' || readiness?.kind === 'installed-unverified'
 
   return (
-    <div className="space-y-4">
-      <ReadinessCard readiness={readiness} busy={busy} onPickBinary={onPickBinary} onProbe={onProbe} />
-
+    <div className="@container space-y-3">
+      <CodexHero version={readiness?.version} />
+      <ReadinessStrip readiness={readiness} busy={busy} onPickBinary={onPickBinary} onProbe={onProbe} />
+      {/* Thẻ tài khoản có cả lúc CHƯA đăng nhập: đó là chỗ đăng nhập, và chỗ đổi profile — profile
+          khác có thể đã đăng nhập sẵn, nên ẩn nó đi là giấu mất đường ra. */}
+      {(ok || readiness?.kind === 'needs-login') && <AccountCard />}
       {ok && (
-        <div className="border-edge rounded border p-3">
-          <Field label={t('codex.cwdLabel')}>
-            <div className="flex gap-2">
-              {/* Dropdown khi có nhiều lựa chọn (đã dùng nhiều thư mục), còn không thì hiện
-                  đường dẫn dạng chữ. Cả hai đường đều hiện ĐẦY ĐỦ đường dẫn: đây là thư mục
-                  agent sắp được quyền sửa file trong đó, nên phải đọc được trước khi bấm. */}
-              {recent.length > 1 || (recent.length === 1 && !recent.includes(cwd)) ? (
-                <Select value={cwd} onChange={(e) => onCwdChange(e.target.value)} className="min-w-0 flex-1">
-                  {cwd !== '' && !recent.includes(cwd) && <option value={cwd}>{cwd}</option>}
-                  {recent.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <span
-                  className={`min-w-0 flex-1 self-center truncate font-mono text-xs ${
-                    cwd === '' ? 'text-subtle' : 'text-content'
-                  }`}
-                  title={cwd}
-                >
-                  {cwd === '' ? t('codex.cwdNone') : cwd}
-                </span>
-              )}
-              <Button onClick={onPickCwd}>{t('codex.pickCwd')}</Button>
-            </div>
-          </Field>
-          <p className="text-subtle mb-3 text-[11px] leading-relaxed">
-            {cwd === '' ? t('codex.cwdNoneNote') : t('codex.cwdNote')}
-          </p>
-          {startError && <p className="text-danger mb-2 text-xs break-words">{startError}</p>}
-          <div className="flex justify-end">
-            <Button variant="primary" disabled={busy || cwd.trim() === ''} onClick={onStart}>
-              {busy ? t('codex.starting') : t('codex.startSession')}
-            </Button>
-          </div>
-        </div>
+        <FolderCard
+          busy={busy}
+          cwd={cwd}
+          recent={recent}
+          startError={startError}
+          onCwdChange={onCwdChange}
+          onPickCwd={onPickCwd}
+          onStart={onStart}
+        />
       )}
     </div>
   )
 }
 
+/** Phần đầu: Codex là gì, bản nào. Mascot chỉ ở Neon và chỉ khi khung đủ rộng (tab, không phải dock). */
+function CodexHero({ version }: { readonly version: string | undefined }) {
+  const t = useT()
+  const v = shortVersion(version)
+  return (
+    <section className="ui-card relative isolate overflow-hidden px-4 py-4">
+      <div className="flex items-center gap-3.5 @md:pr-28">
+        <span className="ui-mon-badge-tile border-accent/40 bg-accent-soft/40 text-accent grid size-12 shrink-0 place-items-center rounded-xl border">
+          <MonGlyph id="agent" size={26} />
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="ui-mon-title text-content text-lg leading-tight font-bold">{t('codex.cliTitle')}</h2>
+            {v && (
+              <span className="ui-status px-2 font-mono text-[10px] leading-4" style={toneStyle('accent')}>
+                {v}
+              </span>
+            )}
+          </div>
+          <p className="text-muted mt-1 text-xs leading-snug">{t('codex.heroSub')}</p>
+        </div>
+      </div>
+      {/* Sóng dồn xuống dải đáy: phủ cả thẻ thì nó chạy ngang dòng phụ đề — ở cột dock 400px
+          dòng đó xuống 3 dòng và sóng cắt qua chữ, khó đọc (thấy trên ảnh chụp). */}
+      <HeaderWave className="!top-auto !h-8" />
+      <img
+        src={artMascot}
+        alt=""
+        draggable={false}
+        className="ui-neon-only ui-mcp-mascot pointer-events-none absolute right-3 bottom-0 hidden h-[84px] select-none @md:block"
+      />
+    </section>
+  )
+}
+
+/** Màu + icon + tiêu đề của dải trạng thái theo từng kind. */
+const STRIP_LOOK: Record<
+  CodexReadinessDto['kind'],
+  { readonly tone: Tone; readonly glyph: MonGlyphId; readonly title: I18nKey }
+> = {
+  ready: { tone: 'success', glyph: 'check', title: 'codex.statusReady' },
+  'installed-unverified': { tone: 'accent', glyph: 'info', title: 'codex.statusUnverified' },
+  'needs-login': { tone: 'warning', glyph: 'user', title: 'codex.statusNeedsLogin' },
+  'not-installed': { tone: 'warning', glyph: 'warn', title: 'codex.statusMissing' },
+  'found-broken': { tone: 'danger', glyph: 'warn', title: 'codex.statusBroken' },
+}
+
 /**
- * Thẻ trạng thái CLI.
+ * Dải trạng thái CLI.
  *
  * Mỗi trạng thái nói được **việc phải làm tiếp**, không chỉ "không dùng được": `not-installed`
  * kèm số đường đã tìm (trên máy có Codex cài ngoài PATH thì câu "không tìm thấy" trần trụi là
- * bắt user đoán), `needs-login` kèm đúng lệnh phải chạy, `found-broken` kèm stderr thật.
+ * bắt user đoán), `found-broken` kèm stderr thật. Đăng nhập nằm ở thẻ Tài khoản ngay dưới.
  */
-function ReadinessCard({
+function ReadinessStrip({
   readiness,
   busy,
   onPickBinary,
@@ -538,85 +652,235 @@ function ReadinessCard({
   onProbe: () => void
 }) {
   const t = useT()
-  if (!readiness) return <p className="text-subtle text-xs">{t('codex.checking')}</p>
+  if (!readiness) {
+    return (
+      <section className="ui-card flex items-center gap-3 px-3.5 py-3">
+        <Tile glyph="refresh" round />
+        <p className="text-subtle text-xs">{t('codex.checking')}</p>
+      </section>
+    )
+  }
 
-  const tone =
-    readiness.kind === 'ready'
-      ? 'border-success/40 bg-success/5'
-      : readiness.kind === 'installed-unverified'
-        ? 'border-edge'
-        : 'border-warning/40 bg-warning/5'
+  const look = STRIP_LOOK[readiness.kind]
+  const usable = readiness.kind === 'ready' || readiness.kind === 'installed-unverified'
+  const sub =
+    readiness.kind === 'not-installed'
+      ? t('codex.notInstalled')
+      : readiness.kind === 'found-broken'
+        ? t('codex.broken')
+        : [readiness.version, readiness.kind === 'installed-unverified' ? t('codex.unverified') : '']
+            .filter(Boolean)
+            .join(' · ')
 
   return (
-    <div className={`rounded border p-3 ${tone}`}>
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-content text-sm font-semibold">{t('codex.cliTitle')}</span>
-        <div className="flex shrink-0 gap-1.5">
+    <section className="ui-card px-3.5 py-3" style={toneStyle(look.tone)}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Tile glyph={look.glyph} tone={look.tone} round />
+        <div className="min-w-0 flex-1 basis-40">
+          <p className="text-content text-sm leading-tight font-semibold">{t(look.title)}</p>
+          {sub && <p className="text-muted mt-0.5 text-[11px] break-words">{sub}</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-1.5">
           {/* Cập nhật chủ động cũng cần có, không chỉ lúc lỗi: bản CLI cũ dần rồi hỏng lặng lẽ
               (server bỏ model), nên phải có đường sửa trước khi gặp lỗi. */}
-          {(readiness.kind === 'ready' || readiness.kind === 'installed-unverified') && <InstallButton />}
-          <Button className="!px-2 !py-1 !text-xs" disabled={busy} onClick={onProbe}>
+          {usable && <InstallButton />}
+          <Button className="inline-flex items-center gap-1.5 !px-2.5 !py-1 !text-xs" disabled={busy} onClick={onProbe}>
+            <MonGlyph id="refresh" size={13} />
             {busy ? t('codex.checking') : t('codex.recheck')}
           </Button>
         </div>
       </div>
 
       {readiness.kind === 'not-installed' && (
-        <>
-          <p className="text-warning text-xs">{t('codex.notInstalled')}</p>
-          <p className="text-subtle mt-1 text-[11px] leading-relaxed">
+        <div className="mt-2.5 space-y-2">
+          <p className="text-subtle text-[11px] leading-relaxed">
             {t('codex.notInstalledHint')}
             {readiness.searched && readiness.searched.length > 0 && (
               <> {t('codex.searchedCount', { n: String(readiness.searched.length) })}</>
             )}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             <InstallButton primary />
-            <Button className="!px-2 !py-1 !text-xs" onClick={onPickBinary}>
+            <Button className="inline-flex items-center gap-1.5 !px-2.5 !py-1 !text-xs" onClick={onPickBinary}>
+              <MonGlyph id="folder" size={13} />
               {t('codex.pickBinary')}
             </Button>
           </div>
-          <InstallProgress />
-        </>
+        </div>
       )}
 
       {readiness.kind === 'found-broken' && (
-        <>
-          <p className="text-warning text-xs">{t('codex.broken')}</p>
-          <pre className="text-muted mt-1 max-h-24 overflow-auto font-mono text-[10px] whitespace-pre-wrap">
+        <div className="mt-2.5 space-y-2">
+          <pre className="ui-well border-edge bg-input text-muted max-h-24 overflow-auto rounded border p-2 font-mono text-[10px] whitespace-pre-wrap">
             {readiness.detail}
           </pre>
           {/* Bản quá cũ (thiếu `app-server`) cũng rơi vào đây — tải bản mới là cách sửa. */}
-          <div className="mt-2">
-            <InstallButton primary />
-          </div>
-          <InstallProgress />
-        </>
+          <InstallButton primary />
+        </div>
       )}
 
-      {readiness.kind === 'needs-login' && <LoginBox />}
+      <InstallProgress />
+    </section>
+  )
+}
 
-      {(readiness.kind === 'ready' || readiness.kind === 'installed-unverified') && (
-        <>
-          <p className="text-content text-xs">
-            {readiness.version ?? ''}
-            {readiness.kind === 'installed-unverified' && (
-              <span className="text-subtle"> · {t('codex.unverified')}</span>
+/** Thẻ Tài khoản: đăng nhập (nếu chưa) · tài khoản đang dùng · auth đọc từ đâu · chọn profile. */
+function AccountCard() {
+  const t = useT()
+  const readiness = useCodexStore((s) => s.readiness)
+  if (!readiness) return null
+  const needsLogin = readiness.kind === 'needs-login'
+
+  return (
+    <section className="ui-card space-y-3 px-3.5 py-3">
+      <CardHead glyph="user" tone="violet" title={t('codex.accountTitle')} sub={t('codex.accountSub')} />
+      {needsLogin ? <LoginBox /> : <AccountBox />}
+      {(readiness.codexHome || !needsLogin) && (
+        <div className="ui-well border-edge bg-input rounded-lg border px-2.5 py-2">
+          <NoteRow>
+            {readiness.codexHome && (
+              <p>
+                {t('codex.authFrom')} <span className="text-content font-mono break-all">{readiness.codexHome}</span>
+              </p>
             )}
-          </p>
-          {readiness.account && <AccountRow />}
-          {readiness.codexHome && (
-            <p className="text-subtle mt-1 text-[11px]">
-              {t('codex.authFrom')} <span className="font-mono">{readiness.codexHome}</span>
-            </p>
-          )}
-          <p className="text-subtle mt-1 text-[11px] leading-relaxed">{t('codex.subscriptionNote')}</p>
-          <InstallProgress />
-        </>
+            {!needsLogin && <p className="text-subtle">{t('codex.subscriptionNote')}</p>}
+          </NoteRow>
+        </div>
       )}
-
       <ProfileRow />
-    </div>
+    </section>
+  )
+}
+
+/** Ô thư mục làm việc + nút bắt đầu phiên. */
+function FolderCard({
+  busy,
+  cwd,
+  recent,
+  startError,
+  onCwdChange,
+  onPickCwd,
+  onStart,
+}: {
+  busy: boolean
+  cwd: string
+  recent: readonly string[]
+  startError: string | null
+  onCwdChange: (v: string) => void
+  onPickCwd: () => void
+  onStart: () => void
+}) {
+  const t = useT()
+  // Dropdown khi có nhiều lựa chọn (đã dùng nhiều thư mục), còn không thì hiện đường dẫn dạng
+  // chữ. Cả hai đường đều hiện ĐẦY ĐỦ đường dẫn: đây là thư mục agent sắp được quyền sửa file
+  // trong đó, nên phải đọc được trước khi bấm.
+  const asSelect = recent.length > 1 || (recent.length === 1 && !recent.includes(cwd))
+
+  return (
+    <section className="ui-card space-y-3 px-3.5 py-3">
+      <CardHead glyph="folder" tone="amber" title={t('codex.cwdLabel')} sub={t('codex.folderSub')} />
+      <div className="flex gap-2">
+        {asSelect ? (
+          <Select value={cwd} onChange={(e) => onCwdChange(e.target.value)} className="min-w-0 flex-1 font-mono !text-xs">
+            {cwd !== '' && !recent.includes(cwd) && <option value={cwd}>{cwd}</option>}
+            {recent.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <div
+            className="ui-field border-edge-strong bg-input flex min-w-0 flex-1 items-center gap-2 rounded border px-2.5 py-1.5"
+            title={cwd}
+          >
+            <MonGlyph id="folder" size={14} className="text-subtle" />
+            <span className={`min-w-0 truncate font-mono text-xs ${cwd === '' ? 'text-subtle' : 'text-content'}`}>
+              {cwd === '' ? t('codex.cwdNone') : cwd}
+            </span>
+          </div>
+        )}
+        <Button className="inline-flex shrink-0 items-center gap-1.5 !px-2.5 !text-xs" onClick={onPickCwd}>
+          <MonGlyph id="folder" size={13} />
+          {t('codex.pickCwd')}
+        </Button>
+      </div>
+      <NoteRow tone={cwd === '' ? 'warning' : undefined}>
+        {cwd === '' ? t('codex.cwdNoneNote') : t('codex.folderNewSession')}
+      </NoteRow>
+      <AppServersNote />
+      {startError && (
+        <NoteRow glyph="warn" tone="danger">
+          <span className="break-words">{startError}</span>
+        </NoteRow>
+      )}
+      <div className="flex justify-center pt-1">
+        <Button
+          variant="primary"
+          className="ui-mon-start inline-flex min-w-48 items-center justify-center gap-2 px-6 py-2"
+          disabled={busy || cwd.trim() === ''}
+          onClick={onStart}
+        >
+          <MonGlyph id="play" size={15} />
+          {busy ? t('codex.starting') : t('codex.startSession')}
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * Codex tới được server của user không — nói TRƯỚC khi bắt đầu phiên.
+ *
+ * Phiên Codex chỉ tới được host qua MCP server của app (main tự nối bằng token riêng lúc mở phiên).
+ * Server đó tắt, hoặc chưa chia sẻ host nào, thì hỏi "máy app-01 có sao không" sẽ không có câu trả
+ * lời — nói ra ở đây để user bật trước, thay vì phát hiện giữa cuộc trò chuyện.
+ */
+function AppServersNote() {
+  const t = useT()
+  const [state, setState] = useState<McpStateDto | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const off = window.infra.mcp.onState(setState)
+    window.infra.mcp
+      .get()
+      .then((next) => {
+        if (!cancelled) setState(next)
+      })
+      .catch(() => {
+        // Không đọc được trạng thái MCP thì không nói gì — đoán bừa "đang tắt" còn tệ hơn
+      })
+    return () => {
+      cancelled = true
+      off()
+    }
+  }, [])
+
+  if (!state) return null
+  const shared = Object.keys(state.settings.hosts).length
+  const running = state.status.running
+  const text = !running ? t('codex.appMcpOff') : shared === 0 ? t('codex.appMcpNoHosts') : t('codex.appMcpOn', { n: shared })
+  const good = running && shared > 0
+
+  return (
+    <NoteRow
+      glyph={good ? 'server' : 'warn'}
+      tone={good ? undefined : 'warning'}
+      action={
+        !good && (
+          <Button
+            className="inline-flex shrink-0 items-center gap-1 !px-2 !py-0.5 !text-[11px]"
+            onClick={() => useTabsStore.getState().openToolTab('mcp')}
+          >
+            <MonGlyph id="external" size={12} />
+            {t('codex.appMcpOpen')}
+          </Button>
+        )
+      }
+    >
+      {text}
+    </NoteRow>
   )
 }
 
@@ -717,45 +981,59 @@ function ThreadList() {
   }, [open, loadThreads])
 
   return (
-    <div className="border-edge mt-3 rounded border p-3">
-      <button
-        className="text-content flex w-full items-center justify-between gap-2 text-left text-sm font-semibold"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span>
-          {open ? '▾' : '▸'} {t('codex.oldSessions')}
-        </span>
+    <section className="ui-card mt-3 px-3.5 py-3">
+      <button className="flex w-full items-center gap-3 text-left" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Tile glyph="clock" tone="cyan" />
+        <span className="text-content min-w-0 flex-1 text-sm font-semibold">{t('codex.sessionsTitle')}</span>
         {open && !loading && (
-          <span className="text-subtle text-[11px]">{t('codex.sessionCount', { n: String(threads.length) })}</span>
+          <span className="text-subtle text-[11px] tabular-nums">{t('codex.sessionCount', { n: String(threads.length) })}</span>
         )}
+        <MonGlyph id="chevron" size={16} className={`text-subtle transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
 
       {open && (
-        <div className="mt-2">
+        <div className="mt-3">
           {loading && <p className="text-subtle text-[11px]">{t('codex.loadingSessions')}</p>}
           {!loading && threads.length === 0 && <p className="text-subtle text-[11px]">{t('codex.noSessions')}</p>}
-          <div className="max-h-64 space-y-1 overflow-y-auto">
+          <div className="max-h-72 space-y-1.5 overflow-y-auto">
             {threads.map((th) => (
               <button
                 key={th.id}
                 disabled={busy}
                 onClick={() => void resumeThread(th)}
-                className="ui-tbtn border-edge hover:border-edge-strong hover:bg-hover block w-full rounded border px-2.5 py-1.5 text-left disabled:opacity-50"
+                className="ui-row border-edge hover:border-edge-strong hover:bg-hover flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left disabled:opacity-50"
               >
-                <p className="text-content truncate text-xs">{th.preview}</p>
-                <p className="text-subtle mt-0.5 truncate text-[10px]">
-                  {new Date(th.updatedAt * 1000).toLocaleString()}
-                  {th.model ? ` · ${th.model}` : ''}
-                  {th.cwd ? ` · ${th.cwd}` : ''}
-                </p>
+                <Tile glyph="term" size={30} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-content truncate text-xs font-medium">{th.preview}</p>
+                  {th.cwd && (
+                    <p className="text-subtle mt-0.5 truncate font-mono text-[10px]" title={th.cwd}>
+                      {th.cwd}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="text-subtle flex items-center gap-1 text-[10px] tabular-nums">
+                    <MonGlyph id="calendar" size={11} />
+                    {THREAD_DATE.format(new Date(th.updatedAt * 1000))}
+                  </span>
+                  {th.model && (
+                    <span className="ui-status inline-block max-w-32 truncate px-1.5 text-[10px] leading-4" style={toneStyle('violet')}>
+                      {th.model}
+                    </span>
+                  )}
+                </div>
               </button>
             ))}
           </div>
         </div>
       )}
-    </div>
+    </section>
   )
 }
+
+/** Ngày giờ gọn cho hàng phiên cũ ("Dec 8, 14:05") — năm và giây chỉ chiếm chỗ ở cột hẹp. */
+const THREAD_DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /**
  * Nút tải/cập nhật Codex CLI.
@@ -771,11 +1049,12 @@ function InstallButton({ primary }: { primary?: boolean }) {
   return (
     <Button
       variant={primary ? 'primary' : undefined}
-      className="!px-2 !py-1 !text-xs"
+      className="inline-flex items-center gap-1.5 !px-2.5 !py-1 !text-xs"
       disabled={installing}
       onClick={() => void installCli()}
     >
-      {installing ? t('codex.installing') : t('codex.installCli')}
+      <MonGlyph id="download" size={13} />
+      {installing ? t('codex.installing') : t('codex.update')}
     </Button>
   )
 }
@@ -897,7 +1176,7 @@ function LoginBox() {
 }
 
 /** Tài khoản đang dùng + hạn mức gói + nút đổi/đăng xuất. */
-function AccountRow() {
+function AccountBox() {
   const t = useT()
   const readiness = useCodexStore((s) => s.readiness)
   const busy = useCodexStore((s) => s.busy)
@@ -912,13 +1191,18 @@ function AccountRow() {
   if (!acc) return null
 
   return (
-    <div className="border-edge mt-2 border-t pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-content truncate text-xs">
-            {acc.email ?? t('codex.authApiKey')}
-            {acc.planType && <span className="text-subtle"> · {acc.planType}</span>}
-          </p>
+    <div className="ui-well border-edge bg-input rounded-lg border p-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Tile glyph="user" size={34} round />
+        <div className="min-w-0 flex-1 basis-40">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="text-content min-w-0 truncate text-xs font-medium">{acc.email ?? t('codex.authApiKey')}</span>
+            {acc.planType && (
+              <span className="ui-status px-2 text-[10px] leading-4" style={toneStyle('violet')}>
+                {acc.planType}
+              </span>
+            )}
+          </div>
           {rl && (
             <p className={`mt-0.5 text-[11px] ${rl.reached ? 'text-danger' : 'text-subtle'}`}>
               {rl.reached
@@ -928,14 +1212,28 @@ function AccountRow() {
                   : t('codex.quotaUsed', { pct: String(rl.usedPercent) })}
             </p>
           )}
+          <p className="text-success mt-0.5 flex items-center gap-1.5 text-[11px]">
+            <span className="size-1.5 rounded-full bg-current" />
+            {t('codex.signedIn')}
+          </p>
         </div>
-        <div className="flex shrink-0 gap-1.5">
+        <div className="flex shrink-0 flex-wrap gap-1.5">
           {/* Đổi tài khoản = login lại: Codex ghi đè credential trong CODEX_HOME này. Không
               phải logout-rồi-login vì như vậy có một quãng không tài khoản nào nếu login lỗi. */}
-          <Button className="!px-2 !py-1 !text-xs" disabled={busy || loggingIn} onClick={() => void login('chatgpt')}>
+          <Button
+            className="inline-flex items-center gap-1.5 !px-2 !py-1 !text-xs"
+            disabled={busy || loggingIn}
+            onClick={() => void login('chatgpt')}
+          >
+            <MonGlyph id="users" size={13} />
             {t('codex.switchAccount')}
           </Button>
-          <Button className="!px-2 !py-1 !text-xs" disabled={busy || loggingIn} onClick={() => void logout()}>
+          <Button
+            className="inline-flex items-center gap-1.5 !px-2 !py-1 !text-xs"
+            disabled={busy || loggingIn}
+            onClick={() => void logout()}
+          >
+            <MonGlyph id="logout" size={13} />
             {t('codex.signOut')}
           </Button>
         </div>
@@ -993,14 +1291,17 @@ function ProfileRow() {
   const isSystem = active === 'default'
 
   return (
-    <div className="border-edge mt-2 border-t pt-2">
+    <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-subtle text-[11px]">{t('codex.profileLabel')}</span>
+        <span className="text-muted flex shrink-0 items-center gap-1.5 text-[11px]">
+          <MonGlyph id="layers" size={14} />
+          {t('codex.profileUse')}
+        </span>
         <Select
           value={active}
           disabled={busy}
           onChange={(e) => void useProfile(e.target.value)}
-          className="!w-auto !py-0.5 !text-[11px]"
+          className="min-w-32 flex-1 !py-1 !text-xs"
         >
           {profiles.map((p) => (
             <option key={p.name} value={p.name}>
@@ -1009,23 +1310,25 @@ function ProfileRow() {
           ))}
         </Select>
         {!adding && (
-          <button className="text-subtle hover:text-content text-[11px]" onClick={() => setAdding(true)}>
-            + {t('codex.profileAdd')}
-          </button>
+          <Button className="inline-flex shrink-0 items-center gap-1 !px-2 !py-1 !text-xs" onClick={() => setAdding(true)}>
+            <MonGlyph id="plus" size={13} />
+            {t('codex.profileAdd')}
+          </Button>
         )}
         {!isSystem && !adding && (
           <button
-            className="text-subtle hover:text-danger text-[11px]"
+            className="text-subtle hover:text-danger inline-flex shrink-0 items-center gap-1 text-[11px]"
             title={t('codex.profileRemoveHint')}
             onClick={() => void removeProfile(active)}
           >
-            🗑 {t('codex.profileRemove')}
+            <MonGlyph id="x" size={12} />
+            {t('codex.profileRemove')}
           </button>
         )}
       </div>
 
       {adding && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <TextInput
             autoFocus
             value={name}
@@ -1067,7 +1370,7 @@ function ProfileRow() {
         </div>
       )}
 
-      <p className="text-subtle mt-1 text-[11px] leading-relaxed">
+      <p className="text-subtle text-[11px] leading-relaxed">
         {isSystem ? t('codex.profileSystemNote') : t('codex.profileOwnNote')}
       </p>
     </div>

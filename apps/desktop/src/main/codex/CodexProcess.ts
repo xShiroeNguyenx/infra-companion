@@ -65,6 +65,19 @@ export interface CodexProcessOptions {
   readonly configOverrides?: readonly string[]
 }
 
+/** Bối cảnh gửi kèm `thread/start` / `thread/resume` (cả hai đều nhận hai trường này — đã đối chiếu schema 0.154.0). */
+export interface CodexThreadContext {
+  readonly developerInstructions?: string
+  readonly config?: Record<string, unknown>
+}
+
+function threadContextParams(context: CodexThreadContext): Record<string, unknown> {
+  return {
+    ...(context.developerInstructions ? { developerInstructions: context.developerInstructions } : {}),
+    ...(context.config ? { config: context.config } : {}),
+  }
+}
+
 export interface CodexProcessEvents {
   /** State đã gộp đổi. */
   readonly onState: (state: CodexThreadState) => void
@@ -357,9 +370,15 @@ export class CodexProcess {
     return this.availableModels
   }
 
-  /** Mở thread mới. Trả `threadId`. */
-  async startThread(): Promise<string> {
-    const res = await this.request<Record<string, unknown>>('thread/start', {})
+  /**
+   * Mở thread mới. Trả `threadId`.
+   *
+   * `context` = chỉ dẫn + cấu hình MCP của app (`codexDeveloperInstructions` /
+   * `codexAppThreadConfig`). Thiếu nó thì Codex không biết mình đang ở trong app và không có
+   * đường tới host nào — hỏi về một server là nó đi soi chính máy này.
+   */
+  async startThread(context: CodexThreadContext = {}): Promise<string> {
+    const res = await this.request<Record<string, unknown>>('thread/start', threadContextParams(context))
     return this.adoptThread(res, 'thread/start')
   }
 
@@ -370,8 +389,10 @@ export class CodexProcess {
    * cần liệt kê (`thread/list`) rồi resume. Cố ý **không** lưu bản thứ hai vào vault: hai nguồn
    * sự thật cho cùng một thứ thì sớm muộn lệch nhau, mà bản của Codex mới là bản resume được.
    */
-  async resumeThread(threadId: string): Promise<string> {
-    const res = await this.request<Record<string, unknown>>('thread/resume', { threadId }, 30_000)
+  async resumeThread(threadId: string, context: CodexThreadContext = {}): Promise<string> {
+    // Phiên cũ cũng phải nhận lại bối cảnh: phiên mở từ trước bản này không có, và MCP server
+    // của app có thể đã bật/tắt từ lúc đó.
+    const res = await this.request<Record<string, unknown>>('thread/resume', { threadId, ...threadContextParams(context) }, 30_000)
     return this.adoptThread(res, 'thread/resume')
   }
 

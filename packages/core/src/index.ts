@@ -244,6 +244,14 @@ export type { CodexCandidate, CodexReadiness, CodexSource, ProbeInput, ProtocolC
 export { codexEnv } from './codex/env'
 export type { CodexEnvOptions } from './codex/env'
 export {
+  CODEX_APP_MCP_SERVER,
+  CODEX_APP_MCP_TOKEN_ENV,
+  codexAppThreadConfig,
+  codexDeveloperInstructions,
+  declineServerRequest,
+} from './codex/appContext'
+export type { CodexAppMcp } from './codex/appContext'
+export {
   CODEX_DEFAULT_PROFILE,
   buildLoginParams,
   isValidProfileName,

@@ -100,6 +100,25 @@ function readActivity(): McpActivityDto[] {
 let getMainWindow: () => BrowserWindow | null = () => null
 
 /**
+ * Token cho phiên Codex NHÚNG trong app (panel 🤖 Codex) — sinh mỗi lần app chạy, CHỈ nằm trong
+ * bộ nhớ, không bao giờ ghi xuống đĩa hay hiện ra. Nhờ nó phiên nhúng nối được vào server của app
+ * mà user không phải dán token (token user tạo chỉ còn bản băm nên app cũng không có để đưa).
+ * Đi tới Codex qua biến môi trường của tiến trình con, không qua đối số.
+ *
+ * Không mở thêm cửa nào: chỉ dùng được khi user đã BẬT MCP server, và cùng chịu mức chia sẻ theo
+ * host, bộ lọc chỉ-đọc, hộp duyệt như mọi client khác.
+ */
+const appToken = generateMcpToken()
+const appTokenHash = hashMcpToken(appToken)
+
+let appAccess: () => { url: string; token: string } | null = () => null
+
+/** Địa chỉ + token cho phiên Codex nhúng, hoặc `null` khi MCP server đang không chạy. */
+export function getAppMcpAccess(): { url: string; token: string } | null {
+  return appAccess()
+}
+
+/**
  * Cửa sổ CHÍNH — nơi duy nhất vẽ hộp hỏi (`PromptsHost` nằm trong `App`).
  *
  * KHÔNG lấy "cửa sổ đầu tiên" của `getAllWindows()`: monitor tách rời, bảng tunnel và nhân vật
@@ -192,9 +211,12 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null): () => vo
     instructions: MCP_INSTRUCTIONS,
     tools: MCP_TOOLS,
     callTool: createMcpToolRunner(backend),
-    // Đọc `settings` mỗi lần: tạo token mới là token cũ chết ngay, không cần khởi động lại cổng
-    verifyToken: (token) => verifyMcpToken(token, settings.tokenHash)
+    // Đọc `settings` mỗi lần: tạo token mới là token cũ chết ngay, không cần khởi động lại cổng.
+    // Token của phiên Codex nhúng là khoá thứ hai, sống theo lần chạy app.
+    verifyToken: (token) => verifyMcpToken(token, settings.tokenHash) || verifyMcpToken(token, appTokenHash)
   })
+
+  appAccess = () => (status.running ? { url: status.url, token: appToken } : null)
 
   const settingsDto = (): McpSettingsDto => ({
     enabled: settings.enabled,
