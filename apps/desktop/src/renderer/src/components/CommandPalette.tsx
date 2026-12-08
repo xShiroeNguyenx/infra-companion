@@ -112,7 +112,7 @@ export function CommandPalette({
   return (
     <div className="absolute inset-0 z-[60] flex items-start justify-center bg-black/50 pt-24" onMouseDown={onClose}>
       <div
-        className="border-edge-strong bg-elevated w-[560px] max-w-[90vw] overflow-hidden rounded-lg border shadow-2xl"
+        className="ui-dialog border-edge-strong bg-elevated w-[560px] max-w-[90vw] overflow-hidden rounded-lg border shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <input

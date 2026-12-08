@@ -794,7 +794,8 @@ export default function App() {
           {toasts.map((toast) => (
             <button
               key={toast.id}
-              className={`max-w-96 rounded border px-3 py-2 text-left text-xs shadow-lg ${
+              data-kind={toast.kind}
+              className={`ui-toast max-w-96 rounded border px-3 py-2 text-left text-xs shadow-lg ${
                 toast.kind === 'error'
                   ? 'border-danger/60 bg-danger/15 text-danger'
                   : 'border-edge-strong bg-elevated text-content'

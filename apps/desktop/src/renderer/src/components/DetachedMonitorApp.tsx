@@ -45,14 +45,14 @@ export function DetachedMonitorApp() {
         </span>
         <div className="flex shrink-0 items-center gap-1" style={NO_DRAG}>
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px]"
             title={t('monitor.reattach')}
             onClick={() => window.infra.monitor.closeDetached()}
           >
             ⧉ {t('monitor.reattachShort')}
           </button>
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px] font-medium"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px] font-medium"
             title={t('monitor.stop')}
             onClick={() => window.infra.monitor.stopAll()}
           >

@@ -73,7 +73,7 @@ export function HostMapModal({ onClose }: { onClose: () => void }) {
                     {t('hostmap.countDomains', { n: String(g.patterns.length) })}
                   </span>
                   <button
-                    className="border-edge-strong text-muted hover:bg-hover shrink-0 rounded border px-2 py-0.5 text-[11px]"
+                    className="ui-tbtn border-edge-strong text-muted hover:bg-hover shrink-0 rounded border px-2 py-0.5 text-[11px]"
                     onClick={() => {
                       setEditing(g)
                       setMode('edit')

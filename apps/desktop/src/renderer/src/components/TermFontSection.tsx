@@ -89,7 +89,7 @@ export function TermFontSection() {
           type="button"
           onClick={() => void rescan()}
           disabled={loading}
-          className="border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm disabled:opacity-50"
+          className="ui-tbtn border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm disabled:opacity-50"
           title={t('settings.fontRescan')}
         >
           {loading ? '…' : '↻'}
@@ -97,7 +97,7 @@ export function TermFontSection() {
         <button
           type="button"
           onClick={() => setTermFontFamily(TERM_FONT_DEFAULT)}
-          className="border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm"
+          className="ui-tbtn border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm"
           title={t('settings.termFontReset')}
         >
           ↺

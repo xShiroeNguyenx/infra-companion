@@ -323,7 +323,7 @@ function PaneButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       {...props}
-      className={`rounded border border-edge px-1.5 py-0.5 text-[11px] text-muted hover:bg-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-40 ${props.className ?? ''}`}
+      className={`ui-tbtn rounded border border-edge px-1.5 py-0.5 text-[11px] text-muted hover:bg-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-40 ${props.className ?? ''}`}
     />
   )
 }

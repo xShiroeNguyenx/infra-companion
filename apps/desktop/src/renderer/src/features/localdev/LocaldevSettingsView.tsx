@@ -70,7 +70,7 @@ export function LocaldevSettingsView() {
               />
               <button
                 onClick={() => void pickRoot()}
-                className="border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm"
+                className="ui-tbtn border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm"
                 title={t('localdev.openFolder')}
               >
                 …

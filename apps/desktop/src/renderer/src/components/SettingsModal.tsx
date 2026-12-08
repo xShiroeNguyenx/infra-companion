@@ -314,7 +314,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   return (
     // Màn hình Settings toàn cửa sổ (thay cho hộp thoại nhỏ trước đây): cột trái điều hướng nhóm,
     // phải là nội dung cuộn riêng — mỗi nhóm đủ chỗ, không còn chật như modal.
-    <div className="bg-app text-content absolute inset-0 z-50 flex flex-col">
+    <div className="ui-settings bg-app text-content absolute inset-0 z-50 flex flex-col">
       <header className="border-edge flex shrink-0 items-center justify-between border-b px-5 py-3">
         <h1 className="text-sm font-semibold">{t('settings.title')}</h1>
         <button
@@ -332,7 +332,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             <button
               key={item.id}
               onClick={() => setSection(item.id)}
-              className={`flex w-full items-center gap-2.5 rounded px-3 py-2 text-left text-sm ${
+              aria-current={section === item.id ? 'page' : undefined}
+              className={`ui-navrail-item flex w-full items-center gap-2.5 rounded px-3 py-2 text-left text-sm ${
                 section === item.id
                   ? 'bg-accent-soft/40 text-content font-medium'
                   : 'text-muted hover:bg-hover'
@@ -453,7 +454,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     {accentColor && (
                       <button
                         onClick={() => setAccentColor(null)}
-                        className="border-edge text-muted hover:bg-hover rounded border px-3 py-1.5 text-sm"
+                        className="ui-tbtn border-edge text-muted hover:bg-hover rounded border px-3 py-1.5 text-sm"
                       >
                         {t('settings.accentReset')}
                       </button>
@@ -487,14 +488,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     )}
                     <button
                       onClick={() => fileRef.current?.click()}
-                      className="border-edge text-muted hover:bg-hover flex-1 rounded border px-3 py-2 text-sm"
+                      className="ui-tbtn border-edge text-muted hover:bg-hover flex-1 rounded border px-3 py-2 text-sm"
                     >
                       {backgroundImage ? t('settings.bgChange') : t('settings.bgChoose')}
                     </button>
                     {backgroundImage && (
                       <button
                         onClick={() => setBackgroundImage(null)}
-                        className="border-edge text-muted hover:bg-hover hover:text-danger rounded border px-3 py-2 text-sm"
+                        className="ui-tbtn border-edge text-muted hover:bg-hover hover:text-danger rounded border px-3 py-2 text-sm"
                       >
                         {t('settings.bgRemove')}
                       </button>
@@ -517,7 +518,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     <button
                       onClick={() => void onAddUrl()}
                       disabled={fetchingUrl || !bgUrl.trim()}
-                      className="border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 py-2 text-sm disabled:opacity-50"
+                      className="ui-tbtn border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 py-2 text-sm disabled:opacity-50"
                     >
                       {fetchingUrl ? t('settings.bgUrlLoading') : t('settings.bgUrlAdd')}
                     </button>
@@ -859,7 +860,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   )}
                   <button
                     onClick={addAlias}
-                    className="border-edge text-muted hover:bg-hover w-full rounded border border-dashed px-2 py-1.5 text-xs"
+                    className="ui-tbtn border-edge text-muted hover:bg-hover w-full rounded border border-dashed px-2 py-1.5 text-xs"
                   >
                     + {t('settings.aliasAdd')}
                   </button>

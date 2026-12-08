@@ -204,12 +204,12 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
             // nên fleet nhiều host thì các host cuối TRÀN ra khỏi panel và không cách nào tới được.
             // Nhánh không-fluid không cần vì nó là con trực tiếp của `flex min-h-0 flex-1` ở App.
             'flex h-full min-h-0 w-full min-w-0 flex-1 flex-col select-none'
-          : 'border-edge bg-panel flex w-60 shrink-0 flex-col border-r select-none'
+          : 'ui-sidebar border-edge bg-panel flex w-60 shrink-0 flex-col border-r select-none'
       }
     >
       <div className="shrink-0 p-2">
         <div className="flex items-center gap-1">
-          <label className="border-edge bg-input/80 focus-within:border-accent text-subtle flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 py-1.5">
+          <label className="ui-field border-edge bg-input/80 focus-within:border-accent text-subtle flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 py-1.5">
             <SearchIcon />
             <input
               value={query}
@@ -539,7 +539,7 @@ function SidebarBlock({
   return (
     <div className="mb-2">
       <button
-        className={`flex w-full items-center gap-1 rounded-md px-1 py-1 text-left ${
+        className={`ui-side-head flex w-full items-center gap-1 rounded-md px-1 py-1 text-left ${
           meta.tinted ? 'hover:bg-warning/10' : 'hover:bg-hover'
         }`}
         onClick={onToggle}
@@ -620,7 +620,7 @@ function HostRow({
         : 'bg-danger'
   return (
     <div
-      className="group hover:bg-hover flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5"
+      className="ui-side-row group hover:bg-hover flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5"
       onClick={openHost}
       title={`${host.username ?? '(group)'}@${host.hostname}:${host.port}${host.jumpChain?.length ? ` (qua ${host.jumpChain.length} jump)` : ''}${
         watch ? `\n${watch.ok ? `✓ ${t('watcher.up', { ms: watch.latencyMs ?? 0 })}` : `✗ ${t('watcher.down')}`}` : ''

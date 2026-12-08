@@ -69,7 +69,7 @@ export function SitesPanel() {
               />
               <button
                 onClick={() => void pick()}
-                className="border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm"
+                className="ui-tbtn border-edge text-muted hover:bg-hover shrink-0 rounded border px-3 text-sm"
               >
                 …
               </button>
@@ -195,7 +195,7 @@ export function SiteRow({ site, onDelete }: { site: LdSiteDto; onDelete?: () => 
         )}
         <div className="flex shrink-0 items-center gap-1 opacity-0 group-hover:opacity-100">
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
             title={t('localdev.site.open')}
             onClick={() => window.infra.localdev.siteOpen(site.id)}
           >
@@ -203,7 +203,7 @@ export function SiteRow({ site, onDelete }: { site: LdSiteDto; onDelete?: () => 
           </button>
           {noPortUseful && (
             <button
-              className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+              className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
               title={t('localdev.site.openNoPort')}
               onClick={() => void openSiteNoPort(site.id)}
             >
@@ -211,21 +211,21 @@ export function SiteRow({ site, onDelete }: { site: LdSiteDto; onDelete?: () => 
             </button>
           )}
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
             title={t('localdev.site.edit')}
             onClick={() => setEditing((v) => !v)}
           >
             ✎
           </button>
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
             title={t('localdev.site.terminal')}
             onClick={() => void openSiteShell(site.id)}
           >
             ⌨
           </button>
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
             title={t('localdev.site.openFolder')}
             onClick={() => window.infra.localdev.openFolder('site', site.id)}
           >
@@ -468,7 +468,7 @@ function SiteDbBlock({ site }: { site: LdSiteDto }) {
             </code>
             {isPass && (
               <button
-                className="border-edge-strong text-muted hover:bg-hover shrink-0 rounded border px-1.5 text-[10px]"
+                className="ui-tbtn border-edge-strong text-muted hover:bg-hover shrink-0 rounded border px-1.5 text-[10px]"
                 title={reveal ? t('localdev.db.hide') : t('localdev.db.reveal')}
                 onClick={() => setReveal((v) => !v)}
               >
@@ -476,7 +476,7 @@ function SiteDbBlock({ site }: { site: LdSiteDto }) {
               </button>
             )}
             <button
-              className="border-edge-strong text-muted hover:bg-hover shrink-0 rounded border px-1.5 text-[10px]"
+              className="ui-tbtn border-edge-strong text-muted hover:bg-hover shrink-0 rounded border px-1.5 text-[10px]"
               title={t('localdev.db.copy')}
               onClick={() => void navigator.clipboard.writeText(value)}
             >

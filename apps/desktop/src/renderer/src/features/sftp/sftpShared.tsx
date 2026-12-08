@@ -154,7 +154,7 @@ export function TransferArrows({
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-1.5">
       <button
-        className="border-edge-strong text-content hover:bg-hover rounded border px-2 py-1 text-sm disabled:opacity-40"
+        className="ui-tbtn border-edge-strong text-content hover:bg-hover rounded border px-2 py-1 text-sm disabled:opacity-40"
         title={t('sftp.uploadTip')}
         disabled={!canUpload}
         onClick={onUpload}
@@ -162,7 +162,7 @@ export function TransferArrows({
         →
       </button>
       <button
-        className="border-edge-strong text-content hover:bg-hover rounded border px-2 py-1 text-sm disabled:opacity-40"
+        className="ui-tbtn border-edge-strong text-content hover:bg-hover rounded border px-2 py-1 text-sm disabled:opacity-40"
         title={t('sftp.downloadTip')}
         disabled={!canDownload}
         onClick={onDownload}
@@ -298,7 +298,7 @@ function QueueButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       {...props}
-      className="border-edge text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-1.5 text-[10px] leading-4"
+      className="ui-tbtn border-edge text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-1.5 text-[10px] leading-4"
     />
   )
 }

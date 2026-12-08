@@ -91,7 +91,7 @@ export function MonitorDock() {
           {/* Chỉ icon: header dock rộng 320px đã kín chữ "Đang theo dõi…" + 4 nút */}
           <MonitorAutoStartButton compact className="px-1.5 py-1" />
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-xs font-medium"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-xs font-medium"
             onClick={stop}
           >
             {t('monitor.stop')}

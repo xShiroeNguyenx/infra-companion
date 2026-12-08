@@ -740,7 +740,7 @@ function ThreadList() {
                 key={th.id}
                 disabled={busy}
                 onClick={() => void resumeThread(th)}
-                className="border-edge hover:border-edge-strong hover:bg-hover block w-full rounded border px-2.5 py-1.5 text-left disabled:opacity-50"
+                className="ui-tbtn border-edge hover:border-edge-strong hover:bg-hover block w-full rounded border px-2.5 py-1.5 text-left disabled:opacity-50"
               >
                 <p className="text-content truncate text-xs">{th.preview}</p>
                 <p className="text-subtle mt-0.5 truncate text-[10px]">

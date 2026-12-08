@@ -99,7 +99,7 @@ export function InventoryModal({ onClose, embedded }: { onClose?: () => void; em
               {t('inv.hostsPicked', { n: pickedIds.length })} ▾
             </Button>
             {pickerOpen && (
-              <div className="border-edge bg-elevated absolute top-full right-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded border p-1 shadow-xl">
+              <div className="ui-menu border-edge bg-elevated absolute top-full right-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded border p-1 shadow-xl">
                 {hosts.map((h) => (
                   <label key={h.id} className="hover:bg-hover flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs">
                     <input

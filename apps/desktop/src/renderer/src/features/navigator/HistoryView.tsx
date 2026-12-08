@@ -39,7 +39,7 @@ export function HistoryView() {
                 <button
                   key={entry.id}
                   type="button"
-                  className="border-edge bg-panel hover:bg-hover flex w-full min-w-0 items-center gap-3 rounded border px-3 py-2 text-left"
+                  className="ui-tile border-edge bg-panel hover:bg-hover flex w-full min-w-0 items-center gap-3 rounded border px-3 py-2 text-left"
                   title={t('sidebar.connectTo', { target: host?.label ?? entry.target })}
                   onClick={() => {
                     if (entry.hostId) void openSsh(entry.hostId)

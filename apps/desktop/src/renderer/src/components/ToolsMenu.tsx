@@ -103,7 +103,7 @@ export function ToolsMenu({
        Neo CẢ HAI mép vào hàng nút đáy (`relative` đặt ở hàng đó) → menu tự rộng bằng sidebar
        và không bao giờ tràn, ở cả hai phía, không phụ thuộc bề rộng cột hay số nút trong hàng.
        `left-2 right-2` để lề bằng `p-2` của hàng nút, cho menu thẳng cột với các nút bên dưới. */
-    <div className="border-edge-strong bg-elevated absolute bottom-9 left-2 right-2 z-50 flex max-h-[55vh] flex-col rounded-md border shadow-xl">
+    <div className="ui-menu border-edge-strong bg-elevated absolute bottom-9 left-2 right-2 z-50 flex max-h-[55vh] flex-col rounded-md border shadow-xl">
       <div className="border-edge shrink-0 border-b p-1.5">
         <input
           ref={inputRef}

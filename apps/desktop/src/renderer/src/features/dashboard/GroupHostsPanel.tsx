@@ -34,7 +34,7 @@ export function GroupHostsPanel({
         <button
           type="button"
           onClick={onBack}
-          className="border-edge text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-2 py-1 text-xs"
+          className="ui-tbtn border-edge text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-2 py-1 text-xs"
         >
           ← {t('dashboard.back')}
         </button>

@@ -64,7 +64,7 @@ export function ServicesPanel() {
     <div className="space-y-3">
       <div className="flex items-center justify-end">
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
           onClick={() => void stopAll()}
         >
           {t('localdev.stopAll')}
@@ -82,7 +82,7 @@ export function ServicesPanel() {
                 {list.filter((s) => s.state === 'running').length}/{list.length}
               </span>
               <button
-                className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px]"
+                className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px]"
                 disabled={busy !== null}
                 onClick={() => void (anyRunning ? act(groupId, 'stop') : act(groupId, 'start')).catch(() => {})}
                 title={anyRunning ? t('localdev.svc.stop') : t('localdev.svc.start')}
@@ -140,14 +140,14 @@ function ServiceRow({
       )}
       <div className="flex shrink-0 items-center gap-1 opacity-0 group-hover:opacity-100">
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
           disabled={busy !== null}
           onClick={() => void onAct(svc.id, running ? 'stop' : 'start')}
         >
           {running ? '⏹' : '▶'}
         </button>
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
           disabled={busy !== null}
           onClick={() => void onAct(svc.id, 'restart')}
           title={t('localdev.svc.restart')}
@@ -155,7 +155,7 @@ function ServiceRow({
           ↻
         </button>
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 text-[11px]"
           onClick={onLog}
         >
           📜

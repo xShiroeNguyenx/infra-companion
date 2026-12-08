@@ -5,6 +5,22 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.7.1] — 2026-12-08
+
+### Changed
+
+- **The Neon colour mode now covers the whole app.** In 0.7.0 it styled the Dashboard, *All features*, the terminal frame and the dialogs, while the rest kept the plain Dark look. Now these parts are Neon too:
+  - the host column of the *Infra default* layout, with a highlight on the host under the mouse;
+  - the Navigator menu, where the open page has a glowing bar, and its pages;
+  - the status bar at the bottom of the window;
+  - the Settings page, where the selected choice in each row (layout, colour mode, language…) glows;
+  - drop-down menus such as *Run snippet* and the host and group `⋯` menus;
+  - the outline buttons inside the tools, the column headers and row highlight of tables such as *Processes* and *Docker*, and clickable cards such as *History*;
+  - the command palette, the command history and the notifications in the corner. An error notification keeps its red and glows red.
+
+  Dark and Light look the same as before.
+- **The Navigator menu uses line icons instead of emoji**, in every colour mode. They are the same icons as the Workbench icon bar, so the two layouts match. The open page's icon takes the accent colour.
+
 ## [0.7.0] — 2026-12-07
 
 ### Changed

@@ -47,7 +47,7 @@ export function StatusBar() {
   }
 
   return (
-    <div className="border-edge bg-panel text-subtle flex h-6 shrink-0 items-center justify-between border-t px-3 text-[11px] select-none">
+    <div className="ui-statusbar border-edge bg-panel text-subtle flex h-6 shrink-0 items-center justify-between border-t px-3 text-[11px] select-none">
       <span className="truncate">{info}</span>
       <span className="flex items-center gap-3">
         {/* Theme Workbench: panel đáy KHÔNG có cách nào tự lộ ra — mặc định nó đóng, và chỗ bật duy

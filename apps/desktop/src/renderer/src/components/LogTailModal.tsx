@@ -185,7 +185,7 @@ export function LogTailModal({ onClose, embedded }: { onClose?: () => void; embe
               <span className="text-subtle">▾</span>
             </button>
             {pickerOpen && (
-              <div className="border-edge bg-elevated absolute top-full left-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded border p-1 shadow-xl">
+              <div className="ui-menu border-edge bg-elevated absolute top-full left-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded border p-1 shadow-xl">
                 <div className="text-subtle px-2 py-1 text-[10px] leading-relaxed">{t('tail.multiHint')}</div>
                 {hosts.map((h) => (
                   <label key={h.id} className="hover:bg-hover flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs">

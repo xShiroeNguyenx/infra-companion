@@ -822,7 +822,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
         suggest.items.length > 0 &&
         createPortal(
           <div
-            className="border-edge-strong bg-elevated fixed z-[200] max-h-60 w-80 overflow-y-auto rounded-md border py-1 text-xs shadow-2xl"
+            className="ui-menu border-edge-strong bg-elevated fixed z-[200] max-h-60 w-80 overflow-y-auto rounded-md border py-1 text-xs shadow-2xl"
             style={suggest.above ? { left: suggest.left, bottom: suggest.bottom } : { left: suggest.left, top: suggest.top }}
           >
             {suggest.items.map((a, i) => (
@@ -903,7 +903,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
       {/* F46: nút giải thích selection — cùng slot với thanh Tìm, Tìm mở thì nhường chỗ */}
       {hasSelection && !findOpen && (
         <button
-          className="border-edge-strong bg-elevated/95 text-content hover:bg-hover absolute top-2 right-3 z-30 rounded border px-2.5 py-1 text-xs shadow-lg"
+          className="ui-tbtn border-edge-strong bg-elevated/95 text-content hover:bg-hover absolute top-2 right-3 z-30 rounded border px-2.5 py-1 text-xs shadow-lg"
           onClick={() => {
             const selection = termRef.current?.getSelection().trim()
             if (selection) void useAiExplainStore.getState().explain(selection)
@@ -914,7 +914,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
       )}
 
       {findOpen && (
-        <div className="absolute top-2 right-3 z-30 flex items-center gap-1 rounded border border-edge-strong bg-elevated px-2 py-1 shadow-lg">
+        <div className="ui-menu absolute top-2 right-3 z-30 flex items-center gap-1 rounded border border-edge-strong bg-elevated px-2 py-1 shadow-lg">
           <input
             ref={findInputRef}
             value={findText}

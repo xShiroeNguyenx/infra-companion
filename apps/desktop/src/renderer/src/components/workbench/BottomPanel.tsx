@@ -107,7 +107,7 @@ export function BottomPanel() {
         {tab === 'monitor' && monitorActive && (
           <button
             type="button"
-            className="border-edge-strong text-muted hover:bg-hover mr-1 rounded border px-2 py-0.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover mr-1 rounded border px-2 py-0.5 text-[11px]"
             onClick={stopMonitor}
           >
             {t('monitor.stop')}

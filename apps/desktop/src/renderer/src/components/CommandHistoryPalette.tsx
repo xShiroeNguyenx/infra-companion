@@ -108,7 +108,7 @@ export function CommandHistoryPalette({ onClose }: { readonly onClose: () => voi
   return (
     <div className="absolute inset-0 z-[60] flex items-start justify-center bg-black/50 pt-24" onMouseDown={onClose}>
       <div
-        className="border-edge-strong bg-elevated w-[720px] max-w-[92vw] overflow-hidden rounded-lg border shadow-2xl"
+        className="ui-dialog border-edge-strong bg-elevated w-[720px] max-w-[92vw] overflow-hidden rounded-lg border shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <input

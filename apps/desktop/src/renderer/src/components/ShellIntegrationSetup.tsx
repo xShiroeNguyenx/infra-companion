@@ -69,7 +69,7 @@ export function ShellIntegrationSetup() {
           {copied ? `✓ ${t('shellSetup.copied')}` : `⧉ ${t('shellSetup.copy')}`}
         </button>
         <button
-          className="border-edge-strong text-muted hover:bg-hover hover:text-content rounded border px-2 py-1 text-[11px]"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover hover:text-content rounded border px-2 py-1 text-[11px]"
           aria-expanded={showScript}
           onClick={() => setShowScript((v) => !v)}
         >

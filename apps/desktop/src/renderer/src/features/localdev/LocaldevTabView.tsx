@@ -80,7 +80,7 @@ export function LocaldevTabView({ active }: { active: boolean }) {
               </button>
             )}
             <button
-              className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
+              className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
               onClick={() => void stopAll()}
             >
               {t('localdev.stopAll')}
@@ -88,7 +88,7 @@ export function LocaldevTabView({ active }: { active: boolean }) {
           </>
         )}
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
           onClick={() => setModal('localdev-settings')}
         >
           ⚙

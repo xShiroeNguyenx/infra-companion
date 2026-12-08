@@ -250,6 +250,151 @@
 :root[data-theme='neon'] {
   accent-color: var(--c-accent);
 }
+
+/* ── Lượt Neon 2: khung app + phần còn lại của các công cụ ─────────────────────────────────────
+   Cùng nguyên tắc với ui-field/ui-panel/ui-well: các hook dưới đây KHÔNG có style nền, chỉ có rule
+   Neon, nên Tối/Sáng giữ nguyên từng pixel. Bo góc chỉ đổi ở chỗ đang `rounded`/`rounded-md`. */
+
+/* Nút viền phụ viết tay (`ui-tbtn`) + nút mặc định của component Button: viền ngả tím, hover sáng */
+:root[data-theme='neon'] :is(.ui-tbtn, .ui-btn-default) {
+  border-color: color-mix(in srgb, var(--c-accent) 32%, var(--c-edge-strong));
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='neon'] .ui-tbtn:is([class~='rounded'], [class~='rounded-md']) {
+  border-radius: 0.5rem;
+}
+:root[data-theme='neon'] :is(.ui-tbtn, .ui-btn-default):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--c-accent) 75%, white);
+  background-color: color-mix(in srgb, var(--c-accent) 14%, transparent);
+  box-shadow: 0 0 12px -4px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+/* Menu / popover nổi (`ui-menu`): như một hộp thoại nhỏ */
+:root[data-theme='neon'] .ui-menu {
+  border-color: color-mix(in srgb, var(--c-accent) 45%, transparent);
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c-elevated) 88%, var(--c-accent)), var(--c-elevated) 60%);
+  box-shadow:
+    0 0 24px -6px color-mix(in srgb, var(--c-accent) 50%, transparent),
+    0 16px 32px -12px rgb(0 0 0 / 0.6);
+}
+:root[data-theme='neon'] .ui-menu:is([class~='rounded'], [class~='rounded-md']) {
+  border-radius: 0.625rem;
+}
+:root[data-theme='neon'] .ui-menu :is(button, a, [role='option']):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--c-accent) 18%, transparent);
+}
+/* Thẻ / dòng bấm được nền panel (`ui-tile`): chỉ sáng khi hover — danh sách dài, sáng cả loạt là nặng */
+:root[data-theme='neon'] .ui-tile {
+  border-color: color-mix(in srgb, var(--c-accent) 26%, var(--c-edge));
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c-panel) 90%, var(--c-accent)), var(--c-panel) 70%);
+}
+:root[data-theme='neon'] .ui-tile:is([class~='rounded'], [class~='rounded-md']) {
+  border-radius: 0.625rem;
+}
+:root[data-theme='neon'] .ui-tile:hover {
+  border-color: color-mix(in srgb, var(--c-accent) 65%, white);
+  box-shadow: 0 0 14px -5px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+/* Bảng của các công cụ: hàng tiêu đề ngả tím, dòng sáng nhẹ khi hover. Chọn theo phần tử vì bảng
+   nào cũng cần như nhau; `th` chứ không phải `tr` để thắng cả nền của tiêu đề dính (sticky). */
+:root[data-theme='neon'] thead th {
+  background-color: color-mix(in srgb, var(--c-panel) 84%, var(--c-accent));
+  color: color-mix(in srgb, var(--c-accent) 30%, var(--c-muted));
+}
+:root[data-theme='neon'] tbody tr:hover {
+  background-color: color-mix(in srgb, var(--c-accent) 9%, transparent);
+}
+/* Thanh trạng thái đáy: viền trên + gradient tím → hồng ở hai đầu */
+:root[data-theme='neon'] .ui-statusbar {
+  border-top-color: color-mix(in srgb, var(--c-accent) 40%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c-panel) 84%, var(--c-accent)),
+    var(--c-panel) 35%,
+    var(--c-panel) 65%,
+    color-mix(in srgb, var(--c-panel) 88%, var(--tone-pink))
+  );
+  box-shadow: 0 -6px 18px -12px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-statusbar button:hover {
+  color: #c4b5fd;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--c-accent) 80%, transparent);
+}
+/* Cột host của bố cục Infra + menu trái của Navigator: cùng nền với thanh dọc Workbench */
+:root[data-theme='neon'] :is(.ui-sidebar, .ui-navrail) {
+  border-right-color: color-mix(in srgb, var(--c-accent) 35%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c-panel) 84%, var(--c-accent)), var(--c-panel) 50%);
+  box-shadow: 6px 0 20px -14px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+:root[data-theme='neon'] .ui-side-row:hover {
+  background-color: color-mix(in srgb, var(--c-accent) 14%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--c-accent) 80%, white);
+}
+/* Tiêu đề khối Yêu thích giữ hover vàng của nó */
+:root[data-theme='neon'] .ui-side-head:not([class*='hover:bg-warning']):hover {
+  background-color: color-mix(in srgb, var(--c-accent) 12%, transparent);
+}
+/* Mục menu dọc (Navigator + cột trái Cài đặt). `!important` ở bóng vì nút Navigator đặt vạch accent
+   bằng style inline — viết lại vạch đó kèm quầng sáng. */
+:root[data-theme='neon'] .ui-navrail-item {
+  border-radius: 0.625rem;
+}
+:root[data-theme='neon'] .ui-navrail-item:hover:not([aria-current='page']) {
+  background-color: color-mix(in srgb, var(--c-accent) 12%, transparent);
+}
+:root[data-theme='neon'] .ui-navrail-item[aria-current='page'] {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c-accent) 38%, transparent), color-mix(in srgb, var(--c-accent) 8%, transparent));
+  color: #fff;
+  box-shadow:
+    inset 2px 0 0 color-mix(in srgb, var(--c-accent) 85%, white),
+    0 0 16px -6px color-mix(in srgb, var(--c-accent) 70%, transparent) !important;
+}
+/* Trang Cài đặt (toàn cửa sổ). Nút lựa chọn trong trang theo đúng một khuôn: đang chọn =
+   `border-accent`, chưa chọn = `border-edge` — bám theo hai class đó thay vì sửa từng nút. */
+:root[data-theme='neon'] .ui-settings {
+  background:
+    radial-gradient(1000px 300px at 75% 0, color-mix(in srgb, var(--c-accent) 14%, transparent), transparent 70%),
+    var(--c-app);
+}
+:root[data-theme='neon'] .ui-settings > header {
+  border-bottom-color: color-mix(in srgb, var(--c-accent) 30%, var(--c-edge));
+}
+:root[data-theme='neon'] .ui-settings nav {
+  border-right-color: color-mix(in srgb, var(--c-accent) 30%, var(--c-edge));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c-panel) 80%, var(--c-accent)), transparent 60%);
+}
+:root[data-theme='neon'] .ui-settings main button[class~='border'][class~='border-edge'] {
+  border-color: color-mix(in srgb, var(--c-accent) 28%, var(--c-edge));
+  border-radius: 0.625rem;
+  background-color: color-mix(in srgb, var(--c-panel) 90%, var(--c-accent));
+}
+:root[data-theme='neon'] .ui-settings main button[class~='border'][class~='border-edge']:hover {
+  border-color: color-mix(in srgb, var(--c-accent) 65%, white);
+}
+:root[data-theme='neon'] .ui-settings main button[class~='border-accent'] {
+  border-color: color-mix(in srgb, var(--c-accent) 85%, white);
+  border-radius: 0.625rem;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c-accent) 34%, transparent), color-mix(in srgb, var(--c-accent) 10%, transparent));
+  box-shadow: 0 0 18px -5px color-mix(in srgb, var(--c-accent) 75%, transparent);
+}
+/* Toast: thông tin = viền tím phát sáng; lỗi giữ màu đỏ của nó, chỉ thêm quầng đỏ */
+:root[data-theme='neon'] .ui-toast {
+  border-radius: 0.75rem;
+}
+:root[data-theme='neon'] .ui-toast:not([data-kind='error']) {
+  border-color: color-mix(in srgb, var(--c-accent) 50%, transparent);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c-elevated) 85%, var(--c-accent)), var(--c-elevated));
+  box-shadow:
+    0 0 20px -6px color-mix(in srgb, var(--c-accent) 60%, transparent),
+    0 10px 24px -10px rgb(0 0 0 / 0.6);
+}
+:root[data-theme='neon'] .ui-toast[data-kind='error'] {
+  box-shadow:
+    0 0 20px -6px color-mix(in srgb, var(--c-danger) 60%, transparent),
+    0 10px 24px -10px rgb(0 0 0 / 0.6);
+}
 /* Thanh đo: gradient từ mờ tới đậm theo màu ngưỡng (`--tone` đặt inline) */
 :root[data-theme='neon'] .ui-meter {
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 45%, transparent), var(--tone));

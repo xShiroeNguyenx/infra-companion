@@ -136,7 +136,7 @@ function RuntimeCard({
               {installLabel}
             </button>
             <button
-              className="border-edge-strong text-muted hover:bg-hover rounded border px-1.5 py-0.5 text-[11px]"
+              className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-1.5 py-0.5 text-[11px]"
               disabled={working}
               title={t('localdev.rt.install')}
               onClick={() => onInstall(true)}

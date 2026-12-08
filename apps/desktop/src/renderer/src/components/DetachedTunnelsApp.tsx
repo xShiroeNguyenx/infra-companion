@@ -48,7 +48,7 @@ export function DetachedTunnelsApp() {
         </span>
         <div className="flex shrink-0 items-center gap-1" style={NO_DRAG}>
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px]"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-[11px]"
             title={t('tunnel.reattach')}
             onClick={() => window.infra.tunnels.closeDetached()}
           >

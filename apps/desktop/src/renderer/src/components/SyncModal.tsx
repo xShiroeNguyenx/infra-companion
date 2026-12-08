@@ -464,7 +464,7 @@ export function SyncModal({ onClose }: { onClose: () => void }) {
                   <button
                     key={b}
                     type="button"
-                    className="border-edge-strong text-muted hover:bg-hover cursor-pointer rounded border px-2 py-1"
+                    className="ui-tbtn border-edge-strong text-muted hover:bg-hover cursor-pointer rounded border px-2 py-1"
                     onClick={() => {
                       setFormBackend(b)
                       setFormOpen(true)

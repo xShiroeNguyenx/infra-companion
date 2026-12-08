@@ -404,7 +404,7 @@ export function DiskUsageModal({
                     type="button"
                     disabled={busy}
                     onClick={() => void scan(entry.path)}
-                    className="border-edge bg-input hover:bg-hover hover:border-accent/60 relative mb-1 flex w-full items-center gap-2 overflow-hidden rounded border px-3 py-1.5 text-left"
+                    className="ui-tbtn border-edge bg-input hover:bg-hover hover:border-accent/60 relative mb-1 flex w-full items-center gap-2 overflow-hidden rounded border px-3 py-1.5 text-left"
                   >
                     {/* Thanh nền theo tỉ lệ — đọc bằng mắt nhanh hơn đọc con số */}
                     <span

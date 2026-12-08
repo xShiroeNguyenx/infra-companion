@@ -81,7 +81,7 @@ export function GroupMenuButton({
         // `whitespace-nowrap` gặp bản dịch dài sẽ nới menu ra ngoài mép cột. Chặn bề rộng
         // ở đây thì không bản dịch nào phá được layout.
         <div
-          className="border-edge-strong bg-elevated absolute top-full right-0 z-50 mt-0.5 max-w-52 min-w-36 rounded-md border py-1 shadow-xl"
+          className="ui-menu border-edge-strong bg-elevated absolute top-full right-0 z-50 mt-0.5 max-w-52 min-w-36 rounded-md border py-1 shadow-xl"
           onClick={(e) => e.stopPropagation()}
         >
           {onOpenAll && (

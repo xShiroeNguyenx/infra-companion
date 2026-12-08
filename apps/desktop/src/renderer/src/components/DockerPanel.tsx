@@ -861,7 +861,7 @@ export function DockerPanel() {
                               type="button"
                               onClick={() => setPrune(kind)}
                               title={dockerPruneCommand(kind, sudoHosts.has(hostId)) ?? undefined}
-                              className="border-edge text-muted hover:text-content hover:bg-hover cursor-pointer rounded border px-1.5 py-0.5 text-[10px]"
+                              className="ui-tbtn border-edge text-muted hover:text-content hover:bg-hover cursor-pointer rounded border px-1.5 py-0.5 text-[10px]"
                             >
                               📋 {t(PRUNE_LABEL[kind])}
                             </button>

@@ -29,14 +29,14 @@ export function MonitorTabView({ tab, active }: { tab: AppTab; active: boolean }
           📊 {t('monitor.watching', { n: monitors.length })}
         </span>
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
           title={t('monitor.toDock')}
           onClick={collapseToDock}
         >
           – {t('monitor.toDockShort')}
         </button>
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs"
           onClick={() => setModal('monitor')}
         >
           {t('monitor.tabConfig')}
@@ -44,7 +44,7 @@ export function MonitorTabView({ tab, active }: { tab: AppTab; active: boolean }
         <MonitorAutoStartButton className="px-2 py-1 text-xs" />
         {monitors.length > 0 && (
           <button
-            className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs font-medium"
+            className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-1 text-xs font-medium"
             onClick={stop}
           >
             {t('monitor.stop')}

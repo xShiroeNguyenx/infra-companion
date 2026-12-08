@@ -16,7 +16,7 @@ export function CompareModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       headerExtra={
         <button
-          className="border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-xs"
+          className="ui-tbtn border-edge-strong text-muted hover:bg-hover rounded border px-2 py-0.5 text-xs"
           onClick={() => {
             openCompareTab()
             onClose()

@@ -190,7 +190,7 @@ export function HighlightRulesSection() {
           <button
             onClick={add}
             disabled={rules.length >= MAX_HIGHLIGHT_RULES}
-            className="border-edge text-muted hover:bg-hover w-full rounded border border-dashed px-2 py-1.5 text-xs disabled:opacity-40"
+            className="ui-tbtn border-edge text-muted hover:bg-hover w-full rounded border border-dashed px-2 py-1.5 text-xs disabled:opacity-40"
           >
             + {t('hl.add')}
           </button>

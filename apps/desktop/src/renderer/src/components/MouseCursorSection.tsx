@@ -253,7 +253,7 @@ export function MouseCursorSection() {
                       hoverFileRef.current?.click()
                     }}
                     title={t('settings.cursorHoverSlot')}
-                    className="border-edge text-subtle bg-app hover:bg-hover flex size-9 shrink-0 items-center justify-center rounded border border-dashed"
+                    className="ui-tbtn border-edge text-subtle bg-app hover:bg-hover flex size-9 shrink-0 items-center justify-center rounded border border-dashed"
                   >
                     {c.hoverDataUrl ? (
                       <img src={c.hoverDataUrl} alt="" className="max-h-7 max-w-7" />

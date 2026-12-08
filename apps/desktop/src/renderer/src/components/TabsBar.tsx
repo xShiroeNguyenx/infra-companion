@@ -319,7 +319,7 @@ export function TabsBar() {
           ⚡
         </button>
         {snippetMenuOpen && (
-          <div className="border-edge-strong bg-elevated absolute top-8 right-0 z-50 min-w-48 rounded-md border py-1 shadow-xl">
+          <div className="ui-menu border-edge-strong bg-elevated absolute top-8 right-0 z-50 min-w-48 rounded-md border py-1 shadow-xl">
             {snippets.map((snippet) => (
               <button
                 key={snippet.id}
@@ -359,7 +359,7 @@ export function TabsBar() {
           </svg>
         </button>
         {menuOpen && (
-          <div className="border-edge-strong bg-elevated absolute top-8 right-1 z-50 min-w-48 rounded-md border py-1 shadow-xl">
+          <div className="ui-menu border-edge-strong bg-elevated absolute top-8 right-1 z-50 min-w-48 rounded-md border py-1 shadow-xl">
             {shells.map((shell) => (
               <button
                 key={shell.id}

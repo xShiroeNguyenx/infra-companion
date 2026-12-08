@@ -47,7 +47,7 @@ export function OpenInTabButton({
   return (
     <button
       type="button"
-      className="border-edge-strong text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-2 py-0.5 text-[11px] font-normal"
+      className="ui-tbtn border-edge-strong text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-2 py-0.5 text-[11px] font-normal"
       title={t('tabs.openInTabHint')}
       onClick={open}
     >

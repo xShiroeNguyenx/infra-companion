@@ -156,7 +156,7 @@ export function HostsView({ active }: { active: boolean }) {
             ⋯
           </Button>
           {moreOpen && (
-            <div className="border-edge-strong bg-elevated absolute top-full right-0 z-50 mt-1 min-w-52 rounded-md border py-1 shadow-xl">
+            <div className="ui-menu border-edge-strong bg-elevated absolute top-full right-0 z-50 mt-1 min-w-52 rounded-md border py-1 shadow-xl">
               <MoreItem label={t('menu.import')} onClick={() => void runImport()} close={() => setMoreOpen(false)} />
               <MoreItem label={t('menu.doImport')} onClick={() => setModal('do-import')} close={() => setMoreOpen(false)} />
               <MoreItem label={t('menu.clientImport')} onClick={() => setModal('client-import')} close={() => setMoreOpen(false)} />
@@ -474,7 +474,7 @@ function GroupDetail({
         <button
           type="button"
           onClick={onBack}
-          className="border-edge text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-2 py-1 text-xs"
+          className="ui-tbtn border-edge text-muted hover:bg-hover hover:text-content shrink-0 rounded border px-2 py-1 text-xs"
         >
           ← {t('hosts.title')}
         </button>
@@ -606,7 +606,7 @@ function HostRow({
     <div
       role="button"
       tabIndex={0}
-      className="group border-edge bg-panel hover:bg-hover flex cursor-pointer items-center gap-3 rounded border px-3 py-2"
+      className="ui-tile group border-edge bg-panel hover:bg-hover flex cursor-pointer items-center gap-3 rounded border px-3 py-2"
       style={color ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}
       onClick={openHost}
       onKeyDown={(e) => {

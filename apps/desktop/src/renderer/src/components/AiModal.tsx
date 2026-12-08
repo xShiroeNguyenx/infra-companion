@@ -294,7 +294,7 @@ export function AiModal({
           <div className="mx-auto w-full max-w-3xl">
             <div className="mb-2 flex justify-end">
               <button
-                className="border-edge-strong text-muted hover:bg-hover hover:text-content rounded border px-2 py-0.5 text-[11px]"
+                className="ui-tbtn border-edge-strong text-muted hover:bg-hover hover:text-content rounded border px-2 py-0.5 text-[11px]"
                 title={t('ai.configure')}
                 onClick={() => setShowSettings(true)}
               >

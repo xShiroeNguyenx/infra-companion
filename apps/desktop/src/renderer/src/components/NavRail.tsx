@@ -7,7 +7,7 @@ import { useUiStore, type NavSection } from '../stores/ui'
 import { useWorkspacesStore } from '../stores/workspaces'
 import { NAV_ITEM_BY_ID, goToSection, useNavMenu } from '../features/navigator/nav'
 import { BlockLayoutPanel } from './BlockLayoutPanel'
-import { GearIcon } from './icons'
+import { GearIcon, NavGlyph } from './icons'
 import { useT } from '../i18n'
 
 /**
@@ -57,7 +57,7 @@ export function NavRail() {
 
   return (
     <div
-      className={`border-edge bg-panel flex shrink-0 flex-col border-r select-none ${collapsed ? 'w-12' : 'w-52'}`}
+      className={`ui-navrail border-edge bg-panel flex shrink-0 flex-col border-r select-none ${collapsed ? 'w-12' : 'w-52'}`}
     >
       {/* Hàng đầu: tên app + ⚙ bố cục + nút thu/mở. Thu gọn thì chỉ còn nút `»` để mở lại —
           hộp cấu hình không có chỗ đứng trong 48px nên ⚙ cũng ẩn theo. */}
@@ -100,7 +100,7 @@ export function NavRail() {
         {items.map((item) => (
           <NavButton
             key={item.id}
-            icon={item.icon}
+            glyph={item.id}
             label={t(item.titleKey)}
             collapsed={collapsed}
             active={home && section === item.id}
@@ -114,8 +114,8 @@ export function NavRail() {
 
       {/* Hai lối ra quen tay của mọi app ghim ở đáy — không cuộn theo danh sách mục. */}
       <div className="border-edge space-y-0.5 border-t px-1.5 py-1">
-        <NavButton icon="⚙" label={t('settings.title')} collapsed={collapsed} onClick={() => setModal('settings')} />
-        <NavButton icon="❓" label={t('help.title')} collapsed={collapsed} onClick={() => setModal('help')} />
+        <NavButton glyph="settings" label={t('settings.title')} collapsed={collapsed} onClick={() => setModal('settings')} />
+        <NavButton glyph="help" label={t('help.title')} collapsed={collapsed} onClick={() => setModal('help')} />
       </div>
     </div>
   )
@@ -162,7 +162,7 @@ function NavLayoutPanel({ onClose }: { readonly onClose: () => void }) {
 }
 
 function NavButton({
-  icon,
+  glyph,
   label,
   collapsed,
   active = false,
@@ -170,7 +170,8 @@ function NavButton({
   dot,
   onClick
 }: {
-  readonly icon: string
+  /** Id của icon nét (NavGlyph) — cùng bộ icon với thanh dọc của theme Workbench. */
+  readonly glyph: string
   readonly label: string
   readonly collapsed: boolean
   readonly active?: boolean
@@ -187,14 +188,18 @@ function NavButton({
       title={collapsed ? label : undefined}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex w-full items-center rounded py-1.5 text-left text-xs ${
+      className={`ui-navrail-item relative flex w-full items-center rounded py-1.5 text-left text-xs ${
         collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
       } ${active ? 'bg-accent-soft/40 text-content font-medium' : 'text-muted hover:bg-hover hover:text-content'}`}
       // Vạch accent bên trái thay cho viền: viền làm nút rộng thêm 2px và cả cột giật khi đổi mục
       style={active ? { boxShadow: 'inset 2px 0 0 var(--c-accent)' } : undefined}
     >
-      <span className="relative w-5 shrink-0 text-center text-sm leading-none">
-        {icon}
+      <span
+        className="relative flex w-5 shrink-0 justify-center leading-none"
+        // Icon mục chưa chọn ngả chút accent như thanh dọc Workbench — icon nét xám trông chết
+        style={active ? { color: 'var(--c-accent)' } : { color: 'color-mix(in srgb, var(--c-accent) 55%, var(--c-muted))' }}
+      >
+        <NavGlyph id={glyph} size={16} />
         {dot && <span className={`absolute -top-0.5 -right-0.5 size-1.5 rounded-full ${dot}`} />}
       </span>
       {!collapsed && (
