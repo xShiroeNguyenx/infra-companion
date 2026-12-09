@@ -117,6 +117,8 @@ export const IPC = {
   NET_DNS: 'net:dns',
   NET_PORT: 'net:port',
   NET_SCAN: 'net:scan',
+  NET_TRACE: 'net:trace',
+  NET_HTTP: 'net:http',
   NET_FETCH_IMAGE: 'net:fetchImage',
 
   MONITOR_START: 'monitor:start',

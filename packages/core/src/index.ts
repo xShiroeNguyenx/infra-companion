@@ -21,6 +21,7 @@ export type { ExecStreamOptions, StreamHandle } from './connection/execStream'
 export type { ExecOnceOptions, ExecOnceResult } from './connection/execOnce'
 export { ping, dnsLookup, checkPort, scanCommonPorts, fetchImageAsDataUrl, normalizeImageUrl } from './nettools/netTools'
 export type { PingResult, DnsResult, PortScanEntry } from './nettools/netTools'
+export { traceroute, parseTraceroute, httpQuickCheck, toHttpUrl, isSafeHostArg } from './nettools/trace'
 export {
   assertSafeHostPattern,
   assertSafeIpLiteral,

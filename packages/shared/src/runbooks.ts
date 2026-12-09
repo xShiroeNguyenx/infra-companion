@@ -242,3 +242,59 @@ export function sanitizeRunbook(raw: unknown): Runbook | null {
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {})
   }
 }
+
+/**
+ * Mọi lệnh của một variant thành MỘT khối để chép (nút "Chép toàn bộ"): mỗi bước có dòng chú
+ * thích `# n. tiêu đề` để dán vào terminal vẫn chạy được (shell bỏ qua dòng `#`), bước không có
+ * lệnh bị bỏ. Biến đã điền thì thay, chưa điền giữ `{{x}}`.
+ */
+export function variantScript(variant: RunbookVariant, values: Record<string, string>): string {
+  const blocks: string[] = []
+  variant.steps.forEach((s, i) => {
+    if (!s.command) return
+    blocks.push(`# ${i + 1}. ${s.title.replace(/\r?\n/g, ' ')}\n${fillVars(s.command, values)}`)
+  })
+  return blocks.join('\n\n')
+}
+
+/** Sổ tay (một variant) thành Markdown để dán vào wiki / ticket. */
+export function runbookToMarkdown(rb: Runbook, variant: RunbookVariant, values: Record<string, string>): string {
+  const out: string[] = [`# ${rb.title}`]
+  if (variant.label) out.push('', `_${variant.label}_`)
+  if (rb.summary) out.push('', rb.summary)
+  if (rb.tags.length > 0) out.push('', rb.tags.map((t) => `\`${t}\``).join(' '))
+  if (rb.warnings.length > 0) out.push('', '> **⚠**', ...rb.warnings.map((w) => `> - ${w}`))
+  variant.steps.forEach((s, i) => {
+    out.push('', `## ${i + 1}. ${s.title}${s.danger ? ' ⚠' : ''}`)
+    if (s.command) {
+      // Lệnh chứa ``` thì rào dài hơn để khối code không bị đóng giữa chừng.
+      const longest = Math.max(2, ...Array.from(s.command.matchAll(/`+/g), (m) => m[0].length))
+      const fence = '`'.repeat(longest + 1)
+      out.push('', `${fence}bash`, fillVars(s.command, values), fence)
+    }
+    if (s.note) out.push('', s.note)
+  })
+  return out.join('\n') + '\n'
+}
+
+/**
+ * Sổ tay liên quan: cùng nhóm trước, rồi theo số tag trùng; bỏ chính nó và sổ không có gì chung.
+ * Thứ tự ổn định (giữ thứ tự gốc khi bằng điểm) để danh sách không nhảy mỗi lần render.
+ */
+export function relatedRunbooks<T extends Runbook>(rb: Runbook, list: readonly T[], max = 4): T[] {
+  const tags = new Set(rb.tags.map((t) => t.toLowerCase()))
+  return list
+    .map((other, index) => {
+      const shared = other.tags.reduce((n, t) => n + (tags.has(t.toLowerCase()) ? 1 : 0), 0)
+      return { other, index, score: (other.category === rb.category ? 100 : 0) + shared }
+    })
+    .filter((x) => x.other.id !== rb.id && x.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, max)
+    .map((x) => x.other)
+}
+
+/** Danh sách "gần đây": đưa `id` lên đầu, bỏ trùng, giữ tối đa `max`. */
+export function pushRecent(list: readonly string[], id: string, max = 10): string[] {
+  return [id, ...list.filter((x) => x !== id)].slice(0, max)
+}

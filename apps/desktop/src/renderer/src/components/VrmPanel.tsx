@@ -123,14 +123,6 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
   const stageRef = useRef<VrmStage | null>(null)
   /** Bản state của `stageRef` — xem chú thích ở chỗ gán. */
   const [stageReady, setStageReady] = useState<VrmStage | null>(null)
-  /**
-   * Đã từng dựng xong ít nhất một nhân vật trong phiên này.
-   *
-   * KHÁC `stageReady`: cái đó bị xoá lúc dọn stage cũ, nên trong lúc **đổi model** nó là `null` và
-   * panel sẽ rơi về chế độ có khung — kéo theo effect dọn lớp nổi đóng mất bảng cài đặt. Cờ này
-   * chỉ bật, không tắt, nên đổi model là chuyện xảy ra "tại chỗ".
-   */
-  const [everLoaded, setEverLoaded] = useState(false)
   const [models, setModels] = useState<VrmModelDto[]>([])
   const [settings, setSettings] = useState<VrmSettingsDto | null>(null)
   /**
@@ -272,7 +264,6 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
         // State song song với ref: hook chuyển động cần BIẾT LÚC NÀO stage sẵn sàng, mà gán ref
         // không kích hoạt render nên nó sẽ mãi thấy `null`
         setStageReady(stage)
-        setEverLoaded(true)
         setStageAspect(stage.aspect)
         setExpressions(stage.listExpressions())
         const loaded = stage.listParts()
@@ -626,14 +617,17 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
        * đang nạp, lỗi, mất file) — chữ trên nền trong suốt đè lên Dashboard thì không đọc nổi.
        */
       /**
-       * ⚠️ `loading` VẪN tính là chromeless **khi đã từng có nhân vật**.
+       * ⚠️ `loading` cũng tính là chromeless — cả lần nạp ĐẦU lẫn lúc đổi model.
        *
-       * Trước đây đổi model làm `load` về `loading` → `chromeless` false một nhịp → effect dọn lớp
-       * nổi **đóng luôn bảng cài đặt** (user chụp được: chọn model khác thì bảng biến mất). Nay chỉ
-       * lần nạp ĐẦU (chưa có `stageReady`) mới rơi về khung có nền; đổi model giữ nguyên bảng, chỉ
-       * hiện vòng xoay tại chỗ.
+       * Đổi model: `chromeless` false một nhịp là effect dọn lớp nổi **đóng luôn bảng cài đặt**
+       * (user chụp được: chọn model khác thì bảng biến mất).
+       *
+       * Lần nạp đầu: bản trước rơi về khung có nền `w-80` với chữ "Đang nạp model…" + thanh tiến độ,
+       * mà khung đó còn xếp nối đuôi cả bảng công tắc bên dưới — user thấy một **khung dài từ trên
+       * xuống** hiện ra rồi mới tới nhân vật, và xin bỏ hẳn. Nay chỉ còn vòng xoay đứng đúng chỗ
+       * nhân vật sắp hiện.
        */
-      chromeless={!!active && !active.missing && (load.kind === 'ready' || (load.kind === 'loading' && everLoaded))}
+      chromeless={!!active && !active.missing && (load.kind === 'ready' || load.kind === 'loading')}
       hideFrame={!active}
       overlay={
         !active ? (
@@ -644,27 +638,17 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
             error={load.kind === 'error' ? load.message : null}
           />
         ) : load.kind === 'loading' ? (
-          everLoaded ? (
-            /**
-             * ĐỔI model: vòng xoay nhỏ **tại chỗ**, không thanh tiến độ và không nền.
-             *
-             * Nhân vật cũ vừa bị dọn nên chỗ này trống; một thanh tiến độ rộng ở đây trông như
-             * app đang dựng lại từ đầu, mà thật ra chỉ là thay người. Vòng xoay nói đúng mức đó.
-             */
-            <div className="flex items-center justify-center">
-              <span
-                className="border-accent/70 size-8 animate-spin rounded-full border-2 border-t-transparent"
-                title="Đang nạp trợ lý ảo mới…"
-              />
-            </div>
-          ) : (
-            <div className="text-subtle flex flex-col items-center justify-center gap-2 text-xs">
-              <span>Đang nạp model…</span>
-              <div className="bg-edge h-1 w-32 overflow-hidden rounded-full">
-                <div className="bg-accent h-full transition-all" style={{ width: `${Math.round(load.ratio * 100)}%` }} />
-              </div>
-            </div>
-          )
+          /**
+           * Đang nạp (lần đầu hoặc đổi model): CHỈ một vòng xoay tại chỗ, không chữ, không nền, không
+           * thanh tiến độ — panel đang ở chế độ không khung, chữ trên nền trong suốt đè lên Dashboard
+           * thì không đọc nổi. Tiến độ % vẫn có ở tooltip cho ai cần.
+           */
+          <div className="flex items-center justify-center">
+            <span
+              className="border-accent/70 size-8 animate-spin rounded-full border-2 border-t-transparent"
+              title={`Đang nạp trợ lý ảo… ${Math.round(load.ratio * 100)}%`}
+            />
+          </div>
         ) : load.kind === 'error' ? (
           <div className="text-danger p-3 text-center text-xs">{load.message}</div>
         ) : active.missing ? (
@@ -1065,13 +1049,15 @@ function VrmStageShell({
    */
   const settingsRequested = useUiStore((s) => s.vrmSettingsRequested)
   useEffect(() => {
-    if (!settingsRequested || !chromeless) return
+    // `stageAspect` có = nhân vật đã hiện và đo được bề ngang thật: nay panel không khung ngay từ
+    // lúc đang nạp, nên phải chờ thêm cái này thì khe giữa khung cài đặt mới tính đúng
+    if (!settingsRequested || !chromeless || stageAspect === null) return
     setShowSettings(true)
     setMenu(null)
     setToolRing(null)
     setSide(null)
     useUiStore.getState().setVrmSettingsRequested(false)
-  }, [settingsRequested, chromeless])
+  }, [settingsRequested, chromeless, stageAspect])
 
   /**
    * ==== GỢI Ý THAO TÁC — nhân vật tự kể lúc rảnh ====

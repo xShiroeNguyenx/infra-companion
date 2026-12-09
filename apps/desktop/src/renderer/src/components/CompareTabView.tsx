@@ -1,4 +1,5 @@
 import { CompareView } from './CompareView'
+import { CompareHeading } from './CompareModal'
 import { useT } from '../i18n'
 
 /**
@@ -10,9 +11,10 @@ export function CompareTabView({ active }: { active: boolean }) {
   return (
     <div className={`bg-app absolute inset-0 flex flex-col ${active ? '' : 'hidden'}`}>
       <div className="border-edge bg-panel flex shrink-0 items-center gap-2 border-b px-4 py-2">
-        <span className="text-content text-sm font-medium">🔍 {t('compare.title')}</span>
+        <span className="text-content text-sm font-medium">🔍 {t('compare.heading')}</span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
+        <CompareHeading />
         <CompareView />
       </div>
     </div>

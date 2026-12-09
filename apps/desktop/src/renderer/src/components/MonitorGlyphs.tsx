@@ -50,6 +50,9 @@ export type MonGlyphId =
   | 'globe'
   | 'pen'
   | 'trash'
+  | 'shield'
+  | 'book'
+  | 'star'
 
 const dot = (cx: number, cy: number, r = 1.1): ReactNode => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
 
@@ -280,7 +283,20 @@ const PATHS: Record<MonGlyphId, ReactNode> = {
       <path d="M6.5 7l1 12.5h9l1-12.5" />
       <path d="M10.5 11v5M13.5 11v5" />
     </>
-  )
+  ),
+  shield: (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z" />
+      <path d="m8.8 12 2.3 2.3 4.3-4.6" />
+    </>
+  ),
+  book: (
+    <>
+      <path d="M4.5 5.5c2.6-1.2 5.1-1.2 7.5 0v14c-2.4-1.2-4.9-1.2-7.5 0z" />
+      <path d="M19.5 5.5c-2.6-1.2-5.1-1.2-7.5 0v14c2.4-1.2 4.9-1.2 7.5 0z" />
+    </>
+  ),
+  star: <path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" />
 }
 
 export function MonGlyph({ id, size = 16, className = '' }: { readonly id: MonGlyphId; readonly size?: number; readonly className?: string }) {

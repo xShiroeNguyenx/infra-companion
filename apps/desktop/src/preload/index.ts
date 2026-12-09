@@ -281,6 +281,8 @@ const api: InfraApi = {
     dns: (host) => ipcRenderer.invoke(IPC.NET_DNS, host),
     portCheck: (host, port) => ipcRenderer.invoke(IPC.NET_PORT, host, port),
     scan: (host) => ipcRenderer.invoke(IPC.NET_SCAN, host),
+    traceroute: (host) => ipcRenderer.invoke(IPC.NET_TRACE, host),
+    http: (input) => ipcRenderer.invoke(IPC.NET_HTTP, input),
     fetchImage: (url) => ipcRenderer.invoke(IPC.NET_FETCH_IMAGE, url)
   },
   monitor: {

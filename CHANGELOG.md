@@ -5,6 +5,28 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.9.1] — 2026-12-09
+
+### Changed
+
+- **The 3D character no longer opens in a tall panel while it loads.** The first time it loads, the app used to show a framed panel with "Loading model…", a progress bar and the settings underneath, and only then the character. Now only a small spinner appears where the character will stand, the same as when you switch to another character. Hover over the spinner to see the progress.
+- **New look for the Fleet security check, in the popup and in its tab.** Machines are picked from a larger list that shows each machine's address, group and, when the uptime watcher is on, whether it is online. You can search by name or address and filter by group or to online machines only, and "Select all" and "Select none" apply only to the machines on screen. After a scan, a summary row counts the machines scanned, the machines with findings, the clean ones and the ones that could not be scanned. Results can be shown as cards or as a table and sorted by severity, score or name. In the table, click a row to see its findings and the runbook for each one.
+- **New look for Runbooks, in the popup and in its tab.** The left column lists the categories with how many runbooks each has, plus "My runbooks", and below them the runbooks of the chosen category. You can also switch to **Favorites** (press the star on a runbook) or **Recent** (the last runbooks you opened). Each step can be folded away, and its Copy and Send buttons sit next to the command. A column on the right shows the runbook's details, quick actions and related runbooks on the same topic. When the window is narrow, that column is hidden and its actions move into the buttons next to the title.
+- **Copy all commands, or copy the runbook as Markdown.** "Copy all commands" puts every command of the variant you are viewing on the clipboard, each with a `# n. step` comment line, using the values you filled in. If one of the steps is marked dangerous, the app asks first. "Copy as Markdown" copies the whole runbook, with its warnings, steps and notes, to paste into a wiki or a ticket.
+- **New look for the Network Toolbox, with three more tools.** The host box, a Run button and six tool tiles are now at the top, and the results appear in a panel below with quick targets (`1.1.1.1`, `8.8.8.8`, `example.com`, `localhost`) and the hosts you tried last. The new tools are:
+  - **Traceroute**, which shows every hop with its address and times.
+  - **HTTP check**, which does one GET without following redirects and shows the status code, the time and how many days the HTTPS certificate has left.
+  - **Port check**, which tests a single TCP port.
+
+  Every tool runs from your computer, and nothing is saved. On Linux without `traceroute`, the app uses `tracepath`; if neither command is installed, it says so.
+- **New look for Compare config, in the popup and in its tab.** It now goes in three steps: select hosts, file path, compare.
+  - **Select hosts:** quick-pick chips for groups and workspaces, a host list you can search and show as a grid or a list, and a summary and tips on the side.
+  - **File path:** the path to compare, with recent paths, and a card for each view mode.
+  - **Compare:** a header shows the hosts, the file and the view mode, with "Read again" and "Reconfigure". You can switch between Baseline, Group and Columns without reading the files again.
+  - **Baseline view:** pick a server to compare with the baseline and see both files side by side with line numbers. A summary shows how many lines changed, were added or were removed, with the list of differing lines (click one to jump to it). You can also copy the diff or the file of either server.
+
+---
+
 ## [0.9.0] — 2026-12-09
 
 ### Changed

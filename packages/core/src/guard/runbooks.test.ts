@@ -12,6 +12,11 @@ import {
   sanitizeRunbook,
   searchRunbooks,
   variantVars,
+  variantScript,
+  runbookToMarkdown,
+  relatedRunbooks,
+  pushRecent,
+  type Runbook,
   type RunbookStep
 } from '@infra/shared'
 
@@ -150,5 +155,62 @@ describe('RUNBOOK_LIBRARY', () => {
     expect(rb.variants.map((v) => v.id)).toEqual(['iptables', 'firewalld', 'ufw', 'nft'])
     const restart = rb.variants[0]!.steps.find((st) => st.command?.includes('systemctl restart iptables'))
     expect(restart?.danger).toBe(true)
+  })
+})
+
+describe('runbook export helpers', () => {
+  const rb: Runbook = {
+    id: 'rb1',
+    title: 'Whitelist IP',
+    category: 'firewall',
+    tags: ['iptables', 'whitelist'],
+    summary: 'Allow one IP.',
+    warnings: ['Keep a second SSH session open'],
+    variants: [
+      {
+        id: 'v1',
+        label: 'iptables',
+        steps: [
+          { title: 'Look', command: 'iptables -L INPUT -n' },
+          { title: 'Read the docs' },
+          { title: 'Add', command: 'iptables -I INPUT -s {{ip}} -j ACCEPT', note: 'Live, not saved.', danger: true }
+        ]
+      }
+    ],
+    builtin: true
+  }
+  const v = rb.variants[0]!
+
+  test('variantScript numbers steps, skips text-only ones, fills variables', () => {
+    expect(variantScript(v, { ip: '203.0.113.10' })).toBe(
+      '# 1. Look\niptables -L INPUT -n\n\n# 3. Add\niptables -I INPUT -s 203.0.113.10 -j ACCEPT'
+    )
+    expect(variantScript(v, {})).toContain('{{ip}}')
+  })
+
+  test('runbookToMarkdown has title, warnings, fenced commands and notes', () => {
+    const md = runbookToMarkdown(rb, v, { ip: '203.0.113.10' })
+    expect(md.startsWith('# Whitelist IP\n')).toBe(true)
+    expect(md).toContain('> - Keep a second SSH session open')
+    expect(md).toContain('## 3. Add ⚠')
+    expect(md).toContain('```bash\niptables -I INPUT -s 203.0.113.10 -j ACCEPT\n```')
+    expect(md).toContain('Live, not saved.')
+  })
+
+  test('runbookToMarkdown uses a longer fence when the command contains backticks', () => {
+    const md = runbookToMarkdown(rb, { id: 'x', label: '', steps: [{ title: 'Code', command: 'echo ```' }] }, {})
+    expect(md).toContain('````bash\necho ```\n````')
+  })
+
+  test('relatedRunbooks ranks same category first, then shared tags, and drops unrelated ones', () => {
+    const mk = (id: string, category: Runbook['category'], tags: string[]): Runbook => ({ ...rb, id, category, tags })
+    const list = [mk('a', 'web', ['nginx']), mk('b', 'web', ['iptables']), mk('c', 'firewall', []), rb, mk('d', 'firewall', ['whitelist'])]
+    expect(relatedRunbooks(rb, list).map((r) => r.id)).toEqual(['d', 'c', 'b'])
+    expect(relatedRunbooks(rb, list, 1).map((r) => r.id)).toEqual(['d'])
+  })
+
+  test('pushRecent moves the id to the front without duplicates and caps the length', () => {
+    expect(pushRecent(['a', 'b', 'c'], 'b')).toEqual(['b', 'a', 'c'])
+    expect(pushRecent(['a', 'b'], 'c', 2)).toEqual(['c', 'a'])
   })
 })

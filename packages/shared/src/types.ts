@@ -943,6 +943,31 @@ export interface DnsResultDto {
   error?: string
 }
 
+/** Một hop của traceroute. `address` null = hop không trả lời; mỗi phần tử `ms` là một lần thử (null = *). */
+export interface TracerouteHopDto {
+  hop: number
+  address: string | null
+  ms: (number | null)[]
+}
+
+export interface TracerouteResultDto {
+  hops: TracerouteHopDto[]
+  /** Output gốc của lệnh — để user xem khi parse không ra hop. */
+  output: string
+  /** Mã lỗi để renderer dịch: host không hợp lệ / máy không có lệnh / quá giờ / không đọc được hop. */
+  error: 'invalid-host' | 'no-command' | 'timeout' | 'no-hops' | null
+}
+
+/** Một lần GET nhanh từ Network Toolbox (không lưu, không theo redirect). */
+export interface HttpQuickResultDto {
+  url: string
+  status: number | null
+  latencyMs: number | null
+  certDaysLeft: number | null
+  /** 'invalid-url' hoặc lỗi mạng/TLS dạng câu — null khi có phản hồi HTTP. */
+  error: string | null
+}
+
 export interface PortScanEntryDto {
   port: number
   service: string
@@ -2560,6 +2585,8 @@ export interface InfraApi {
     dns(host: string): Promise<DnsResultDto>
     portCheck(host: string, port: number): Promise<{ open: boolean; ms: number }>
     scan(host: string): Promise<PortScanEntryDto[]>
+    traceroute(host: string): Promise<TracerouteResultDto>
+    http(input: string): Promise<HttpQuickResultDto>
     /** Tải ảnh từ URL ở main process (tránh CORS) → trả về data URL gốc để renderer nén/lưu. */
     fetchImage(url: string): Promise<string>
   }
