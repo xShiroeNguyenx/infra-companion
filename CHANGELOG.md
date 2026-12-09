@@ -5,6 +5,21 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.9.4] — 2026-12-09
+
+### Added
+
+- **Snippets is now a full page instead of a popup.** It opens as a tab, so you can keep it next to your terminals. On the left are the categories and tags, with a count for each. In the middle is the list, with search, a category filter, A→Z or Z→A order, a list or grid view, and pages with a choice of 8, 12, 20 or 50 rows. On the right you edit the selected snippet in place. The command box has line numbers and can be enlarged, and Ctrl+S saves. If you switch to another snippet with unsaved changes, the app asks first.
+- **Choose a snippet's category yourself.** Leave it on "Automatic" and the app still picks the category from the command, as before. Pick one and it stays, even when you change the command.
+- **Tags and a description for each snippet.** Click a tag on the left to show only the snippets that have it. Search also looks in tags and descriptions.
+- **Work on several snippets at once.** Tick snippets to run them together, move them to another category, or delete them. Running several joins them into one script in list order, and asks for each variable only once.
+- Export files now include each snippet's category, tags and description. Older versions of the app can still import these files; they just skip the new fields.
+
+### Changed
+
+- **The Add host / Edit host dialog has a new layout.** It is wider, with a menu on the left that jumps to each part: Basic info, Advanced, Jump hosts, Environment variables and Startup. The protocol is now a row of buttons instead of a dropdown, and the main fields have icons. Advanced, Jump hosts and Environment variables fold away. They open on their own when you edit a host that already uses them, and a count shows how many jump hosts or variables are set. Jump hosts can now be moved up or down to change their order. The startup snippet is picked right in its header. The Save and Cancel buttons stay at the bottom while you scroll. Every field and check works as before.
+- The Snippets popup is gone. The menu, the command palette, the Tools page and the Snippets side panel now all open the new page.
+
 ## [0.9.3] — 2026-12-09
 
 ### Added

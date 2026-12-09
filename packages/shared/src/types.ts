@@ -168,6 +168,14 @@ export interface SnippetDto {
   label: string
   /** Script có thể chứa biến dạng {{ten_bien}} — được hỏi giá trị lúc chạy. */
   script: string
+  /**
+   * Danh mục user chọn tay (một trong `SNIPPET_CATEGORIES`). Thiếu / null = suy ra từ lệnh — xem
+   * `effectiveSnippetCategory`. Kiểu `string` vì giá trị đến từ vault / file nhập, phải kiểm lại.
+   */
+  category?: string | null
+  /** Thẻ tự do (đã chuẩn hoá: không trùng, không rỗng). */
+  tags?: string[]
+  description?: string
 }
 
 /**
@@ -190,6 +198,10 @@ export interface SnippetInput {
   id?: string
   label: string
   script: string
+  /** null = để app tự suy ra từ lệnh. */
+  category?: string | null
+  tags?: string[]
+  description?: string
 }
 
 export interface HistoryEntry {

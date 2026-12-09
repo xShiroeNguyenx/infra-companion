@@ -47,6 +47,7 @@ import {
   wrapDek,
   type KdfParams
 } from './crypto'
+import { isSnippetCategory, normalizeSnippetTags, parseStoredSnippetTags, SNIPPET_DESCRIPTION_MAX } from '@infra/shared'
 import { openDatabase } from './db'
 import { ed25519ToOpenSshPrivate } from './sshKeyFormat'
 import type { ReplRunCounts, ReplRunPayload } from '../replication/history'
@@ -720,39 +721,48 @@ export class VaultService {
 
   listSnippets(): SnippetDto[] {
     const rows = this.ensureDb()
-      .prepare('SELECT id, label, script FROM snippets ORDER BY label')
-      .all() as unknown as SnippetDto[]
-    return rows
+      .prepare('SELECT id, label, script, category, tags, description FROM snippets ORDER BY label')
+      .all() as unknown as SnippetRow[]
+    return rows.map(snippetFromRow)
   }
 
   getSnippet(id: string): SnippetDto | null {
-    const row = this.ensureDb().prepare('SELECT id, label, script FROM snippets WHERE id = ?').get(id) as
-      | SnippetDto
-      | undefined
-    return row ?? null
+    const row = this.ensureDb()
+      .prepare('SELECT id, label, script, category, tags, description FROM snippets WHERE id = ?')
+      .get(id) as SnippetRow | undefined
+    return row ? snippetFromRow(row) : null
   }
 
+  /**
+   * Lưu snippet. Danh mục lạ → NULL (= suy ra từ lệnh), thẻ chuẩn hoá lại, mô tả cắt độ dài: dữ
+   * liệu đến từ renderer / file nhập nên kiểm ở đây, không tin phía gọi. Trường nào phía gọi KHÔNG
+   * gửi (bản renderer cũ, hộp chỉ sửa tên + lệnh) thì giữ nguyên giá trị đang có khi sửa.
+   */
   saveSnippet(input: SnippetInput): SnippetDto {
     const db = this.ensureDb()
     const now = Date.now()
     const id = input.id ?? randomUUID()
-    if (input.id) {
-      db.prepare('UPDATE snippets SET label=?, script=?, updated_at=? WHERE id=?').run(
+    const prev = input.id ? this.getSnippet(input.id) : null
+    const category = input.category !== undefined ? (isSnippetCategory(input.category) ? input.category : null) : (prev?.category ?? null)
+    const tags = input.tags !== undefined ? normalizeSnippetTags(input.tags) : (prev?.tags ?? [])
+    const description = (input.description !== undefined ? input.description : (prev?.description ?? '')).trim().slice(0, SNIPPET_DESCRIPTION_MAX)
+    const tagsText = tags.length ? JSON.stringify(tags) : null
+    if (prev) {
+      db.prepare('UPDATE snippets SET label=?, script=?, category=?, tags=?, description=?, updated_at=? WHERE id=?').run(
         input.label,
         input.script,
+        category,
+        tagsText,
+        description || null,
         now,
         id
       )
     } else {
-      db.prepare('INSERT INTO snippets (id, label, script, created_at, updated_at) VALUES (?,?,?,?,?)').run(
-        id,
-        input.label,
-        input.script,
-        now,
-        now
-      )
+      db.prepare(
+        'INSERT INTO snippets (id, label, script, category, tags, description, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)'
+      ).run(id, input.label, input.script, category, tagsText, description || null, now, now)
     }
-    return { id, label: input.label, script: input.script }
+    return { id, label: input.label, script: input.script, category, tags, description }
   }
 
   deleteSnippet(id: string): void {
@@ -1892,7 +1902,10 @@ export class VaultService {
         )
       }
       for (const s of remote.snippets) {
-        upsertRow('snippets', 'id', 'updated_at', s, ['id', 'label', 'script', 'created_at', 'updated_at'])
+        // Snapshot từ máy chạy bản cũ (trước v21) không có 3 cột mới: chỉ ghi cột nào snapshot CÓ,
+        // để một lần đồng bộ với máy cũ không xoá trắng danh mục / thẻ / mô tả đã đặt ở máy này.
+        const extra = ['category', 'tags', 'description'].filter((c) => c in s)
+        upsertRow('snippets', 'id', 'updated_at', s, ['id', 'label', 'script', ...extra, 'created_at', 'updated_at'])
       }
       for (const t of remote.tunnels) {
         upsertRow('tunnels', 'id', 'updated_at', t, [
@@ -2295,5 +2308,25 @@ function toReplRunDto(row: ReplRunRow): ReplRunDto {
     checked: row.checked,
     mismatches: row.mismatches,
     createdAt: row.created_at
+  }
+}
+
+interface SnippetRow {
+  id: string
+  label: string
+  script: string
+  category: string | null
+  tags: string | null
+  description: string | null
+}
+
+function snippetFromRow(row: SnippetRow): SnippetDto {
+  return {
+    id: row.id,
+    label: row.label,
+    script: row.script,
+    category: isSnippetCategory(row.category) ? row.category : null,
+    tags: parseStoredSnippetTags(row.tags),
+    description: row.description ?? ''
   }
 }

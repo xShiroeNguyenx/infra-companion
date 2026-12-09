@@ -74,7 +74,7 @@ export const TOOL_CATEGORIES: ReadonlyArray<{ id: ToolCategory; titleKey: I18nKe
 export const TOOLS: readonly ToolEntry[] = [
   // --- Phiên làm việc: dùng hằng ngày, giữ trong menu ---
   { id: 'workspaces', menuKey: 'menu.workspaces', descKey: 'features.dWorkspaces', category: 'session', modal: 'workspaces', common: true },
-  { id: 'snippets', menuKey: 'menu.snippets', descKey: 'features.dSnippets', category: 'session', modal: 'snippets', common: true },
+  { id: 'snippets', menuKey: 'menu.snippets', descKey: 'features.dSnippets', category: 'session', tab: 'snippets', common: true },
   // Cùng nhóm "dùng hằng ngày khi đang ở terminal" với Snippets/Tunnels/SFTP, nên `common: true`
   // để ở lại menu ⋯ — menu là đường vào duy nhất khi đang trong tab terminal.
   {

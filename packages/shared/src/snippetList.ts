@@ -50,14 +50,115 @@ export function snippetCategory(script: string): SnippetCategory {
   return 'other'
 }
 
+export function isSnippetCategory(value: unknown): value is SnippetCategory {
+  return typeof value === 'string' && (SNIPPET_CATEGORIES as readonly string[]).includes(value)
+}
+
+/**
+ * Danh mục thật của một snippet: danh mục user chọn tay (nếu hợp lệ), không thì suy ra từ lệnh.
+ * Giá trị lạ trong vault (máy khác ghi, bản app mới hơn có thêm danh mục) coi như chưa chọn.
+ */
+export function effectiveSnippetCategory(s: Pick<SnippetDto, 'script' | 'category'>): SnippetCategory {
+  return isSnippetCategory(s.category) ? s.category : snippetCategory(s.script)
+}
+
+// ── Thẻ ─────────────────────────────────────────────────────────────────────────────────────
+
+export const SNIPPET_TAG_MAX = 12
+export const SNIPPET_TAG_MAX_LENGTH = 32
+export const SNIPPET_DESCRIPTION_MAX = 2000
+
+/**
+ * Chuẩn hoá danh sách thẻ: chỉ chuỗi, bỏ khoảng trắng hai đầu, gộp khoảng trắng giữa thành `-`,
+ * bỏ rỗng / quá dài, không trùng (không phân biệt hoa thường, giữ cách viết lần đầu), tối đa
+ * {@link SNIPPET_TAG_MAX}. Dùng cho cả ô nhập lẫn dữ liệu đọc từ vault / file.
+ */
+export function normalizeSnippetTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const tag = item.trim().replace(/^#+/, '').replace(/\s+/g, '-')
+    if (!tag || tag.length > SNIPPET_TAG_MAX_LENGTH) continue
+    const key = tag.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(tag)
+    if (out.length >= SNIPPET_TAG_MAX) break
+  }
+  return out
+}
+
+/** Cột `tags` trong vault là JSON; hỏng / NULL → mảng rỗng, không ném lỗi. */
+export function parseStoredSnippetTags(text: unknown): string[] {
+  if (typeof text !== 'string' || !text) return []
+  try {
+    return normalizeSnippetTags(JSON.parse(text))
+  } catch {
+    return []
+  }
+}
+
+/** Mọi thẻ đang dùng kèm số snippet mang nó, nhiều nhất trước rồi theo chữ cái. */
+export function snippetTagCounts(snippets: readonly SnippetDto[]): Array<{ tag: string; count: number }> {
+  const counts = new Map<string, { tag: string; count: number }>()
+  for (const s of snippets) {
+    for (const tag of s.tags ?? []) {
+      const key = tag.toLowerCase()
+      const hit = counts.get(key)
+      if (hit) hit.count++
+      else counts.set(key, { tag, count: 1 })
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+}
+
+export type SnippetSort = 'az' | 'za'
+
+/** Sắp theo tên (không phân biệt hoa thường, so số tự nhiên: "app-2" trước "app-10"). Không đổi mảng gốc. */
+export function sortSnippets(snippets: readonly SnippetDto[], sort: SnippetSort): SnippetDto[] {
+  const dir = sort === 'za' ? -1 : 1
+  return [...snippets].sort((a, b) => dir * a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }))
+}
+
+export interface SnippetPage {
+  /** Trang thật (đã kẹp vào [1, pages]). */
+  page: number
+  pages: number
+  /** Chỉ số đầu (tính từ 0) và cuối (không gồm) trong danh sách đã lọc. */
+  start: number
+  end: number
+}
+
+/** Chia trang: kẹp trang về khoảng hợp lệ để xoá bớt / lọc lại không rơi vào trang trống. */
+export function snippetPage(total: number, page: number, size: number): SnippetPage {
+  const per = Math.max(1, Math.floor(size))
+  const pages = Math.max(1, Math.ceil(total / per))
+  const real = Math.min(Math.max(1, Math.floor(page)), pages)
+  const start = (real - 1) * per
+  return { page: real, pages, start, end: Math.min(total, start + per) }
+}
+
+/**
+ * Các ô của thanh chia trang: số trang, `null` = dấu "…". Ít trang thì hiện hết; nhiều thì giữ
+ * trang đầu, trang cuối và hai bên trang đang xem — luôn tối đa 7 ô để thanh không đổi bề rộng.
+ */
+export function pagerItems(page: number, pages: number): Array<number | null> {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1)
+  if (page <= 4) return [1, 2, 3, 4, 5, null, pages]
+  if (page >= pages - 3) return [1, null, pages - 4, pages - 3, pages - 2, pages - 1, pages]
+  return [1, null, page - 1, page, page + 1, null, pages]
+}
+
 /** Icon của dòng: dịch vụ CSDL / web có icon riêng, còn lại theo nhóm. */
 export type SnippetIcon = SnippetCategory | 'db' | 'web'
 
 const DB_WORDS = /\b(mysql|mysqld|mariadb|postgres(ql)?|redis(-server)?|memcached|mongod?|elasticsearch|clickhouse)\b/i
 const WEB_WORDS = /\b(nginx|apache2?|httpd|tomcat\d*|caddy|php\d*(\.\d+)?-fpm|haproxy|traefik)\b/i
 
-export function snippetIcon(script: string): SnippetIcon {
-  const category = snippetCategory(script)
+export function snippetIcon(script: string, chosen?: string | null): SnippetIcon {
+  const category = isSnippetCategory(chosen) ? chosen : snippetCategory(script)
   if (category === 'service' || category === 'logs' || category === 'other') {
     if (DB_WORDS.test(script)) return 'db'
     if (WEB_WORDS.test(script)) return 'web'
@@ -67,7 +168,7 @@ export function snippetIcon(script: string): SnippetIcon {
 
 /**
  * Biến `{{ten}}` trong script (không trùng, theo thứ tự gặp) — để biết lúc chạy sẽ bị hỏi gì.
- * Regex PHẢI giống `parseSnippetVars` của hộp Chạy snippet: lệch nhau là panel báo có biến mà
+ * Regex PHẢI giống `substituteSnippet` của hộp Chạy snippet: lệch nhau là panel báo có biến mà
  * lúc chạy không hỏi (hoặc ngược lại).
  */
 export function snippetVariables(script: string): string[] {
@@ -89,18 +190,21 @@ export interface SnippetListOptions {
   favIds: readonly string[]
   /** Chỉ snippet có biến `{{…}}`. */
   withVariables?: boolean
+  /** Chỉ snippet mang thẻ này (không phân biệt hoa thường). */
+  tag?: string | null
 }
 
-/** Lọc theo chip + ô tìm (tên hoặc lệnh, bỏ dấu, mọi mẩu phải khớp). Giữ thứ tự đầu vào. */
+/** Lọc theo chip + thẻ + ô tìm (tên, lệnh, mô tả, thẻ; bỏ dấu; mọi mẩu phải khớp). Giữ thứ tự đầu vào. */
 export function filterSnippets(snippets: readonly SnippetDto[], opts: SnippetListOptions): SnippetDto[] {
   const fav = new Set(opts.favIds)
   const tokens = foldForSearch(opts.query).split(/\s+/).filter(Boolean)
   return snippets.filter((s) => {
     if (opts.filter === 'favorites' && !fav.has(s.id)) return false
-    if (opts.filter !== 'all' && opts.filter !== 'favorites' && snippetCategory(s.script) !== opts.filter) return false
+    if (opts.filter !== 'all' && opts.filter !== 'favorites' && effectiveSnippetCategory(s) !== opts.filter) return false
     if (opts.withVariables && snippetVariables(s.script).length === 0) return false
+    if (opts.tag && !(s.tags ?? []).some((tag) => tag.toLowerCase() === opts.tag!.toLowerCase())) return false
     if (tokens.length === 0) return true
-    const hay = foldForSearch(`${s.label} ${s.script}`)
+    const hay = foldForSearch(`${s.label} ${s.script} ${s.description ?? ''} ${(s.tags ?? []).join(' ')}`)
     return tokens.every((token) => hay.includes(token))
   })
 }
@@ -109,7 +213,7 @@ export function filterSnippets(snippets: readonly SnippetDto[], opts: SnippetLis
 export function groupSnippets(snippets: readonly SnippetDto[]): SnippetGroup[] {
   const byCategory = new Map<SnippetCategory, SnippetDto[]>()
   for (const s of snippets) {
-    const c = snippetCategory(s.script)
+    const c = effectiveSnippetCategory(s)
     const list = byCategory.get(c)
     if (list) list.push(s)
     else byCategory.set(c, [s])
@@ -119,7 +223,7 @@ export function groupSnippets(snippets: readonly SnippetDto[]): SnippetGroup[] {
 
 export function snippetCategoryCounts(snippets: readonly SnippetDto[]): Record<SnippetCategory, number> {
   const counts = Object.fromEntries(SNIPPET_CATEGORIES.map((c) => [c, 0])) as Record<SnippetCategory, number>
-  for (const s of snippets) counts[snippetCategory(s.script)]++
+  for (const s of snippets) counts[effectiveSnippetCategory(s)]++
   return counts
 }
 
@@ -130,10 +234,20 @@ const MAX_LABEL = 200
 const MAX_SCRIPT = 100_000
 const MAX_ITEMS = 2000
 
-/** Nội dung file xuất. Bỏ `id` — id là của vault này, máy nhận tự sinh id mới. */
+/**
+ * Nội dung file xuất. Bỏ `id` — id là của vault này, máy nhận tự sinh id mới. Danh mục / thẻ / mô
+ * tả chỉ ghi khi có, và vẫn là `version: 1`: bản app cũ đọc file này chỉ lấy `label` + `script`.
+ */
 export function buildSnippetFile(snippets: readonly SnippetDto[], exportedAt: number): string {
-  const payload = { kind: SNIPPET_FILE_KIND, version: 1, exportedAt, snippets: snippets.map(({ label, script }) => ({ label, script })) }
-  return JSON.stringify(payload, null, 2)
+  const items = snippets.map((s) => {
+    const item: Record<string, unknown> = { label: s.label, script: s.script }
+    if (isSnippetCategory(s.category)) item.category = s.category
+    const tags = normalizeSnippetTags(s.tags)
+    if (tags.length) item.tags = tags
+    if (s.description?.trim()) item.description = s.description.trim()
+    return item
+  })
+  return JSON.stringify({ kind: SNIPPET_FILE_KIND, version: 1, exportedAt, snippets: items }, null, 2)
 }
 
 export type SnippetImportPlan =
@@ -174,7 +288,15 @@ export function planSnippetImport(raw: string, existing: readonly SnippetDto[]):
       continue
     }
     seen.add(key)
-    toAdd.push({ label: label.trim(), script })
+    const rec = item as { category?: unknown; tags?: unknown; description?: unknown }
+    const description = typeof rec.description === 'string' ? rec.description.trim().slice(0, SNIPPET_DESCRIPTION_MAX) : ''
+    toAdd.push({
+      label: label.trim(),
+      script,
+      category: isSnippetCategory(rec.category) ? rec.category : null,
+      tags: normalizeSnippetTags(rec.tags),
+      description
+    })
   }
   invalid += Math.max(0, file.snippets.length - MAX_ITEMS)
   return { ok: true, toAdd, duplicates, invalid }

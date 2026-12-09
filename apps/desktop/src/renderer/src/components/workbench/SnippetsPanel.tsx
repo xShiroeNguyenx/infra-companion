@@ -3,7 +3,7 @@ import {
   SNIPPET_CATEGORIES,
   filterSnippets,
   groupSnippets,
-  snippetCategory,
+  effectiveSnippetCategory,
   snippetCategoryCounts,
   snippetIcon,
   snippetVariables,
@@ -17,6 +17,7 @@ import { useDataStore } from '../../stores/data'
 import { pinnedFirst, useSnippetFavoritesStore } from '../../stores/favorites'
 import { useToastsStore } from '../../stores/toasts'
 import { useUiStore } from '../../stores/ui'
+import { useTabsStore } from '../../stores/tabs'
 import { useT } from '../../i18n'
 import type { I18nKey } from '../../i18n/dict'
 import { Button, ConfirmModal } from '../ui'
@@ -25,7 +26,7 @@ import { RunSnippetModal } from '../RunSnippetModal'
 import { PanelGlyph, type PanelGlyphId } from './PanelGlyph'
 import { ChipRow, MenuItem, MenuSep, PanelMenu, SquareButton } from './PanelMenu'
 
-const CATEGORY: Record<SnippetCategory, { key: I18nKey; icon: PanelGlyphId; tone: string }> = {
+export const CATEGORY: Record<SnippetCategory, { key: I18nKey; icon: PanelGlyphId; tone: string }> = {
   system: { key: 'snippet.cat.system', icon: 'system', tone: 'var(--tone-blue)' },
   service: { key: 'snippet.cat.service', icon: 'service', tone: 'var(--tone-violet)' },
   network: { key: 'snippet.cat.network', icon: 'network', tone: 'var(--tone-cyan)' },
@@ -34,7 +35,7 @@ const CATEGORY: Record<SnippetCategory, { key: I18nKey; icon: PanelGlyphId; tone
   package: { key: 'snippet.cat.package', icon: 'package', tone: 'var(--tone-pink)' },
   other: { key: 'snippet.cat.other', icon: 'terminal', tone: 'var(--c-accent)' }
 }
-const ICON: Record<SnippetIcon, { icon: PanelGlyphId; tone: string }> = {
+export const ICON: Record<SnippetIcon, { icon: PanelGlyphId; tone: string }> = {
   ...Object.fromEntries(SNIPPET_CATEGORIES.map((c) => [c, { icon: CATEGORY[c].icon, tone: CATEGORY[c].tone }])),
   db: { icon: 'db', tone: 'var(--tone-violet)' },
   web: { icon: 'web', tone: 'var(--tone-cyan)' }
@@ -59,8 +60,8 @@ type MenuState = { kind: 'view' | 'row'; anchor: HTMLElement; id?: string }
  * theo nhóm, các nhóm gập được (nhớ trên máy này), mỗi snippet một thẻ có ★ / ▶ / chép / ⋯, và
  * hàng nút đáy Snippet mới · Nhập · Xuất.
  *
- * Nhóm (Hệ thống / Dịch vụ / Mạng…) suy ra từ lệnh (`snippetCategory`), không phải trường lưu
- * trong vault. ▶ mở hộp Chạy snippet (chọn pane đích + điền biến) — không ghi thẳng vào terminal,
+ * Nhóm (Hệ thống / Dịch vụ / Mạng…) là danh mục user chọn tay, chưa chọn thì suy ra từ lệnh (`effectiveSnippetCategory`).
+ * ▶ mở hộp Chạy snippet (chọn pane đích + điền biến) — không ghi thẳng vào terminal,
  * vì chạy nhầm pane là tai nạn thật.
  */
 export function SnippetsPanel() {
@@ -103,7 +104,7 @@ export function SnippetsPanel() {
   const openForm = (intent: { kind: 'new' } | { kind: 'edit'; id: string }): void => {
     const ui = useUiStore.getState()
     ui.setFormIntent({ target: 'snippets', ...intent })
-    ui.setModal('snippets')
+    useTabsStore.getState().openToolTab('snippets')
   }
   const copyScript = (snippet: SnippetDto): void => {
     void navigator.clipboard.writeText(snippet.script).then(
@@ -423,7 +424,7 @@ function SnippetRow({
   readonly onMenu: (e: React.MouseEvent<HTMLElement>) => void
 }) {
   const t = useT()
-  const icon = ICON[snippetIcon(snippet.script)]
+  const icon = ICON[snippetIcon(snippet.script, snippet.category)]
   const vars = snippetVariables(snippet.script)
   const firstLine = snippet.script.split('\n').find((l) => l.trim()) ?? ''
   const lines = snippet.script.split('\n').filter((l) => l.trim()).length
@@ -435,7 +436,7 @@ function SnippetRow({
       <span
         className="relative hidden size-8 shrink-0 place-items-center rounded-lg @[16rem]:grid"
         style={{ color: icon.tone, background: `color-mix(in srgb, ${icon.tone} 15%, transparent)` }}
-        title={t(CATEGORY[snippetCategory(snippet.script)].key)}
+        title={t(CATEGORY[effectiveSnippetCategory(snippet)].key)}
       >
         <PanelGlyph id={icon.icon} size={16} />
         {fav && (

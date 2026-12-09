@@ -24,6 +24,7 @@ import { RemotePanel } from './RemotePanel'
 import { DockerPanel } from './DockerPanel'
 import { OfficePanel } from './OfficePanel'
 import { BulkRunPanel } from './BulkRunPanel'
+import { SnippetsView } from './SnippetsView'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import type { ToolTabKind } from '../stores/tabs'
@@ -56,6 +57,7 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   jobs: { icon: '🗓️', titleKey: 'jobs.title', render: () => <JobsModal embedded /> },
   security: { icon: '🛡️', titleKey: 'sec.title', render: () => <SecurityAuditModal embedded /> },
   'folder-sync': { icon: '🧲', titleKey: 'folderSync.title', render: () => <FolderSyncModal embedded /> },
+  snippets: { icon: '📝', titleKey: 'nav.snippets', render: () => <SnippetsView /> },
   mcp: { icon: '🔌', titleKey: 'mcp.title', render: () => <McpPanel /> },
   remote: { icon: '📱', titleKey: 'remote.title', render: () => <RemotePanel /> },
   docker: { icon: '🐳', titleKey: 'docker.title', render: () => <DockerPanel /> },

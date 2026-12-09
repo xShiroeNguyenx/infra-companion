@@ -128,3 +128,38 @@ describe.skipIf(VaultService === null)('Sync merge (LWW + tombstone)', () => {
     expect(snapB.tunnels).toHaveLength(1)
   })
 })
+
+describe.skipIf(VaultService === null)('Snippet category / tags / description (v21)', () => {
+  test('saved, read back, and kept when an update does not send them', () => {
+    const v = newVault('snip1')
+    const s = v.saveSnippet({ label: 'Clean', script: 'docker system prune -f', category: 'other', tags: [' docker ', 'Docker', 'cache'], description: '  Dọn image  ' })
+    expect(s).toMatchObject({ category: 'other', tags: ['docker', 'cache'], description: 'Dọn image' })
+    expect(v.getSnippet(s.id)).toMatchObject({ category: 'other', tags: ['docker', 'cache'], description: 'Dọn image' })
+    // Hộp chỉ sửa tên + lệnh (renderer cũ) → ba trường giữ nguyên
+    v.saveSnippet({ id: s.id, label: 'Clean all', script: 'docker system prune -af' })
+    expect(v.getSnippet(s.id)).toMatchObject({ label: 'Clean all', category: 'other', tags: ['docker', 'cache'], description: 'Dọn image' })
+    // Gửi null / mảng rỗng / chuỗi rỗng → xoá thật
+    v.saveSnippet({ id: s.id, label: 'Clean all', script: 'docker system prune -af', category: null, tags: [], description: '' })
+    expect(v.getSnippet(s.id)).toMatchObject({ category: null, tags: [], description: '' })
+    // Danh mục lạ (bản app mới hơn / dữ liệu hỏng) → lưu như "tự động"
+    const odd = v.saveSnippet({ label: 'x', script: 'uptime', category: 'deploy' })
+    expect(v.getSnippet(odd.id)?.category).toBeNull()
+  })
+
+  test('sync carries the new fields, and a snapshot from an older app does not wipe them', () => {
+    const a = newVault('snip3a')
+    const b = newVault('snip3b')
+    const s = a.saveSnippet({ label: 'x', script: 'uptime', category: 'system', tags: ['ops'], description: 'd' })
+    b.importSnapshot(a.exportSnapshot())
+    expect(b.getSnippet(s.id)).toMatchObject({ category: 'system', tags: ['ops'], description: 'd' })
+
+    // Máy chạy bản cũ sửa tên rồi gửi snapshot KHÔNG có 3 cột mới
+    const old = a.exportSnapshot()
+    const row: Record<string, unknown> = { ...(old.snippets[0] as Record<string, unknown>), label: 'renamed', updated_at: Date.now() + 1000 }
+    delete row.category
+    delete row.tags
+    delete row.description
+    b.importSnapshot({ ...emptySnapshot(), snippets: [row] })
+    expect(b.getSnippet(s.id)).toMatchObject({ label: 'renamed', category: 'system', tags: ['ops'], description: 'd' })
+  })
+})

@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import type { SnippetDto } from '@infra/shared'
+import { snippetVariables, type SnippetDto } from '@infra/shared'
 import { useTabsStore } from '../stores/tabs'
 import { useToastsStore } from '../stores/toasts'
 import { Button, Field, Modal, TextInput } from './ui'
-import { parseSnippetVars, substituteSnippet } from './SnippetsModal'
 import { useT } from '../i18n'
 
+/** Thay mọi `{{ten}}` bằng giá trị đã điền (thiếu = chuỗi rỗng). Regex giống `snippetVariables`. */
+export function substituteSnippet(script: string, values: Record<string, string>): string {
+  return script.replaceAll(/\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g, (_m, name: string) => values[name] ?? '')
+}
+
 /** Chạy snippet: điền biến {{x}} + chọn các pane đích (P42 — chạy đa session). */
-export function RunSnippetModal({ snippet, onClose }: { snippet: SnippetDto; onClose: () => void }) {
+export function RunSnippetModal({ snippet, onClose }: { snippet: Pick<SnippetDto, 'label' | 'script'>; onClose: () => void }) {
   const t = useT()
   const { tabs, activeId } = useTabsStore()
   // Gom tất cả pane terminal đang kết nối (qua mọi tab) làm danh sách đích
@@ -18,7 +22,7 @@ export function RunSnippetModal({ snippet, onClose }: { snippet: SnippetDto; onC
         .filter((p) => p.status === 'connected')
         .map((p) => ({ sessionId: p.sessionId, label: p.title, subtitle: p.subtitle, fromActive: t.id === activeId }))
     )
-  const vars = parseSnippetVars(snippet.script)
+  const vars = snippetVariables(snippet.script)
   const [values, setValues] = useState<Record<string, string>>({})
   const [targets, setTargets] = useState<Set<string>>(
     () => new Set(panes.filter((p) => p.fromActive).map((p) => p.sessionId))

@@ -78,6 +78,8 @@ export const TOOL_TAB_KINDS = [
   'security',
   /** So lệch thư mục local ↔ remote — bảng rộng, hợp tab hơn popup. */
   'folder-sync',
+  /** Snippets — danh mục + danh sách + chi tiết sửa tại chỗ, cần bề ngang của trang (thay popup cũ). */
+  'snippets',
   /** MCP server — sơ đồ AI ↔ máy này ↔ host cần bề ngang, và là thứ để mở cạnh lúc AI đang gọi. */
   'mcp',
   /** Điều khiển từ điện thoại — trạng thái đường hầm, QR ghép, thiết bị, quyền theo host. */

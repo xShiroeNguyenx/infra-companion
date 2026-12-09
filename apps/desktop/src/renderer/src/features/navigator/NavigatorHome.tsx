@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { resolveNavigatorSection } from '@infra/shared'
 import { FeaturesTabView } from '../../components/FeaturesTabView'
 import { KeysModal } from '../../components/KeysModal'
-import { SnippetsModal } from '../../components/SnippetsModal'
+import { SnippetsView } from '../../components/SnippetsView'
 import { TunnelsModal } from '../../components/TunnelsModal'
 import { WorkspacesModal } from '../../components/WorkspacesModal'
 import { useSettingsStore } from '../../stores/settings'
@@ -61,7 +61,7 @@ function NavigatorHome({ active }: { active: boolean }) {
       )}
       {section === 'snippets' && (
         <Section hidden={!active} icon="📝" title={t('nav.snippets')}>
-          <SnippetsModal embedded />
+          <SnippetsView />
         </Section>
       )}
       {section === 'keys' && (

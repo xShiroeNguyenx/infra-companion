@@ -354,6 +354,16 @@ const MIGRATIONS: string[] = [
     updated_at    INTEGER NOT NULL
   );
   CREATE INDEX idx_ai_chats_time ON ai_chats(updated_at DESC);
+  `,
+  // v21 — Trang Snippets toàn màn hình: danh mục chọn tay, thẻ, mô tả.
+  //
+  // `category` NULL = như cũ, suy ra từ lệnh (`snippetCategory`); có giá trị = user đã chọn tay,
+  // sửa lệnh không làm nó đổi theo. `tags` là mảng JSON. Cả ba để trần như `label`/`script`:
+  // cùng một loại dữ liệu, bảng snippets vốn không mã hoá.
+  `
+  ALTER TABLE snippets ADD COLUMN category TEXT;
+  ALTER TABLE snippets ADD COLUMN tags TEXT;
+  ALTER TABLE snippets ADD COLUMN description TEXT;
   `
 ]
 

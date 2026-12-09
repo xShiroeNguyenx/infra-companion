@@ -13,7 +13,6 @@ import { VaultGate } from './components/VaultGate'
 import { MODAL_LAYER_ID } from './components/ui'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { CommandHistoryPalette } from './components/CommandHistoryPalette'
-import { SnippetsModal } from './components/SnippetsModal'
 import { TunnelsModal } from './components/TunnelsModal'
 import { KeysModal } from './components/KeysModal'
 import { NetToolboxModal } from './components/NetToolboxModal'
@@ -577,7 +576,7 @@ export default function App() {
       // để giành một ô trên lưới. Store tự chuyển 'cmd-history' sang cờ overlay.
       run: () => setModal('cmd-history')
     },
-    { id: 'open-snippets', label: t('menu.snippets'), run: () => setModal('snippets') },
+    { id: 'open-snippets', label: t('menu.snippets'), run: () => useTabsStore.getState().openToolTab('snippets') },
     { id: 'open-tunnels', label: t('menu.tunnels'), run: () => setModal('tunnels') },
     {
       id: 'open-tunnels-tab',
@@ -719,7 +718,6 @@ export default function App() {
       <WhatsNewHost locked={locked} />
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} extraCommands={paletteCommands} />}
       {cmdHistoryOpen && <CommandHistoryPalette onClose={() => useUiStore.getState().setCmdHistoryOpen(false)} />}
-      {modal === 'snippets' && <SnippetsModal consumeIntent onClose={() => setModal(null)} />}
       {modal === 'tunnels' && <TunnelsModal consumeIntent onClose={() => setModal(null)} />}
       {modal === 'keys' && <KeysModal onClose={() => setModal(null)} />}
       {modal === 'notifications' && <NotificationsModal onClose={() => setModal(null)} />}

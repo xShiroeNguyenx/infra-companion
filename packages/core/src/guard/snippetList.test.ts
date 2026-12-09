@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import {
   SNIPPET_FILE_KIND,
+  SNIPPET_TAG_MAX,
   buildSnippetFile,
+  effectiveSnippetCategory,
+  normalizeSnippetTags,
+  pagerItems,
+  parseStoredSnippetTags,
+  snippetPage,
+  snippetTagCounts,
+  sortSnippets,
   filterSnippets,
   groupSnippets,
   planSnippetImport,
@@ -13,6 +21,8 @@ import {
 } from '@infra/shared'
 
 const sn = (id: string, label: string, script: string): SnippetDto => ({ id, label, script })
+/** Một dòng `toAdd` của file không có danh mục / thẻ / mô tả. */
+const added = (label: string, script: string) => ({ label, script, category: null, tags: [], description: '' })
 
 const list: SnippetDto[] = [
   sn('disk', 'Dung lượng đĩa', 'df -h'),
@@ -122,7 +132,7 @@ describe('snippet file', () => {
     expect(parsed.kind).toBe(SNIPPET_FILE_KIND)
     expect(parsed.snippets[0]).toEqual({ label: 'Dung lượng đĩa', script: 'df -h' })
     const plan = planSnippetImport(raw, [])
-    expect(plan).toEqual({ ok: true, toAdd: [{ label: 'Dung lượng đĩa', script: 'df -h' }, { label: 'Restart nginx', script: 'sudo systemctl restart nginx' }], duplicates: 0, invalid: 0 })
+    expect(plan).toEqual({ ok: true, toAdd: [added('Dung lượng đĩa', 'df -h'), added('Restart nginx', 'sudo systemctl restart nginx')], duplicates: 0, invalid: 0 })
   })
 
   test('importing the same file twice adds nothing the second time', () => {
@@ -152,7 +162,7 @@ describe('snippet file', () => {
       snippets: [{ label: 'ok', script: 'uptime' }, { label: '', script: 'x' }, { label: 'no script' }, null, 'text', { label: 'y', script: 42 }]
     })
     const plan = planSnippetImport(raw, [])
-    expect(plan).toEqual({ ok: true, toAdd: [{ label: 'ok', script: 'uptime' }], duplicates: 0, invalid: 5 })
+    expect(plan).toEqual({ ok: true, toAdd: [added('ok', 'uptime')], duplicates: 0, invalid: 5 })
   })
 
   test('not JSON, or JSON of another kind, is refused', () => {
@@ -160,5 +170,94 @@ describe('snippet file', () => {
     expect(planSnippetImport(JSON.stringify({ kind: 'infra-companion/command-history', entries: [] }), [])).toEqual({ ok: false, reason: 'kind' })
     expect(planSnippetImport('[]', [])).toEqual({ ok: false, reason: 'kind' })
     expect(planSnippetImport('null', [])).toEqual({ ok: false, reason: 'kind' })
+  })
+})
+
+describe('chosen category, tags and description', () => {
+  test('a chosen category wins over the one read from the command; unknown values are ignored', () => {
+    expect(effectiveSnippetCategory({ script: 'df -h', category: 'network' })).toBe('network')
+    expect(effectiveSnippetCategory({ script: 'df -h', category: null })).toBe('system')
+    expect(effectiveSnippetCategory({ script: 'df -h' })).toBe('system')
+    expect(effectiveSnippetCategory({ script: 'df -h', category: 'deploy' })).toBe('system')
+    expect(snippetIcon('df -h', 'container')).toBe('container')
+  })
+
+  test('filter and counts follow the chosen category', () => {
+    const moved = [...list.slice(0, 2), { ...sn('x', 'Disk again', 'df -i'), category: 'logs' }]
+    expect(filterSnippets(moved, { filter: 'logs', query: '', favIds: [] }).map((s) => s.id)).toEqual(['x'])
+    expect(snippetCategoryCounts(moved).system).toBe(1)
+    expect(groupSnippets(moved).map((g) => g.category)).toEqual(['system', 'service', 'logs'])
+  })
+
+  test('tags are trimmed, de-duplicated without case, stripped of #, spaces become dashes, capped', () => {
+    expect(normalizeSnippetTags([' web ', 'Web', '#cache', 'two words', '', 42, null, 'x'.repeat(33)])).toEqual(['web', 'cache', 'two-words'])
+    expect(normalizeSnippetTags('web')).toEqual([])
+    expect(normalizeSnippetTags(Array.from({ length: 30 }, (_, i) => `t${i}`))).toHaveLength(SNIPPET_TAG_MAX)
+  })
+
+  test('stored tags: broken JSON or NULL is an empty list, never a throw', () => {
+    expect(parseStoredSnippetTags('["a","A","b"]')).toEqual(['a', 'b'])
+    expect(parseStoredSnippetTags('{oops')).toEqual([])
+    expect(parseStoredSnippetTags(null)).toEqual([])
+    expect(parseStoredSnippetTags('{"a":1}')).toEqual([])
+  })
+
+  test('tag counts: most used first, then by name, case folded together', () => {
+    const tagged: SnippetDto[] = [
+      { ...sn('a', 'a', 'uptime'), tags: ['web', 'cache'] },
+      { ...sn('b', 'b', 'uptime'), tags: ['Web'] },
+      { ...sn('c', 'c', 'uptime'), tags: ['api'] }
+    ]
+    expect(snippetTagCounts(tagged)).toEqual([
+      { tag: 'web', count: 2 },
+      { tag: 'api', count: 1 },
+      { tag: 'cache', count: 1 }
+    ])
+  })
+
+  test('search also looks at description and tags; tag filter ignores case', () => {
+    const tagged: SnippetDto[] = [
+      { ...sn('a', 'Clean', 'docker system prune -f'), tags: ['docker'], description: 'Dọn image cũ' },
+      { ...sn('b', 'Ping', 'ping -c 4 203.0.113.10'), tags: ['net'] }
+    ]
+    expect(filterSnippets(tagged, { filter: 'all', query: 'don image', favIds: [] }).map((s) => s.id)).toEqual(['a'])
+    expect(filterSnippets(tagged, { filter: 'all', query: 'net', favIds: [] }).map((s) => s.id)).toEqual(['b'])
+    expect(filterSnippets(tagged, { filter: 'all', query: '', favIds: [], tag: 'DOCKER' }).map((s) => s.id)).toEqual(['a'])
+  })
+
+  test('the file carries category, tags and description, and a file without them still imports', () => {
+    const rich: SnippetDto = { ...sn('r', 'Restart app', 'sudo systemctl restart app'), category: 'other', tags: ['deploy'], description: 'Sau khi deploy' }
+    const raw = buildSnippetFile([rich, list[0]!], 0)
+    const parsed = JSON.parse(raw) as { snippets: Array<Record<string, unknown>> }
+    expect(parsed.snippets[0]).toEqual({ label: 'Restart app', script: 'sudo systemctl restart app', category: 'other', tags: ['deploy'], description: 'Sau khi deploy' })
+    expect(parsed.snippets[1]).toEqual({ label: 'Dung lượng đĩa', script: 'df -h' })
+    const plan = planSnippetImport(raw, [])
+    expect(plan.ok && plan.toAdd[0]).toEqual({ label: 'Restart app', script: 'sudo systemctl restart app', category: 'other', tags: ['deploy'], description: 'Sau khi deploy' })
+    const odd = JSON.stringify({ kind: SNIPPET_FILE_KIND, version: 1, snippets: [{ label: 'a', script: 'uptime', category: 'deploy', tags: 'x', description: 5 }] })
+    expect(planSnippetImport(odd, [])).toEqual({ ok: true, toAdd: [added('a', 'uptime')], duplicates: 0, invalid: 0 })
+  })
+})
+
+describe('sorting and pages', () => {
+  test('sort by name, numbers in natural order, without touching the input', () => {
+    const input = [sn('1', 'app-10', 'x'), sn('2', 'App-2', 'x'), sn('3', 'web', 'x')]
+    expect(sortSnippets(input, 'az').map((s) => s.id)).toEqual(['2', '1', '3'])
+    expect(sortSnippets(input, 'za').map((s) => s.id)).toEqual(['3', '1', '2'])
+    expect(input.map((s) => s.id)).toEqual(['1', '2', '3'])
+  })
+
+  test('page is clamped so deleting the last rows never shows an empty page', () => {
+    expect(snippetPage(12, 2, 8)).toEqual({ page: 2, pages: 2, start: 8, end: 12 })
+    expect(snippetPage(5, 3, 8)).toEqual({ page: 1, pages: 1, start: 0, end: 5 })
+    expect(snippetPage(0, 1, 8)).toEqual({ page: 1, pages: 1, start: 0, end: 0 })
+    expect(snippetPage(10, 0, 0)).toEqual({ page: 1, pages: 10, start: 0, end: 1 })
+  })
+
+  test('pager shows at most 7 items with gaps around the current page', () => {
+    expect(pagerItems(1, 1)).toEqual([1])
+    expect(pagerItems(3, 7)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(pagerItems(2, 20)).toEqual([1, 2, 3, 4, 5, null, 20])
+    expect(pagerItems(10, 20)).toEqual([1, null, 9, 10, 11, null, 20])
+    expect(pagerItems(19, 20)).toEqual([1, null, 16, 17, 18, 19, 20])
   })
 })

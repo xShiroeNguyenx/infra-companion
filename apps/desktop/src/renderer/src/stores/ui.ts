@@ -20,7 +20,6 @@ export type AppModal =
   | 'key-rotate'
   | 'disk-usage'
   | 'pkg-updates'
-  | 'snippets'
   | 'tunnels'
   | 'keys'
   | 'net'
