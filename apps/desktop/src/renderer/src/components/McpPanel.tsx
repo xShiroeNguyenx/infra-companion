@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { mcpClientSnippets, type McpActivityDto, type McpHostAccess, type McpStateDto } from '@infra/shared'
+import { AI_CHAT_CLIENT, mcpClientSnippets, type McpActivityDto, type McpHostAccess, type McpStateDto } from '@infra/shared'
 import { Button, ConfirmModal, Select, TextInput } from './ui'
 import { McpTopology, type McpTopologyNode } from './McpTopology'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import { useDataStore } from '../stores/data'
-import { MCP_OUTCOME_LABEL, MCP_OUTCOME_STYLE, ipcErrorText, mcpStatusView } from '../lib/mcpView'
+import { MCP_OUTCOME_LABEL, MCP_OUTCOME_STYLE, ipcErrorText, mcpClientName, mcpStatusView } from '../lib/mcpView'
 
 /**
  * F50 — MCP server của app, mở dạng TAB: sơ đồ "AI bên ngoài → máy này → host đang chia sẻ" ở
@@ -141,7 +141,8 @@ export function McpPanel() {
   const clients = useMemo(() => {
     const seen: string[] = []
     for (const entry of activity) {
-      if (entry.client && !seen.includes(entry.client)) seen.push(entry.client)
+      // Trợ lý trong app không nối qua MCP — không tính là "client đã kết nối"
+      if (entry.client && entry.client !== AI_CHAT_CLIENT && !seen.includes(entry.client)) seen.push(entry.client)
       if (seen.length >= MAX_CLIENTS_SHOWN) break
     }
     return seen
@@ -229,7 +230,7 @@ export function McpPanel() {
                   {entry.detail && <div className="text-subtle break-all">{entry.detail}</div>}
                   <div className="text-subtle mt-0.5 flex gap-2 text-[10px]">
                     <span>{new Date(entry.ts).toLocaleString()}</span>
-                    <span className="ml-auto truncate">{entry.client}</span>
+                    <span className="ml-auto truncate">{mcpClientName(entry.client, t)}</span>
                   </div>
                 </div>
               ))}

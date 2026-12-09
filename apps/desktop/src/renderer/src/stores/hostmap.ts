@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { HostMapBrowserDto, HostMapGroupDto, HostMapGroupInput } from '@infra/shared'
+import type { HostMapBrowserDto, HostMapGroupDto, HostMapGroupInput, HostMapProbeDto } from '@infra/shared'
 import { errorMessage, useToastsStore } from './toasts'
 
 /**
@@ -17,6 +17,9 @@ interface HostMapState {
   loaded: boolean
   /** Đang mở browser cho group nào (khoá nút, tránh bấm 2 lần ra 2 cửa sổ). */
   busyGroupId: string | null
+  /** Kết quả thử kết nối theo nhóm: targetId → kết quả. Không lưu đĩa, mở lại hộp là thử lại. */
+  probes: Record<string, { running: boolean; at: number | null; results: Record<string, HostMapProbeDto> }>
+  probe: (groupId: string) => Promise<void>
 
   refresh: () => Promise<void>
   saveGroup: (input: HostMapGroupInput) => Promise<boolean>
@@ -37,6 +40,21 @@ export const useHostmapStore = create<HostMapState>((set, get) => ({
   profilesBytes: 0,
   loaded: false,
   busyGroupId: null,
+  probes: {},
+
+  probe: async (groupId) => {
+    const prev = get().probes[groupId]
+    if (prev?.running) return
+    const put = (v: HostMapState['probes'][string]): void => set((s) => ({ probes: { ...s.probes, [groupId]: v } }))
+    put({ running: true, at: prev?.at ?? null, results: prev?.results ?? {} })
+    try {
+      const list = await window.infra.hostmap.probe(groupId)
+      put({ running: false, at: Date.now(), results: Object.fromEntries(list.map((r) => [r.targetId, r])) })
+    } catch (error) {
+      toastError(error)
+      put({ running: false, at: prev?.at ?? null, results: prev?.results ?? {} })
+    }
+  },
 
   refresh: async () => {
     try {

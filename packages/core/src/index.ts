@@ -30,9 +30,11 @@ export {
   defaultUrlFor,
   isSafeHostPattern,
   isSafeHttpUrl,
-  isSafeIpLiteral
+  isSafeIpLiteral,
+  probePortFor
 } from './hostmap/hostMap'
 export type { ChromiumArgsInput, HostMapGroup, HostMapTarget } from './hostmap/hostMap'
+export { probeTcp, type TcpProbeResult } from './hostmap/probe'
 export { CHROMIUM_BROWSERS, detectChromiumBrowsers } from './hostmap/browsers'
 export type { BrowserCandidate, BrowserEnv, DetectedBrowser } from './hostmap/browsers'
 // F57 — Chọn font terminal từ danh sách font có trên máy + font user tự thêm.
@@ -204,6 +206,23 @@ export { AiService } from './ai/AiService'
 export type { AiProvider, AiRuntimeConfig, AiAskRequest, AiAskResult, AiMode } from './ai/AiService'
 export { isReadOnlyCommand } from './ai/readonlyGuard'
 export type { ReadOnlyVerdict } from './ai/readonlyGuard'
+export { runChatTurn } from './ai/chat/loop'
+export { AI_CHAT_HISTORY_BUDGET_CHARS, compactForModel } from './ai/chat/history'
+export type { RunChatTurnOptions } from './ai/chat/loop'
+export { aiChatSystemPrompt } from './ai/chat/prompt'
+export type { ChatPromptHost } from './ai/chat/prompt'
+export {
+  AI_CHAT_APPROVAL_WAIT_MS,
+  AI_CHAT_NOT_IN_CHAT,
+  AI_CHAT_TOOLS,
+  createAiChatToolRunner,
+  isoLocal,
+  summarizeMetricHistory
+} from './ai/chat/tools'
+export type { AiChatToolBackend, AiChatToolResult } from './ai/chat/tools'
+export { AI_CHAT_MAX_TOKENS, AI_CHAT_REQUEST_TIMEOUT_MS, callChatModel } from './ai/chat/transport'
+export { listChatModels, parseAiModelList } from './ai/chat/models'
+export type { ChatProvider, ChatToolSpec, ModelCall, ModelReply } from './ai/chat/providers'
 // Codex App Server — lõi JSON-RPC/JSONL để nhúng agent Codex (auth kế thừa từ `codex login`)
 export { splitJsonl } from './codex/jsonl'
 export type { JsonlSplit } from './codex/jsonl'
@@ -582,7 +601,7 @@ export { classifyMcpCommand, splitShellCommands } from './mcp/commandPolicy'
 export type { McpCommandLevel, McpCommandVerdict } from './mcp/commandPolicy'
 export { MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, handleMcpMessage } from './mcp/protocol'
 export type { McpReply, McpRequestContext, McpServerDeps, McpToolDef, McpToolResult } from './mcp/protocol'
-export { MCP_INSTRUCTIONS, MCP_TOOLS, createMcpToolRunner, scrubAddresses } from './mcp/tools'
+export { MCP_INSTRUCTIONS, MCP_NOT_SHARED, MCP_TOOLS, createMcpToolRunner, scrubAddresses } from './mcp/tools'
 export type { McpBackend, McpExecResult, McpHostInfo } from './mcp/tools'
 export { McpHttpServer, generateMcpToken, hashMcpToken, verifyMcpToken } from './mcp/httpServer'
 export type { McpHttpServerOptions } from './mcp/httpServer'

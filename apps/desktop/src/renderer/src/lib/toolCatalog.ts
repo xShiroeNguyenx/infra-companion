@@ -121,7 +121,6 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'compare', menuKey: 'menu.compare', descKey: 'features.dCompare', category: 'diagnostics', modal: 'compare', common: false },
   { id: 'net', menuKey: 'menu.net', descKey: 'features.dNet', category: 'diagnostics', modal: 'net', common: false },
   { id: 'hostmap', menuKey: 'menu.hostmap', descKey: 'features.dHostmap', category: 'diagnostics', modal: 'hostmap', common: false },
-  { id: 'ai-diagnose', menuKey: 'menu.aiDiagnose', descKey: 'features.dAiDiagnose', category: 'diagnostics', modal: 'ai-diagnose', common: false },
 
   // --- Bí mật & an ninh ---
   { id: 'keys', menuKey: 'menu.keys', descKey: 'features.dKeys', category: 'security', modal: 'keys', common: false },

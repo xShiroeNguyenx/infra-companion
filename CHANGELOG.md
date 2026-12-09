@@ -5,6 +5,48 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.9.0] — 2026-12-09
+
+### Changed
+
+- **The AI Assistant and the AI troubleshooter are now one chat that can look at your servers itself.** Before, the assistant knew nothing about the machine you were on and forgot each question as soon as it answered. The troubleshooter started every session with `uptime`, even though the app already had the monitoring, and it asked you to approve every single command.
+  - The assistant now works with tools, the same ones the app's MCP server gives an outside AI: the list of hosts, the latest monitoring, **the load and CPU history**, recent alerts, the inventory, and read-only commands. Each call shows up as a row in the answer: what it ran, on which host, and how it ended. Click a row to see the result.
+  - It works on **the host of the terminal you are in**. Name another saved host in your question (*"compare with web-01"*) and that host joins the conversation. You can also pin a host with **＋** above the question box. The row above the box shows which hosts the assistant may use.
+  - **Familiar read-only commands run straight away** (`ps`, `df`, `journalctl`…). An unusual command opens the same approval dialog the MCP server uses. A command that changes the server (`systemctl restart`, `rm`…) is always refused. **■ Stop** ends the answer at once.
+  - Fixes are written out as commands, each with **↵ Insert into terminal**. The command is typed into the terminal without Enter, so you read it and run it yourself.
+  - **Attach terminal** (on by default) sends the last 60 lines of the terminal you are in with your question. Passwords, keys and host addresses are masked before anything leaves the app.
+  - It remembers the whole conversation, and **⟲** lists earlier ones. The last 50 are kept in the vault, encrypted, and are not synced to other computers. Saved sessions of the old troubleshooter are listed there too: open one to continue it as a chat.
+  - Answers can now show tables, numbered lists and headings. A wide table scrolls sideways inside the answer.
+  - **A new layout.** Each message shows who wrote it and when, and each answer shows the model that wrote it. A command the assistant ran appears as a card: the command with its host and a copy button, then the result with its status. A long output shows its first lines and **Show all**. The final answer sits in a **Conclusion** card, with **Copy answer** and **Ask again** under it.
+  - **Opened as a tab, the assistant gets a left column**: your conversations, **templates** (system check, last 24 hours, error logs, security review, restart a service), and the **commands it ran** in this conversation. A template fills in the question box so you can adjust it before sending. Clicking a command inserts it into the terminal without running it.
+  - The question box shows **Working on: host** and the model in use (click it to change the model), and has a **Send** button.
+  - The AI column now has two tabs: **✨ Assistant** and **🤖 Codex**.
+- **The AI settings can load the list of models your API key can use.** Press **Load list** next to the model field and pick one. For OpenAI the list also shows the date a model will be retired, when OpenAI gives one. Models the assistant cannot use (embeddings, speech, images) are left out.
+- **The AI settings show which API key is saved**: the key field ends with the key's last 4 characters, and a line under it reads "Using the key ending in …abcd". The full key never leaves the encrypted vault.
+- **When a model stops working, the error offers the replacement.** Some providers list models that are closed to new users (Gemini does). When the error names a replacement, a **Use <model> and ask again** button switches to it and resends your question. A model that has failed this way is marked ⚠ and moved to the end of the list the next time you press **Load list**.
+- **The default Gemini model is now `gemini-flash-latest`**, a name Google keeps pointing at its current Flash model.
+- **A new notice when you close the window to the tray.** It used to be the system's own notification, which showed "Electron" and its atom icon instead of the app. It is now a small card in the corner of the screen with the app's icon, in the colours of your theme (Dark, Light or Neon).
+  - It closes by itself after a few seconds. A thin bar at the bottom shows the time left, and it waits while the pointer is over it.
+  - **Pin** keeps it open, **✕** closes it, and clicking the card brings the window back.
+  - It does not take the keyboard focus, so you can keep typing in another app.
+- **A new layout for Point a domain at a server.** Each server is now a card with its IP, its status and its latency. The app checks this itself when the dialog opens: it connects to the port the browser will use (443, 80 or the port in the group's URL) and closes the connection without sending anything. **Check again** repeats it. A **Table** view shows the same servers as rows.
+  - Under the cards, **About** shows the selected server: its IP, the URL that will open, its status, latency and note.
+  - Each server can have a short **note** (for example "main LB" or "under maintenance").
+
+### Fixed
+
+- **Gemini answered every question with an error if you had never picked a model.** The old default, `gemini-2.0-flash`, was shut down by Google on 1 June 2026, and the app had saved that name into your settings. That saved default is now treated as the new one, so it works again without any change from you.
+- **An AI error about a model now tells you what to do.** If the model name is wrong or the provider has retired it, the answer says so and offers **Open AI settings**, instead of only showing the provider's raw error.
+
+### Removed
+
+- **The separate AI troubleshooter (🩺 Diagnose)** is gone from the tools menu, the dashboard and the palette. The assistant above does the same job. Your saved diagnoses are kept and can still be opened.
+
+### Known limits
+
+- `gpt-4o-mini`, still the default OpenAI model, is due to be retired by OpenAI on 14 January 2027. Use **Load list** to pick a newer model before then.
+- For Ollama, the model must support tool calls (for example `llama3.1` or `qwen2.5`). If it does not, the answer says so.
+
 ## [0.8.1] — 2026-12-08
 
 ### Changed

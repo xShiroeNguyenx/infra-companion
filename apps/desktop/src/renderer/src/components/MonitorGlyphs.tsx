@@ -47,6 +47,9 @@ export type MonGlyphId =
   | 'users'
   | 'logout'
   | 'agent'
+  | 'globe'
+  | 'pen'
+  | 'trash'
 
 const dot = (cx: number, cy: number, r = 1.1): ReactNode => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
 
@@ -255,6 +258,27 @@ const PATHS: Record<MonGlyphId, ReactNode> = {
       <path d="m7.5 9.5 2.5 2-2.5 2" />
       <path d="M12.5 13.5h4" />
       <path d="M9 17.5 7.5 20.5 12 17.5" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z" />
+    </>
+  ),
+  pen: (
+    <>
+      <path d="M15.5 4.5 19.5 8.5 8.5 19.5H4.5v-4z" />
+      <path d="m13 7 4 4" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4.5 7h15" />
+      <path d="M9.5 7V4.5h5V7" />
+      <path d="M6.5 7l1 12.5h9l1-12.5" />
+      <path d="M10.5 11v5M13.5 11v5" />
     </>
   )
 }

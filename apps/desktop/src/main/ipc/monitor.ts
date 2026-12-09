@@ -11,7 +11,14 @@ import {
   metricHistoryToCsv,
   type AlertRules
 } from '@infra/core'
-import { IPC, type MetricHistoryExportResult, type MetricSampleDto, type MonitorAlertDto, type MonitorSettingsDto } from '@infra/shared'
+import {
+  IPC,
+  type MetricHistoryExportResult,
+  type MetricHistoryPointDto,
+  type MetricSampleDto,
+  type MonitorAlertDto,
+  type MonitorSettingsDto
+} from '@infra/shared'
 import { touchActivity } from './vault'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { recordEvent } from './events'
@@ -29,6 +36,13 @@ const lastSamples = new Map<string, MetricSampleDto>()
 /** Sample gần nhất của một host đang được theo dõi; undefined = chưa/không theo dõi. */
 export function getLatestSample(hostId: string): MetricSampleDto | undefined {
   return lastSamples.get(hostId)
+}
+
+let metricsQuery: (hostId: string, fromTs: number, toTs: number, res: 1 | 10) => MetricHistoryPointDto[] = () => []
+
+/** Lịch sử metrics đã ghi (metrics.db) — cho Trợ lý AI đọc mà không đi qua renderer. */
+export function queryMetricHistory(hostId: string, fromTs: number, toTs: number, res: 1 | 10): MetricHistoryPointDto[] {
+  return metricsQuery(hostId, fromTs, toTs, res)
 }
 
 /**
@@ -53,6 +67,7 @@ export function registerMonitorIpc(): () => void {
   // Lazy: chỉ mở metrics.db khi thật sự cần (start monitor / xem lịch sử)
   let metrics: MetricsStore | null = null
   const getMetrics = (): MetricsStore => (metrics ??= new MetricsStore(join(app.getPath('userData'), 'metrics.db')))
+  metricsQuery = (hostId, fromTs, toTs, res) => getMetrics().query(hostId, fromTs, toTs, res)
 
   /** Phát 1 cảnh báo ra 3 kênh: renderer toast, OS notification (chỉ breach), webhook. */
   const dispatch = (alert: ReturnType<AlertEngine['onSample']>[number]): void => {
@@ -237,6 +252,7 @@ export function registerMonitorIpc(): () => void {
 
   return () => {
     service.stopAll()
+    metricsQuery = () => []
     metrics?.close() // flush bucket dở + đóng WAL
   }
 }

@@ -77,7 +77,9 @@ export const MCP_MAX_CONCURRENT = 3
 export const MCP_MAX_OUTPUT_BYTES = 2_000_000
 export const MCP_MAX_RESULT_CHARS = 20_000
 
-const NOT_SHARED = 'Host not found, or not shared with MCP. Call list_hosts to see the hosts you can use.'
+/** Export để trợ lý trong app (dùng lại runner này) thay bằng câu đúng ngữ cảnh của nó. */
+export const MCP_NOT_SHARED = 'Host not found, or not shared with MCP. Call list_hosts to see the hosts you can use.'
+const NOT_SHARED = MCP_NOT_SHARED
 
 const hostIdProperty = { type: 'string', description: 'Host id from list_hosts.' }
 
@@ -201,6 +203,12 @@ type ApprovalOutcome = 'approved' | 'denied' | 'pending' | 'full'
 export interface McpToolRunnerOptions {
   approvalWaitMs?: number
   approvalTtlMs?: number
+  /**
+   * Thời gian chờ duyệt có trừ vào thời gian chạy lệnh không (mặc định CÓ — client MCP bỏ cuộc sau
+   * khoảng một phút). Trợ lý trong app không có giới hạn đó: user duyệt sau 60 giây thì lệnh vẫn
+   * phải được chạy đủ thời gian của nó, không bị cắt còn 5 giây.
+   */
+  chargeApprovalWait?: boolean
 }
 
 /** Tạo hàm chạy tool trên một backend. Giữ bộ đếm lệnh đang chạy nên mỗi server dùng MỘT instance. */
@@ -427,7 +435,7 @@ export function createMcpToolRunner(
         try {
           // Phần thời gian đã tiêu cho việc chờ duyệt trừ vào thời gian chạy, để cả lời gọi vẫn
           // xong trước khi client bỏ cuộc
-          const waitedS = Math.max(0, (backend.now() - startedAt) / 1000)
+          const waitedS = options.chargeApprovalWait === false ? 0 : Math.max(0, (backend.now() - startedAt) / 1000)
           const budgetS = Math.max(5, MCP_CALL_BUDGET_S - waitedS)
           const timeoutS = Math.trunc(Math.min(clamp(num(args.timeout_seconds), MCP_DEFAULT_TIMEOUT_S, 1, MCP_MAX_TIMEOUT_S), budgetS))
           const res = await backend.exec(host.id, command, { timeoutMs: timeoutS * 1000, maxOutputBytes: MCP_MAX_OUTPUT_BYTES })

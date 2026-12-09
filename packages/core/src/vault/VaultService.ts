@@ -3,6 +3,10 @@ import { generateKeyPairSync, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { utils as sshUtils } from 'ssh2'
 import type {
+  AiChatDetailDto,
+  AiChatMessageDto,
+  AiChatRecordDto,
+  AiChatSaveInput,
   AiDiagnoseDetailDto,
   AiDiagnoseRecordDto,
   AiDiagnoseSaveInput,
@@ -1240,6 +1244,89 @@ export class VaultService {
   }
 
   // -------------------------------------------------------------------------
+  // Trợ lý AI — lịch sử cuộc trò chuyện (vault v20). Tiêu đề + nội dung mã hoá bằng DEK.
+  // Lưu đè theo id sau mỗi lượt trả lời; giữ tối đa 50 cuộc mới nhất. KHÔNG nằm trong sync.
+  // -------------------------------------------------------------------------
+
+  static readonly AI_CHAT_CAP = 50
+  private static readonly AI_CHAT_TITLE_MAX = 200
+
+  saveAiChat(input: AiChatSaveInput): void {
+    const id = typeof input.id === 'string' ? input.id.trim() : ''
+    if (!id || id.length > 100) throw new Error('Invalid chat id')
+    if (!Array.isArray(input.messages)) throw new Error('Invalid chat messages')
+    const db = this.ensureDb()
+    const dek = this.requireDek()
+    const now = Date.now()
+    const title = String(input.title ?? '').slice(0, VaultService.AI_CHAT_TITLE_MAX)
+    const labels = Array.isArray(input.hostLabels) ? input.hostLabels.filter((l) => typeof l === 'string').slice(0, 50) : []
+    db.prepare(
+      `INSERT INTO ai_chats (id, title_enc, host_labels, message_count, data_enc, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET
+         title_enc = excluded.title_enc, host_labels = excluded.host_labels,
+         message_count = excluded.message_count, data_enc = excluded.data_enc, updated_at = excluded.updated_at`
+    ).run(
+      id,
+      encryptField(dek, title),
+      JSON.stringify(labels),
+      input.messages.length,
+      encryptField(dek, JSON.stringify({ messages: input.messages })),
+      now,
+      now
+    )
+    db.prepare(
+      `DELETE FROM ai_chats WHERE id NOT IN (SELECT id FROM ai_chats ORDER BY updated_at DESC LIMIT ${VaultService.AI_CHAT_CAP})`
+    ).run()
+  }
+
+  listAiChats(limit = VaultService.AI_CHAT_CAP): AiChatRecordDto[] {
+    const dek = this.requireDek()
+    const rows = this.ensureDb()
+      .prepare('SELECT id, title_enc, host_labels, message_count, updated_at FROM ai_chats ORDER BY updated_at DESC LIMIT ?')
+      .all(limit) as Array<{ id: string; title_enc: string; host_labels: string; message_count: number; updated_at: number }>
+    return rows.map((r) => ({
+      id: r.id,
+      title: decryptField(dek, r.title_enc) ?? '',
+      hostLabels: parseLabels(r.host_labels),
+      messageCount: r.message_count,
+      updatedAt: r.updated_at
+    }))
+  }
+
+  getAiChat(id: string): AiChatDetailDto | null {
+    const dek = this.requireDek()
+    const row = this.ensureDb()
+      .prepare('SELECT id, title_enc, host_labels, data_enc, created_at, updated_at FROM ai_chats WHERE id = ?')
+      .get(id) as
+      | { id: string; title_enc: string; host_labels: string; data_enc: string; created_at: number; updated_at: number }
+      | undefined
+    if (!row) return null
+    let messages: AiChatMessageDto[] = []
+    const raw = decryptField(dek, row.data_enc)
+    if (raw) {
+      try {
+        const data = JSON.parse(raw) as { messages?: unknown }
+        if (Array.isArray(data.messages)) messages = data.messages as AiChatMessageDto[]
+      } catch {
+        /* bản ghi hỏng → mở ra rỗng, không làm sập danh sách */
+      }
+    }
+    return {
+      id: row.id,
+      title: decryptField(dek, row.title_enc) ?? '',
+      hostLabels: parseLabels(row.host_labels),
+      messages,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    }
+  }
+
+  deleteAiChat(id: string): void {
+    this.ensureDb().prepare('DELETE FROM ai_chats WHERE id = ?').run(id)
+  }
+
+  // -------------------------------------------------------------------------
   // F24 — lịch sử LỆNH theo host (vault v19).
   //
   // Nội dung lệnh mã hoá bằng DEK; metadata (host, exit code, thời lượng, mốc giờ) để cột
@@ -1933,6 +2020,15 @@ export class VaultService {
 }
 
 /** Che giá trị secret trước khi gửi về renderer. */
+function parseLabels(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((l): l is string => typeof l === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 function maskLoginSteps(steps: LoginStep[]): LoginStep[] | null {
   if (steps.length === 0) return null
   return steps.map((step) => (step.secret ? { ...step, send: '' } : step))

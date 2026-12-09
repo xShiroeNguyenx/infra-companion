@@ -329,7 +329,7 @@ Settings opens as a **full-screen page** with a category rail on the left — **
 - Open the tabs/splits you want → `⋯` → **Workspaces** → name it → **Save**.
 - Restore: pick a workspace → **Open** (adds to your current tabs). **✏** renames, **✕** deletes.
 
-> A workspace saves **terminal and SFTP tabs**. Tool tabs (Monitoring, Compare, Local dev, Tunnels, Processes, Services, AI troubleshooter) are **not** part of it — they hold no session, so reopening one from the `⋯` menu or the palette is a single click.
+> A workspace saves **terminal and SFTP tabs**. Tool tabs (Monitoring, Compare, Local dev, Tunnels, Processes, Services, AI Assistant) are **not** part of it — they hold no session, so reopening one from the `⋯` menu or the palette is a single click.
 
 **Notes**:
 - Opening a workspace creates **fresh SSH sessions** (re-login, no old scrollback).
@@ -492,11 +492,11 @@ Click 🔀 on the activity bar. The header shows how many tunnels are running, *
 
 Click the ⚡ next to the ★ pin on a tunnel row (or tick ⚡ **Start automatically when the app opens** in its editor) and it comes up right after the vault unlocks — including the remembered auto-unlock, so on a machine with *Remember on this machine* the tunnel is simply there when the app is. A lit ⚡ means it is on; click again to turn it off. The flag is honoured once per app run: locking and unlocking the vault again does not restart a tunnel you stopped on purpose.
 
-**Closing the window no longer quits the app.** ✕ hides the window into the **system tray**; tunnels, Monitoring and the uptime watcher keep running, and your tabs are untouched when you come back. The tray icon's tooltip says how many tunnels are up. **Left-click** the icon to reopen the window; **right-click** for the tunnel menu; **Quit** exits for real. The first time the window is hidden a notification tells you so. If a hidden window needs your answer (a new host key, a password), it reappears by itself instead of the question timing out. To make ✕ quit as before: Settings → **Application** → turn *Closing the window keeps the app in the system tray* off.
+**Closing the window no longer quits the app.** ✕ hides the window into the **system tray**; tunnels, Monitoring and the uptime watcher keep running, and your tabs are untouched when you come back. The tray icon's tooltip says how many tunnels are up. **Left-click** the icon to reopen the window; **right-click** for the tunnel menu; **Quit** exits for real. The first time the window is hidden, a small card in the bottom-right corner tells you so, with the app icon and your theme colours. It closes by itself after a few seconds (it waits while the pointer is over it); the pin keeps it open, and clicking it brings the window back. If a hidden window needs your answer (a new host key, a password), it reappears by itself instead of the question timing out. To make ✕ quit as before: Settings → **Application** → turn *Closing the window keeps the app in the system tray* off.
 
 **The tray menu shows the tunnels you starred**, not all of them — with a dozen or more saved, the full list ran taller than the screen. Star ⭐ a tunnel in the tunnels list and it appears at the top level of the menu with a checkbox: tick to start, untick to stop, without opening the app. Everything else moves into an **All tunnels** submenu, so nothing becomes unreachable. Starred nothing yet? The menu falls back to whatever is currently *running* — the tunnels worth switching off — and says so. Above the list, a line reads *2/14 running*; below it, **Stop all tunnels (n)** appears whenever something is up, for the moment before you close the laptop or change networks. When the vault is locked the menu says so on a **clickable** line that brings the window up with the master password field focused.
 
-**Test**: click ⚡ on a tunnel row → it lights up; quit the app (tray → Quit) and start it again → after the vault unlocks the tunnel is running. Close the window with ✕ → a notification appears, the tray icon stays, your DB client still connects through the tunnel; right-click the icon → the tunnel is ticked, untick it → it stops; left-click → the window is back with the same tabs. Settings → Application → turn the option off → ✕ quits.
+**Test**: click ⚡ on a tunnel row → it lights up; quit the app (tray → Quit) and start it again → after the vault unlocks the tunnel is running. Close the window with ✕ → the card appears in the corner, the tray icon stays, your DB client still connects through the tunnel; right-click the icon → the tunnel is ticked, untick it → it stops; left-click → the window is back with the same tabs. Settings → Application → turn the option off → ✕ quits.
 
 ## 9B. Remote Desktop — VNC & RDP (new)
 
@@ -776,55 +776,68 @@ The blob is a normal file in My Drive (`infra-companion-vault.blob`), so the bor
 
 ## 14. AI Assistant — `Ctrl+I` or `⋯` → AI Assistant
 
-**What it is**: generate commands from natural language, explain commands/errors. **4 providers**: Claude / OpenAI / Gemini / **Ollama (local — 100% private)**.
+**What it is**: a chat about your servers that can **look at them by itself**. Ask *"app-01 is slow, why?"* and it checks the monitoring, the load history and the recent alerts, runs a few read-only commands, and then answers with what it found and what to do about it. **4 providers**: Claude / OpenAI / Gemini / **Ollama (local — 100% private)**.
 
-**It is a docked column, not a window that blocks the app.** It sits on the right of the work area — the way an editor docks its assistant — and the column **takes real space, so the terminal narrows to make room rather than being covered**. That matters: half of asking about a server is reading its output. So the real loop works — ask, run the command, paste the error back, ask again — with the terminal still taking keystrokes the whole time. **Drag its left edge** to resize (280–720 px, remembered across restarts); `Ctrl+I` toggles it, **✕** closes it; available in all three layout themes. Inserting a command does **not** close it, and opening Snippets or Settings while a question is half-typed does not throw it away. `Esc` belongs to the terminal here, not to the column. **⛶ on the header opens the same assistant as a tab** — use it when the answer is long (a multi-line script, a table); the question you were typing comes along, and inserting a command from the tab switches you to the terminal that received it.
+It replaces both the old assistant and the old **AI troubleshooter** (🩺 Diagnose). The troubleshooter's saved sessions are still there: see *History* below.
 
-**The question box is pinned to the bottom**, the way a chat window works: answers flow above it, so a long one never pushes the place you type out of sight. New content scrolls into view by itself **only while you are already at the bottom** — if you have scrolled up to reread something, nothing yanks the view away from you.
+**Where it opens**: a docked column on the right of the work area, not a window that blocks the app. The column **takes real space, so the terminal narrows** rather than being covered, because half of asking about a server is reading its output. **Drag its left edge** to resize (280–720 px, remembered across restarts). `Ctrl+I` toggles it and **✕** closes it. It works in all three layout themes. The column has two tabs, **✨ Assistant** and **🤖 Codex** (§14D). The one you are not looking at stays alive. **⛶** opens the same conversation as a tab, which helps when an answer is long.
 
-**It shares its column with the AI troubleshooter** (§14C). Opening both does not open a second column — a tab strip appears (**✨ Assistant** · **🩺 Diagnose**) and they take turns in the same space, because two 400 px columns would leave the terminal a sliver, which is exactly what both of them exist to let you watch. The one you are not looking at **stays alive**: a half-typed question and a diagnosis waiting for your approval are both still there when you switch back. With only one of them open there is no tab strip at all.
+**Which hosts it may use** — shown on the row above the question box:
+- the host of **the terminal you are working in**;
+- any **saved host you name** in the conversation (*"compare with web-01"*);
+- hosts you pin with **＋** (remove one with its ✕).
 
-**Configure** (⚙): pick a provider → model → API key (encrypted in the vault; Ollama needs no key).
+It never sees other hosts. This scope is separate from the hosts you share on the MCP page (§14E), which only applies to outside AI clients.
+
+**What it can do on those hosts** — the same tools the MCP server gives an outside AI, plus the history:
+
+| Tool | What it reads |
+|------|---------------|
+| Hosts | the hosts in this conversation |
+| Current metrics | the latest monitoring sample |
+| Monitoring history | load and CPU over the last hours or days (§11) |
+| Recent alerts | the events and alerts of the host |
+| Inventory | OS, packages, services |
+| Run | a command over a separate SSH exec channel — your terminal is not touched |
+
+Each call appears in the answer as a row: what it ran, on which host, and how it ended (✓ done, ⛔ blocked, not run, error). Click a row to see what came back.
+
+**Commands — what runs, what asks, what is refused.** The rules are those of the MCP server:
+- **Familiar read-only commands run straight away**: `ps`, `df`, `free`, `journalctl`, `tail` of a log…
+- **An unusual command opens the approval dialog** with the command, the host and the reason it asks. It is denied by itself after about 2 minutes. Commands that can run any code (`python3 -c …`) always ask.
+- **A command that changes the server is refused**, whatever the AI says: `systemctl restart`, `rm`, `kill`, redirects into files, package installs…
+- **■ Stop** ends the answer at once. A command already running is reported as *stopped before the result came back* (it may have run).
+
+**Fixes are yours to run.** When the answer suggests a change, it writes it as a command block with **↵ Insert into terminal**. That types the command into the terminal named under the question box, **without pressing Enter**. Read it, then run it yourself.
+
+**Attach terminal** (checkbox, on by default) sends the last 60 lines of the terminal you are in with your question, so *"what does this error mean?"* needs no copy-paste. Passwords, keys and host addresses are masked before anything leaves the app.
+
+**It remembers the conversation.** Follow-up questions build on the answers before them. **＋** starts a new conversation.
+
+**History** (**⟲**): earlier conversations, newest first. The last 50 are kept, encrypted in the vault, and they are not synced to other computers. Below them, **Earlier diagnoses** lists the sessions of the old troubleshooter: open one to continue it as a chat. 🗑 deletes one.
+
+**How an answer looks**: each answer starts with the model that wrote it. A command it ran is a card with the command, its host and a copy button, then the result with its status (done, blocked, not run…). A long output shows its first 12 lines and **Show all**. When the assistant used tools, its final answer is in a **Conclusion** card. Under each answer: **Copy answer** and **Ask again** (sends the same question again, so the assistant looks afresh).
+
+**As a tab** (⛶), when the window is wide enough, a left column shows your **conversations**, **templates** and the **commands it ran** in this conversation. A template only fills in the question box, so you can name the service or adjust the question first. Clicking a command inserts it into the terminal named under the question box, without Enter. The question box shows **Working on: host** and the model; click the model to open the AI settings.
+
+**Answers** can contain tables, numbered lists and headings. A wide table scrolls sideways inside the answer instead of widening the column.
+
+**Configure** (⚙): pick a provider → model → API key (encrypted in the vault; Ollama needs no key). The model must support **tool calls** (function calling).
+
 | Provider | Default model | Notes |
 |----------|---------------|-------|
 | Claude | `claude-opus-4-8` | key `sk-ant-…` |
-| OpenAI | `gpt-4o-mini` | key `sk-…` |
-| Gemini | `gemini-2.0-flash` | key `AIza…` |
-| Ollama | `llama3.1` | local, needs `ollama serve` |
+| OpenAI | `gpt-4o-mini` | key `sk-…`; OpenAI retires this model on 14 January 2027 |
+| Gemini | `gemini-flash-latest` | key `AIza…`; Google keeps this name pointing at its current Flash model |
+| Ollama | `llama3.1` | local, needs `ollama serve`; `qwen2.5` also works |
 
-**3 modes**:
-1. **Generate command** — type in plain language ("find the 5 biggest files in /var/log") → the AI returns a command + explanation → the **↵ Insert into terminal** button (writes to the open pane, **does NOT auto-run** — you review then press Enter). The line above that button names **which machine** it will go into, since the panel stays open while you switch tabs.
-2. **Explain command** — paste a command → a part-by-part explanation + risks.
-3. **Explain error** — paste output/an error → diagnosis + how to fix.
+**Load list**, next to the model field, asks the provider which models your key can use and offers them in a list. For OpenAI it also shows the date a model will be retired, when OpenAI gives one. If you have changed the provider or the base URL, type the API key again first: the saved key is only sent to the saved setup.
+
+**When the model is the problem** — a wrong name, or a model the provider has retired — the answer says so and offers **Open AI settings**. Settings saved by an older version with the old Gemini default (`gemini-2.0-flash`, shut down by Google in June 2026) now use `gemini-flash-latest` by themselves.
 
 **Explain selection (no copy-paste needed)**: select any output directly in the terminal → a floating **✨ Explain** button appears (or press **Ctrl+Shift+E**) → the answer opens in a translucent dock panel on the right (minimizable to a ✨ pill; close with ✕; Esc stays with the terminal). The panel is **movable and resizable**: drag its header to put it anywhere, drag the bottom-right corner to enlarge it for long answers — position is remembered for the session. Selections longer than ~6 000 chars keep the tail — errors live at the end. If AI isn't configured yet, the settings form opens automatically.
 
-**Test**: configure Gemini → Generate command "kill the process on port 8080" → open a terminal tab → Insert into terminal. Then `cat` a config file, select a chunk → Ctrl+Shift+E.
-
----
-
-## 14C. AI troubleshooter (step-by-step diagnosis) — palette → 🩺
-
-**What it is**: an **agent mode** for diagnosing a sick server. You describe a symptom; the AI proposes **one read-only diagnostic command at a time** (with a one-line rationale); **you approve each step**; the command runs and the AI reads the output before proposing the next — until it reaches a conclusion and suggested fix.
-
-**Use**: open it from the **⋯ tools menu** (sidebar) → **🩺 AI troubleshooter**, or `Ctrl+Shift+P` → 🩺 → pick an SSH host → type the symptom ("web returns 502", "load is high") → **Start**. For each step: **Approve & run** / **Skip** / **Stop**. The conclusion appears at the end; **New diagnosis** resets.
-
-**It is a docked column** (right of the work area, like the AI assistant), not a window that blocks the app. That matters more here than anywhere else: a diagnosis runs **many steps and waits for you at each one**, so a blocking window would mean that for the whole session you cannot look at anything — including the terminal of the very machine being diagnosed. Drag the left edge to resize. It **shares that column with the AI assistant** — open both and a tab strip picks between them (see §14).
-
-**The pending command and its Approve & run / Skip buttons sit at the bottom of the column**, not at the end of the step list. In a long session each finished step used to push the button further down, so every approval began with a scroll. The command is repeated next to the buttons on purpose: it is about to run on a real machine, so it should be readable exactly where you click. The step above it says it is waiting for approval below.
-
-**⛶ Open in tab** (header, or the palette) moves the whole thing into a tab — useful when step output gets long.
-
-**Closing it does not end the session.** ✕ just puts the column away; the run continues and a small **pill** (bottom-right) keeps reporting live status — analyzing / running / **needs your approval** / done — so a step waiting on you is never silent. Click the pill to bring the column back. To actually stop a run, use **Stop** inside the session.
-
-**History**: when a session finishes, stops, or errors it is saved automatically under **Diagnosis history** on the start screen (symptom, the steps that ran with their output, and the conclusion). Click a past session to review it **read-only**, or use 🗑 to delete it. The last 50 are kept, **encrypted with your vault key** (so the vault must be unlocked to read them back).
-
-**Safety** (this is the important part):
-- The commands run over a **separate SSH exec channel** — your open terminal is never touched, and each command's output is captured cleanly (works through jump hosts and login scripts).
-- It is **read-only**. The AI is instructed to only gather information, and — regardless of what it proposes — a **guard in the main process blocks anything that writes/restarts/deletes** (`rm`, `systemctl restart`, `kill`, `>`/`>>`, package installs, `sed -i`…). A blocked command is shown in red and skipped; the real safety gate is **your per-step approval**.
-- To actually *fix* something, run the suggested command yourself in a normal terminal.
-
-Needs AI configured (see §14). If not, the settings form opens.
+**Test**: configure Gemini → open a terminal on a host → `Ctrl+I` → ask *"is the disk getting full?"*. You should see a *Current metrics* row and a `df` row before the answer. Then ask *"restart nginx"*: the answer gives you the command to insert, and does not run it.
 
 ---
 
@@ -869,7 +882,7 @@ Needs AI configured (see §14). If not, the settings form opens.
 
 **Typing**: `Enter` sends, `Shift+Enter` starts a new line (`Ctrl+Enter` still sends). Pressing Enter while an IME is composing inserts the character instead of sending half a sentence.
 
-**Where it opens**: a column beside the terminal, sharing the AI column with the assistant and the troubleshooter (**✨ Assistant · 🩺 Diagnose · 🤖 Codex**) so the terminal narrows rather than being covered. **⛶** expands it into a full tab, which is what you want once a diff gets long.
+**Where it opens**: a column beside the terminal, sharing the AI column with the assistant (**✨ Assistant · 🤖 Codex**) so the terminal narrows rather than being covered. **⛶** expands it into a full tab, which is what you want once a diff gets long.
 
 ⚠️ **Not built yet**: Codex's own permission requests — a command or file change on **this computer** that its sandbox does not already allow — have no approval UI, so they are **declined**; the agent reports back and works around it rather than running unreviewed commands. Commands on **your servers** are a different path: they go through the MCP server, and the ones that need you open its approval dialog (see *Your servers*).
 
@@ -1507,8 +1520,10 @@ MariaDB listens on **3307 and up, never 3306**, so an existing XAMPP/Laragon/MyS
 **What this does instead**: you list the domains once plus the IP of each server, then click a server and press **Open**. The app launches a Chromium browser window whose **DNS override applies to that window only**.
 
 1. Create a group (e.g. *Production*) and put the domains in, one per line — a one-level wildcard works: `*.example.com` covers every subdomain.
-2. Add the servers: a label (*LB1*) and its IP. **From a saved server…** pulls the IP straight out of a host you already have in the app.
-3. Click a server chip to select it → **Open**. To switch machine, click another chip and open again.
+2. Add the servers: a label (*LB1*), its IP and, if you like, a short note. **From a saved server…** pulls the IP straight out of a host you already have in the app.
+3. Click a server card to select it → **Open browser**. To switch machine, click another card and open again.
+
+Each card shows the server's **status and latency**. When the dialog opens, the app connects to each server on the port the browser will use (443, 80, or the port written in the group's URL), times the connection and closes it without sending anything. **Online** means the server accepts connections on that port. **Connection refused** means nothing listens there. **No response** means nothing answered within 3 seconds, often a firewall. **Check again** repeats the test. **Table** shows the same servers as rows, with their notes. Below the cards, **About** shows the selected server's IP, the URL that will open, its status, latency and note. A server's **note** is optional, for example *main LB* or *under maintenance*.
 
 Why it beats a hosts file:
 
@@ -1616,13 +1631,13 @@ pixiv's VRoid Project gives away a [seven-animation pack](https://vroid.booth.pm
 - **Sync** currently has only the **folder** backend (Google Drive/Dropbox/Syncthing/network share); WebDAV, S3, Git are planned.
 - **Secrets manager** supports 1Password, Bitwarden, HashiCorp Vault via CLI; KeePassXC is planned.
 - **Plugin system** is at **v1** (commands + observe/write output + panel + storage + Marketplace tab with ed25519-signed entries); no new protocols, permission enforcement, or output transform yet — see §16B-D.
-- **Phone remote** (§14F) has not yet been tried with a real Cloudflare account in *Fixed* mode. In *Quick* mode the address changes whenever the tunnel restarts, so phones must pair again, and Cloudflare offers that mode for testing only. The phone cannot run snippets, transfer files or receive push notifications. On the phone, the reason shown for a command that changes something (`systemctl restart`…) is in Vietnamese only, and so is the *blocked* step of the AI troubleshooter (§14C).
+- **Phone remote** (§14F) has not yet been tried with a real Cloudflare account in *Fixed* mode. In *Quick* mode the address changes whenever the tunnel restarts, so phones must pair again, and Cloudflare offers that mode for testing only. The phone cannot run snippets, transfer files or receive push notifications. On the phone, the reason shown for a command that changes something (`systemctl restart`…) is in Vietnamese only,.
 - **Remote desktop (VNC/RDP)** tunnels through **jump-host chains** only; a target reachable solely via an interactive **login-script gate** is not yet supported. **RDP** launches the OS client through a tunnel (not embedded); embedded FreeRDP isn't planned. VNC requires a real VNC server on the target and network reachability (LAN or SSH tunnel).
-- **AI troubleshooter** runs **read-only** commands only (blocked by a main-process guard + your per-step approval); to apply a fix you run it yourself.
+- **AI Assistant** runs **read-only** commands only: commands that change a server are refused, unusual ones ask you first. To apply a fix you insert it into the terminal and run it yourself. The model must support tool calls.
 - **Local dev stack** is **Windows-only** for now; `.test` domains and local HTTPS aren't wired up yet, there's no WordPress downloader, and no local↔server deploy or share link — see §16C-E. phpMyAdmin 5.2 needs PHP ≤ 8.3 (install 8.3 alongside 8.4 and the app picks it automatically).
 - **Point a domain at a server** needs a **Chromium** browser and does nothing behind a system proxy; it covers browsers only, not Postman or database clients — see §16D.
 - **Replication monitoring** covers **MySQL/MariaDB position-based replication**. GTID sets aren't compared yet (only binlog file/position), PostgreSQL streaming replication isn't supported, and there's no lag history chart or detached window yet. Per-pair alert thresholds exist in the backend but the UI only exposes the global defaults. Tunnel mode needs a **local-forward (L)** tunnel — SOCKS (D) and remote (R) tunnels have no local end to attach to — and requires a MySQL user/password. See §11C.
-- **Tool tabs aren't saved in a workspace** (Monitoring, Compare, Local dev, Tunnels, Processes, Services, AI troubleshooter, Replication) — they carry no session, so they're one click to reopen; only terminal and SFTP tabs are restored. The **detached** Monitoring/Tunnels windows also don't remember their size and position between runs yet.
+- **Tool tabs aren't saved in a workspace** (Monitoring, Compare, Local dev, Tunnels, Processes, Services, AI Assistant, Replication) — they carry no session, so they're one click to reopen; only terminal and SFTP tabs are restored. The **detached** Monitoring/Tunnels windows also don't remember their size and position between runs yet.
 - **URL checks** do not follow redirects, send no cookies or authentication, and read at most 64 KB of the body for the keyword; they probe from this machine only.
 - **Fleet inventory** is Linux-only (it reads `/proc`, `df`, `ss`/`netstat`) and version columns only cover PHP, nginx, Apache, MySQL/MariaDB, Node, Docker and Python.
 - **Import from other clients** never reads their stored passwords or key files; PuTTY `.ppk` keys must be converted to OpenSSH before importing in *Keys*. SecureCRT is not supported yet.

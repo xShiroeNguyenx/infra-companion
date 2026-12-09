@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  AI_CHAT_CLIENT,
   PROMPT_ANSWER_TIMEOUT_MS,
   type HostKeyQuestion,
   type McpApprovalQuestion,
@@ -12,6 +13,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { McpApprovalPrompt } from './McpApprovalPrompt'
 import { RemotePairPrompt } from './RemotePairPrompt'
 import { useT } from '../i18n'
+import { onAiChatStop } from '../stores/aiChat'
 import { useToastsStore } from '../stores/toasts'
 import { useUiStore } from '../stores/ui'
 
@@ -66,6 +68,22 @@ export function PromptsHost() {
       offPairDone()
     }
   }, [])
+
+  // User bấm Dừng ở Trợ lý AI → hộp duyệt lệnh của trợ lý còn trong hàng đợi là thừa: trả "từ
+  // chối" cho main ngay. Để nguyên thì bấm "Cho phép" sau đó vẫn chạy lệnh, không ai đọc kết quả.
+  useEffect(
+    () =>
+      onAiChatStop(() =>
+        setQueue((prev) =>
+          prev.filter((item) => {
+            if (item.type !== 'mcp' || item.q.client !== AI_CHAT_CLIENT) return true
+            window.infra.prompts.answer(item.q.requestId, false)
+            return false
+          })
+        )
+      ),
+    []
+  )
 
   // Panel đáy Workbench (tab AI/MCP) đếm số lệnh đang chờ duyệt — đếm từ chính hàng đợi này.
   const mcpPending = queue.filter((item) => item.type === 'mcp').length

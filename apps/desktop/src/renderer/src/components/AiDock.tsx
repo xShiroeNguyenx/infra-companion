@@ -1,11 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
-import { useAiDiagnoseStore } from '../stores/aiDiagnose'
 import { useUiStore, type AiDockTab } from '../stores/ui'
 import { useVrmChatStore } from '../stores/vrmChat'
 import { AiModal } from './AiModal'
-import { AiDiagnoseModal } from './AiDiagnoseModal'
 import { CodexPanel } from './CodexPanel'
 
 /**
@@ -17,37 +15,34 @@ import { CodexPanel } from './CodexPanel'
  */
 const DockActionsSlot = createContext<HTMLDivElement | null>(null)
 
-/** Ba tab của cột AI, thứ tự cố định — luôn hiện đủ, kể cả panel chưa mở. */
-const ALL_TABS: readonly AiDockTab[] = ['ai', 'ai-diagnose', 'codex']
+/**
+ * Hai tab của cột AI, thứ tự cố định — luôn hiện đủ, kể cả panel chưa mở. (Tab 🩺 Chẩn đoán cũ đã
+ * gộp vào Trợ lý: Trợ lý tự xem số liệu và chạy lệnh chỉ-đọc, nên một công cụ riêng là thừa.)
+ */
+const ALL_TABS: readonly AiDockTab[] = ['ai', 'codex']
 
 /** Tab → id công cụ cho `setModal` (Codex có id riêng cho chế độ dock). */
-const MODAL_FOR: Record<AiDockTab, 'ai' | 'ai-diagnose' | 'codex-dock'> = {
+const MODAL_FOR: Record<AiDockTab, 'ai' | 'codex-dock'> = {
   ai: 'ai',
-  'ai-diagnose': 'ai-diagnose',
   codex: 'codex-dock',
 }
 
 /**
- * Đóng CẢ cột. Panel chỉ được cất đi, không có gì bị dừng: phiên Codex sống ở main, phiên chẩn
- * đoán ở store — mở lại là nguyên trạng. Chẩn đoán đang có phiên thì để lại pill: đó là thứ duy
- * nhất còn báo "AI đã đề xuất lệnh, đang chờ bạn duyệt" khi dock đã đóng. Không có phiên thì
- * không pill — một cái pill "AI chẩn đoán" trơ trọi sau khi user chỉ đóng Trợ lý AI là rác.
+ * Đóng CẢ cột. Panel chỉ được cất đi, không có gì bị dừng: phiên Codex sống ở main, cuộc trò
+ * chuyện của Trợ lý ở store (lượt đang chạy vẫn chạy tiếp) — mở lại là nguyên trạng. Lệnh cần
+ * duyệt thì hộp duyệt tự bật lên, không cần cột đang mở.
  */
 function closeAiDock(): void {
   const ui = useUiStore.getState()
   if (ui.aiPanelOpen) ui.setAiPanelOpen(false)
   if (ui.codexPanelOpen) ui.setCodexPanelOpen(false)
-  if (ui.aiDiagnoseOpen) {
-    if (useAiDiagnoseStore.getState().session) ui.minimizeAiDiagnose()
-    else ui.setAiDiagnoseOpen(false)
-  }
 }
 
 /**
  * Chỗ duy nhất dựng cột AI: khung ngoài (bề rộng, thanh tab) vẽ một lần ở đây, các panel nằm
  * bên trong và tự vẽ phần nội dung của mình qua `renderSpec` → `AiDockPane`.
  *
- * **Thanh tab luôn đủ ba mục** (Trợ lý · Chẩn đoán · Codex), mở công cụ nào thì tab đó active.
+ * **Thanh tab luôn đủ các mục** (Trợ lý · Codex), mở công cụ nào thì tab đó active.
  * Bản trước chỉ hiện tab của panel đã mở, nên mở Trợ lý AI là một cột không tab, mở thêm Chẩn
  * đoán mới thấy hàng tab nhảy ra — cùng một cột mà lúc có lúc không, và user không biết còn hai
  * công cụ nữa ở ngay đó. Panel **chỉ mount khi tab được mở** (cờ trong store): mount Codex là
@@ -60,15 +55,13 @@ function closeAiDock(): void {
 export function AiDockHost() {
   const aiOpen = useUiStore((s) => s.aiPanelOpen)
   const setAiOpen = useUiStore((s) => s.setAiPanelOpen)
-  const diagOpen = useUiStore((s) => s.aiDiagnoseOpen)
-  const minimizeDiag = useUiStore((s) => s.minimizeAiDiagnose)
   const codexOpen = useUiStore((s) => s.codexPanelOpen)
   const setCodexOpen = useUiStore((s) => s.setCodexPanelOpen)
   const activeTab = useUiStore((s) => s.aiDockTab)
   const vrmAttached = useVrmChatStore((s) => s.attached)
 
-  const mounted: Record<AiDockTab, boolean> = { ai: aiOpen, 'ai-diagnose': diagOpen, codex: codexOpen }
-  if (!aiOpen && !diagOpen && !codexOpen) return null
+  const mounted: Record<AiDockTab, boolean> = { ai: aiOpen, codex: codexOpen }
+  if (!aiOpen && !codexOpen) return null
 
   // Tab đang chọn phải là panel ĐÃ mở — vừa bị đóng lẻ (Ctrl+I, ⛶ sang tab) thì rơi về panel còn lại
   const active: AiDockTab = mounted[activeTab] ? activeTab : (ALL_TABS.find((id) => mounted[id]) ?? 'ai')
@@ -91,12 +84,6 @@ export function AiDockHost() {
           onClose={() => setAiOpen(false)}
           onCollapseToCharacter={collapseToCharacter}
           renderSpec={(spec) => <AiDockPane spec={spec} active={active === 'ai'} />}
-        />
-      )}
-      {diagOpen && (
-        <AiDiagnoseModal
-          onClose={minimizeDiag}
-          renderSpec={(spec) => <AiDockPane spec={spec} active={active === 'ai-diagnose'} />}
         />
       )}
       {/* Codex ở dock: cất cột KHÔNG dừng phiên (phiên sống ở main). Mở lại thấy nguyên trạng qua `attach()`. */}
@@ -122,12 +109,11 @@ const TAB_META: Record<
   AiDockTab,
   {
     icon: string
-    shortKey: 'ai.tabShort' | 'ai.diagnose.tabShort' | 'codex.title'
-    titleKey: 'ai.title' | 'ai.diagnose.title' | 'codex.title'
+    shortKey: 'ai.tabShort' | 'codex.title'
+    titleKey: 'ai.title' | 'codex.title'
   }
 > = {
   ai: { icon: '✨', shortKey: 'ai.tabShort', titleKey: 'ai.title' },
-  'ai-diagnose': { icon: '🩺', shortKey: 'ai.diagnose.tabShort', titleKey: 'ai.diagnose.title' },
   // "Codex" đã là một từ ngắn — không cần nhãn rút gọn riêng.
   codex: { icon: '🤖', shortKey: 'codex.title', titleKey: 'codex.title' },
 }
@@ -140,10 +126,10 @@ const TAB_META: Record<
  * nổi — dù kéo đi đâu — vẫn cắn vào phần đang đọc; còn dock thì output luôn nguyên vẹn, chỉ
  * ngắn dòng hơn.
  *
- * **Một cột, ba tab, một nút ✕.** Ba công cụ AI dùng chung đúng cột này thay vì mỗi cái một
+ * **Một cột, hai tab, một nút ✕.** Các công cụ AI dùng chung đúng cột này thay vì mỗi cái một
  * cột: hai cột là 800px, terminal còn một mẩu — mà cả ba đều là thứ vừa-hỏi-vừa-nhìn-output,
  * mất output thì mở ra làm gì. Bấm tab chưa mở là mở công cụ đó (qua `setModal`, như mọi lối vào
- * khác). ✕ đóng CẢ cột — thanh tab luôn đủ ba mục nên "✕ đóng tab này" sẽ trông như không có gì
+ * khác). ✕ đóng CẢ cột — thanh tab luôn đủ các mục nên "✕ đóng tab này" sẽ trông như không có gì
  * xảy ra (tab vẫn ở đó, chỉ đổi mục active); phiên đang chạy không bị dừng, xem `closeAiDock`.
  *
  * Panel không được chọn **vẫn mounted**, chỉ ẩn bằng `hidden` — chuyển tab qua lại không được
@@ -206,7 +192,7 @@ function AiDockShell({
       />
       {dragging && <div className="fixed inset-0 z-[60] cursor-col-resize" />}
 
-      {/* Thanh tab: luôn đủ ba mục. Các nút của panel đang hiện (💬 ⛶ ⚙) dọn lên NGANG HÀNG này
+      {/* Thanh tab: luôn đủ các mục. Các nút của panel đang hiện (💬 ⛶ ⚙) dọn lên NGANG HÀNG này
           (`AiDockPane` gửi qua portal): để chúng ở dòng dưới thì mất nguyên một hàng trống chỉ để
           chứa ba nút, trong một cột 400px. ✕ đứng cuối, cố định — nó là của cột, không của panel. */}
       <div className="border-edge flex shrink-0 items-stretch gap-1 border-b pr-1.5">

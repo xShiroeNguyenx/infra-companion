@@ -50,7 +50,6 @@ export const TOOL_TAB_KINDS = [
   'tunnels',
   'processes',
   'services',
-  'ai-diagnose',
   'replication',
   'help',
   /** Danh sách đầy đủ mọi công cụ — menu `⋯` chỉ giữ thứ dùng hằng ngày. */

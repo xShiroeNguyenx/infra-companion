@@ -11,6 +11,7 @@ import {
 } from '@infra/shared'
 import { getTunnelService, onTunnelRulesChanged, startTunnelById } from './ipc/tunnels'
 import { getVault } from './ipc/vault'
+import { showTrayNotice } from './trayNotice'
 
 /**
  * F53 — icon khay hệ thống + "đóng cửa sổ là thu vào khay".
@@ -33,7 +34,7 @@ interface TrayDeps {
 
 let tray: Tray | null = null
 let deps: TrayDeps | null = null
-let prefs: TrayPrefsDto = { closeToTray: true, language: 'vi', pinnedTunnelIds: [] }
+let prefs: TrayPrefsDto = { closeToTray: true, language: 'vi', pinnedTunnelIds: [], theme: 'dark' }
 let hiddenNoticeShown = false
 
 const isDev = !app.isPackaged
@@ -149,7 +150,8 @@ export function createTray(d: TrayDeps): void {
       language: next?.language === 'en' || next?.language === 'ja' || next?.language === 'vi' ? next.language : prefs.language,
       pinnedTunnelIds: Array.isArray(next?.pinnedTunnelIds)
         ? next.pinnedTunnelIds.filter((x): x is string => typeof x === 'string')
-        : prefs.pinnedTunnelIds
+        : prefs.pinnedTunnelIds,
+      theme: next?.theme === 'light' || next?.theme === 'neon' || next?.theme === 'dark' ? next.theme : prefs.theme
     }
     refresh()
   })
@@ -165,8 +167,19 @@ export function shouldHideOnClose(): boolean {
 export function notifyHiddenOnce(): void {
   if (hiddenNoticeShown) return
   hiddenNoticeShown = true
-  if (!Notification.isSupported()) return
   const s = trayStrings(prefs.language)
+  // Popup tự vẽ (icon + màu theme của app); dựng hỏng thì rơi về toast của hệ điều hành
+  const shown = showTrayNotice({
+    theme: prefs.theme ?? 'dark',
+    lang: prefs.language,
+    appName: 'Infra Companion',
+    title: s.hiddenTitle,
+    body: s.hiddenBody,
+    labels: { pin: s.noticePin, unpin: s.noticeUnpin, close: s.noticeClose, open: s.noticeOpen },
+    autoCloseMs: 9000,
+    onOpen: () => deps?.showWindow()
+  })
+  if (shown || !Notification.isSupported()) return
   const n = new Notification({ title: s.hiddenTitle, body: s.hiddenBody, silent: true })
   n.on('click', () => deps?.showWindow())
   n.show()

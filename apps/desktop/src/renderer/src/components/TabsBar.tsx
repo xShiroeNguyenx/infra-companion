@@ -19,7 +19,6 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   processes: { label: 'Processes', icon: '📃' },
   services: { label: 'Services', icon: '🧰' },
   ai: { label: 'AI assistant', icon: '✨' },
-  'ai-diagnose': { label: 'AI diagnose', icon: '🩺' },
   replication: { label: 'Replication', icon: '🔁' },
   help: { label: 'Help', icon: '❓' },
   features: { label: 'Tính năng', icon: '⊞' },
@@ -84,7 +83,7 @@ function statusDotClass(tab: AppTab, ldDot: LdStackDot): string {
     if (ldDot === 'error') return 'bg-danger'
     return 'bg-edge-strong'
   }
-  // Tab công cụ khác (kể cả tunnels/processes/services/ai-diagnose) không có trạng thái kết nối
+  // Tab công cụ khác (kể cả tunnels/processes/services/ai) không có trạng thái kết nối
   // riêng → luôn xanh. Tunnel có trạng thái nhưng là của TỪNG rule, không phải của cả tab.
   if (tab.kind === 'sftp' || tab.kind === 'vnc' || toolMeta(tab.kind)) return 'bg-success'
   const active = tab.panes.find((p) => p.id === tab.activePaneId) ?? tab.panes[0]

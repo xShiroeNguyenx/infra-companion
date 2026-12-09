@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import {
   buildChromiumArgs,
   buildCurlResolveCommand,
@@ -6,7 +6,8 @@ import {
   defaultUrlFor,
   isSafeHostPattern,
   isSafeHttpUrl,
-  isSafeIpLiteral
+  isSafeIpLiteral,
+  probePortFor
 } from './hostMap'
 
 describe('isSafeHostPattern', () => {
@@ -138,5 +139,19 @@ describe('buildCurlResolveCommand', () => {
     expect(buildCurlResolveCommand(['a.test'], '2001:db8::5', 'https://a.test/', [443])).toContain(
       'a.test:443:[2001:db8::5]'
     )
+  })
+})
+
+describe('probePortFor', () => {
+  it('lấy cổng của URL sẽ mở', () => {
+    expect(probePortFor('https://www.example.com/')).toBe(443)
+    expect(probePortFor('http://www.example.com/path')).toBe(80)
+    expect(probePortFor('https://www.example.com:8443/')).toBe(8443)
+    expect(probePortFor('http://www.example.com:8080')).toBe(8080)
+  })
+
+  it('không có URL hoặc URL hỏng thì 443', () => {
+    expect(probePortFor(null)).toBe(443)
+    expect(probePortFor('not a url')).toBe(443)
   })
 })

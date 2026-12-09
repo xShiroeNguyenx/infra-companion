@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { IPC } from '@infra/shared'
 import { registerUpdaterIpc } from './ipc/updater'
 import { registerAiIpc } from './ipc/ai'
+import { registerAiChatIpc } from './ipc/aiChat'
 import { disposeCodexSessions, registerCodexIpc } from './ipc/codex'
 import { registerBulkIpc } from './ipc/bulk'
 import { registerDataIpc } from './ipc/data'
@@ -34,6 +35,7 @@ import { registerNetToolsIpc } from './ipc/nettools'
 import { flushSyncOnQuit, registerSyncIpc } from './ipc/sync'
 import { registerPromptIpc, setPromptVisibilityHook } from './ipc/prompts'
 import { createTray, notifyHiddenOnce, shouldHideOnClose } from './tray'
+import { closeTrayNotice } from './trayNotice'
 import { destroyOverlay, hideOverlay, initOverlay } from './overlay'
 import { registerSftpIpc } from './ipc/sftp'
 import { registerVncIpc } from './ipc/vnc'
@@ -81,6 +83,8 @@ if (!app.requestSingleInstanceLock()) {
 app.on('second-instance', () => showMainWindow())
 
 function showMainWindow(): void {
+  // Mở lại cửa sổ chính thì popup "vẫn đang chạy" hết việc; đóng TRƯỚC để getAllWindows() không nhặt nhầm nó
+  closeTrayNotice()
   const win = mainWin && !mainWin.isDestroyed() ? mainWin : BrowserWindow.getAllWindows()[0]
   if (!win) return
   if (win.isMinimized()) win.restore()
@@ -342,6 +346,7 @@ registerDiagIpc()
 registerLogTailIpc()
 registerBulkIpc()
 registerAiIpc()
+registerAiChatIpc()
 registerCodexIpc()
 registerNetToolsIpc()
 registerSyncIpc()

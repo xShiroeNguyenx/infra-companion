@@ -8,6 +8,19 @@
 
 > The landing page deploys to GitHub Pages on its own — pushing changes under `docs/landing/` to `main` (or running the workflow manually) publishes it **without rebuilding the app** (see `.github/workflows/pages.yml`). One-time setup: **Settings → Pages → Build and deployment → Source = GitHub Actions**.
 
+![Infra Companion dashboard](docs/landing/screenshots/dashboard.png)
+
+## Screenshots
+
+All screenshots show the real app filled with sample servers.
+
+| | |
+|---|---|
+| <a href="docs/landing/screenshots/ai-answer.png"><img src="docs/landing/screenshots/ai-answer.png" alt="AI assistant answer with the commands it ran" /></a><br>**AI assistant**: checks the server with read-only commands and shows each one | <a href="docs/landing/screenshots/mcp-approval.png"><img src="docs/landing/screenshots/mcp-approval.png" alt="Approval dialog for a command an AI wants to run" /></a><br>**You approve** any command outside the known read-only list |
+| <a href="docs/landing/screenshots/infra-office.png"><img src="docs/landing/screenshots/infra-office.png" alt="Infra office view" /></a><br>**Infra office**: sessions, AI agents and tunnels at a glance | <a href="docs/landing/screenshots/metrics-history.png"><img src="docs/landing/screenshots/metrics-history.png" alt="Metrics history charts" /></a><br>**Metrics history**: load, CPU, RAM, disk and connections per minute |
+| <a href="docs/landing/screenshots/domain-map.png"><img src="docs/landing/screenshots/domain-map.png" alt="Point a domain at one server" /></a><br>**Domain → server** without editing the hosts file | <a href="docs/landing/screenshots/docker.png"><img src="docs/landing/screenshots/docker.png" alt="Docker containers on a host" /></a><br>**Docker** containers, logs and disk usage over SSH |
+| <a href="docs/landing/screenshots/security.png"><img src="docs/landing/screenshots/security.png" alt="Fleet security check" /></a><br>**Security check** across the whole fleet | <a href="docs/landing/screenshots/dashboard-light.png"><img src="docs/landing/screenshots/dashboard-light.png" alt="Dashboard in the light theme" /></a><br>**Three themes**: Dark, Light and Neon |
+
 ---
 
 ## Why Infra Companion?
@@ -52,7 +65,7 @@
 - **Split layouts** — arrange panes as auto grid, side-by-side columns, stacked rows, main-left, or main-top; switch from the **▼** next to Split ON or set the default in Settings → Terminal
 - **Pane frame styles** — Compact bar (default) or Mac style (rounded corners + round red close button), in Settings → Terminal
 - **Command palette button** — a toolbar button opens the palette for people who don't know the `Ctrl+Shift+P` shortcut
-- **Tools in tabs, not blocking popups** — Monitoring, Compare, Local dev, **Tunnels**, **Processes**, **Services**, the **AI troubleshooter**, plus **Watch a log**, **Scheduled jobs**, **Rotate SSH keys**, **Disk usage**, **What needs patching** and **Trusted fingerprints** all open in a tab (⊞ in the popup header, or the palette), so a fleet-wide scan or a log you're following never freezes the rest of the app; Monitoring and Tunnels can also **detach into an always-on-top window**
+- **Tools in tabs, not blocking popups** — Monitoring, Compare, Local dev, **Tunnels**, **Processes**, **Services**, the **AI Assistant**, plus **Watch a log**, **Scheduled jobs**, **Rotate SSH keys**, **Disk usage**, **What needs patching** and **Trusted fingerprints** all open in a tab (⊞ in the popup header, or the palette), so a fleet-wide scan or a log you're following never freezes the rest of the app; Monitoring and Tunnels can also **detach into an always-on-top window**
 - **Diagrams and charts, not just tables** — tunnels and replication are drawn as maps with live-coloured lines, disk usage as a space map, crontab as a 24-hour timeline, patching and security as a grid of machines, and processes, services, scheduled jobs, notifications, folder diffs, SSH keys and sync each get a chart you can click to filter ([guide §15Q](docs/USER-GUIDE.md))
 - **What's new after an update** — the release notes for the version you just got open once, and stay under *Help* → *What's new*
 - **All features tab** — the `⋯` menu is itself grouped by area with a **search box** that reaches the whole catalogue, and ends with **⊞ All features…**: every tool with a one-line description and its own search, so the menu stops growing without bound
@@ -118,7 +131,7 @@
 
 ### Terminal that knows where each command starts and ends
 - **Shell integration (OSC 133)** — add a small snippet to the host's `.bashrc` (Settings copies it) and the pane shows the last command's **exit status and how long it ran**
-- **AI assistant in a docked column** — `Ctrl+I` opens it on the right; the column takes real space so the terminal narrows rather than being covered, because half of asking about a server is reading its output. Drag the left edge to resize, and the question box stays pinned at the bottom so a long answer never pushes it out of reach. A suggested command is **inserted, not run**, and the row above the button names the machine it will go into. The assistant and the AI troubleshooter **share one column with tabs** rather than opening a second one — two columns would leave the terminal a sliver, which is the thing they both exist to let you watch
+- **AI assistant in a docked column** — `Ctrl+I` opens it on the right; the column takes real space so the terminal narrows rather than being covered, because half of asking about a server is reading its output. Drag the left edge to resize, and the question box stays pinned at the bottom so a long answer never pushes it out of reach. A suggested command is **inserted, not run**, and the row above the button names the machine it will go into. The assistant and Codex **share one column with tabs** rather than opening a second one — two columns would leave the terminal a sliver, which is the thing they both exist to let you watch
 - **Command history per host** — `Ctrl+Shift+R` searches every command you have run, on any machine, months back — even when the server wiped its own `.bash_history`. Picking one **inserts it into the terminal without running it**, so you read it first and the dangerous-command guard still applies; `Ctrl+R` keeps reaching the remote shell. Passwords typed on a command line are redacted before storing, the text is encrypted with the vault key, and the history stays on this machine (export/import by file, not sync)
 - **Long-command notification** — a command over 20 seconds tells you when it finishes, but only if you were looking elsewhere (another tab, or the window unfocused); interactive programs (editors, `top`, pagers) never notify
 
@@ -251,7 +264,7 @@
 - **Explain command** — break down each part and flag risks
 - **Explain error** — diagnose output and suggest fixes
 - **Explain selection** — select any terminal output → floating ✨ button or **Ctrl+Shift+E** → answer in a minimizable dock panel (no modal, keep typing while you read)
-- **AI troubleshooter (agent mode)** — describe a symptom → the AI proposes **one read-only diagnostic command at a time** with its reasoning; you **approve each step**, it runs over a separate SSH exec channel (your terminal untouched), reads the output, and proposes the next step until a conclusion. Read-only is enforced by both the prompt and a main-process guard that blocks any write/restart/delete. Command palette → *🩺 AI troubleshooter*
+- **AI Assistant that checks your servers itself** — ask *"app-01 is slow, why?"* and it reads the monitoring, the load history and the alerts, and runs read-only commands on the host you are working on (plus any saved host you name). Familiar read-only commands run straight away, unusual ones open an approval dialog, and commands that change a server are refused by a guard in the main process. Fixes come back as commands to insert into the terminal, never run for you. Works with Claude, OpenAI, Gemini or a local Ollama model
 - Providers: **Claude** (`claude-opus-4-8`), **OpenAI** (`gpt-4o-mini`), **Gemini** (`gemini-2.0-flash`), **Ollama** (local, fully private)
 - API keys stored encrypted in vault
 

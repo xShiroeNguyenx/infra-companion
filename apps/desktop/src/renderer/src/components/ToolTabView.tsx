@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { AiDiagnoseModal } from './AiDiagnoseModal'
 import { AiModal } from './AiModal'
 import { HelpModal } from './HelpModal'
 import { ProcessesModal } from './ProcessesModal'
@@ -42,7 +41,6 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   processes: { icon: '📃', titleKey: 'procs.title', render: () => <ProcessesModal embedded /> },
   services: { icon: '🧰', titleKey: 'svc.title', render: () => <ServicesModal embedded /> },
   ai: { icon: '✨', titleKey: 'ai.title', render: () => <AiModal embedded /> },
-  'ai-diagnose': { icon: '🩺', titleKey: 'ai.diagnose.title', render: () => <AiDiagnoseModal embedded /> },
   replication: { icon: '🔁', titleKey: 'repl.title', render: () => <ReplicationModal embedded /> },
   help: { icon: '❓', titleKey: 'help.title', render: () => <HelpModal embedded /> },
   'log-tail': { icon: '🪵', titleKey: 'tail.title', render: () => <LogTailModal embedded /> },

@@ -334,6 +334,26 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_cmdhist_time ON command_history(started_at DESC);
   CREATE INDEX idx_cmdhist_host ON command_history(host_id, started_at DESC);
+  `,
+  // v20 — Trợ lý AI gộp (thay ✨ Trợ lý + 🩺 Chẩn đoán): lịch sử cuộc trò chuyện.
+  //
+  // Mã hoá bằng DEK cả TIÊU ĐỀ lẫn nội dung: tiêu đề là câu hỏi đầu tiên, user hay dán thẳng
+  // dòng lỗi (có khi kèm chuỗi kết nối) vào đó; nội dung có output server. Tiêu đề tách cột riêng
+  // để danh sách không phải giải mã cả cuộc trò chuyện chỉ để lấy một dòng.
+  //
+  // `host_labels` (JSON) để trần: tên host đã nằm trần ở bảng `hosts`. Không FK, không sync —
+  // cùng lý do với `diagnoses` (log cục bộ, host bị xoá vẫn muốn đọc lại).
+  `
+  CREATE TABLE ai_chats (
+    id            TEXT PRIMARY KEY,
+    title_enc     TEXT NOT NULL,
+    host_labels   TEXT NOT NULL,
+    message_count INTEGER NOT NULL,
+    data_enc      TEXT NOT NULL,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+  );
+  CREATE INDEX idx_ai_chats_time ON ai_chats(updated_at DESC);
   `
 ]
 

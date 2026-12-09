@@ -118,6 +118,18 @@ export function getAppMcpAccess(): { url: string; token: string } | null {
   return appAccess()
 }
 
+let baseBackend: McpBackend | null = null
+
+/**
+ * Backend của MCP (vault, monitoring, kiểm kê, SSH thật, hộp duyệt, nhật ký Hoạt động AI) với một
+ * phạm vi host KHÁC — cho Trợ lý AI trong app (`ipc/aiChat.ts`). Không phụ thuộc MCP server có
+ * đang bật hay không: chỉ dùng chung đường nối, không dùng chung cổng hay danh sách chia sẻ.
+ */
+export function mcpBackendWithAccess(access: () => Record<string, McpHostAccess>): McpBackend {
+  if (!baseBackend) throw new Error('MCP backend is not ready')
+  return { ...baseBackend, access }
+}
+
 /**
  * Cửa sổ CHÍNH — nơi duy nhất vẽ hộp hỏi (`PromptsHost` nằm trong `App`).
  *
@@ -205,6 +217,7 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null): () => vo
     },
     now: () => Date.now()
   }
+  baseBackend = backend
 
   const server = new McpHttpServer({
     serverInfo: { name: 'infra-companion', title: 'Infra Companion', version: app.getVersion() },

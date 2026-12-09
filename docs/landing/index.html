@@ -223,6 +223,14 @@
   /* reveal */
   .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s, transform .6s; }
   .reveal.in { opacity: 1; transform: none; }
+  /* Ảnh chụp app: dựng bằng dữ liệu mẫu (tên app-01, dải 203.0.113.x), không phải máy thật */
+  .shot { margin: 0; }
+  .shot img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--edge); box-shadow: 0 24px 60px rgba(0,0,0,.45); background: #0a0d13; }
+  .shot figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .shot figcaption b { color: var(--text, #fff); }
+  .shot-hero { max-width: 1100px; margin: 0 auto 36px; }
+  .shots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 32px 28px; }
+  @media (max-width: 820px){ .shots { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce){ .reveal { opacity:1; transform:none; } .cursor{ animation:none; } }
 </style>
 </head>
@@ -232,6 +240,7 @@
   <div class="wrap">
     <a class="brand" href="#top"><img class="logo" src="icon-128.png" alt="" /> Infra Companion</a>
     <div class="links">
+      <a class="hide-sm" href="#screenshots">Screenshots</a>
       <a class="hide-sm" href="#features">Features</a>
       <a class="hide-sm" href="#broadcast">Broadcast</a>
       <a class="hide-sm" href="#plugins">Plugins</a>
@@ -277,6 +286,27 @@
     </div>
   </div>
 </header>
+
+<section id="screenshots">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Screenshots</div>
+      <h2>See the app</h2>
+      <p>Every image is the real app, filled with sample servers.</p>
+    </div>
+    <figure class="shot shot-hero reveal"><a href="screenshots/dashboard.png" target="_blank" rel="noreferrer"><img src="screenshots/dashboard.png" width="1584" height="935" alt="Infra Companion dashboard with the host list, tools, infra office and recent activity" /></a><figcaption><b>Dashboard.</b> Your tools, the state of your servers and what just happened, on one screen.</figcaption></figure>
+    <div class="shots">
+      <figure class="shot reveal"><a href="screenshots/ai-answer.png" target="_blank" rel="noreferrer"><img src="screenshots/ai-answer.png" width="1600" height="1000" loading="lazy" alt="The AI assistant answering with the commands it ran and a conclusion" /></a><figcaption><b>AI assistant.</b> It checks the server itself with read-only commands, shows every command and its result, then sums up.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/mcp-approval.png" target="_blank" rel="noreferrer"><img src="screenshots/mcp-approval.png" width="720" height="440" loading="lazy" alt="Dialog asking to allow or deny a command an AI wants to run" /></a><figcaption><b>You approve.</b> A command outside the known read-only list waits for your answer, whether it comes from the assistant or an outside AI.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/infra-office.png" target="_blank" rel="noreferrer"><img src="screenshots/infra-office.png" width="1584" height="935" loading="lazy" alt="Infra office view with server groups, agents and tunnels" /></a><figcaption><b>Infra office.</b> Who is connected where, which AI agents are calling, and which tunnels are open.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/metrics-history.png" target="_blank" rel="noreferrer"><img src="screenshots/metrics-history.png" width="1140" height="960" loading="lazy" alt="Charts of load, CPU, RAM, disk and TCP connections over 24 hours" /></a><figcaption><b>Metrics history.</b> Load, CPU, RAM, disk and connections, minute by minute, without an agent on the server.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/domain-map.png" target="_blank" rel="noreferrer"><img src="screenshots/domain-map.png" width="1140" height="640" loading="lazy" alt="Dialog pointing a domain at one server of a cluster, with status and latency per server" /></a><figcaption><b>Domain → server.</b> Open a domain on one server of a cluster without touching the hosts file.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/docker.png" target="_blank" rel="noreferrer"><img src="screenshots/docker.png" width="1584" height="820" loading="lazy" alt="Docker containers of one host grouped by compose project" /></a><figcaption><b>Docker.</b> Containers, logs and disk usage on any host, over the SSH route you already use.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/security.png" target="_blank" rel="noreferrer"><img src="screenshots/security.png" width="1584" height="935" loading="lazy" alt="Security check scores for every server in the fleet" /></a><figcaption><b>Security check.</b> One read-only scan across the fleet, turned into a to-do list.</figcaption></figure>
+      <figure class="shot reveal"><a href="screenshots/dashboard-light.png" target="_blank" rel="noreferrer"><img src="screenshots/dashboard-light.png" width="1584" height="935" loading="lazy" alt="The dashboard in the light theme" /></a><figcaption><b>Three themes.</b> Dark, Light and Neon.</figcaption></figure>
+    </div>
+  </div>
+</section>
 
 <section id="features">
   <div class="wrap">

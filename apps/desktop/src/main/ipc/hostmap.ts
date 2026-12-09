@@ -9,6 +9,7 @@ import {
   type HostMapGroupDto,
   type HostMapGroupInput,
   type HostMapOpenDto,
+  type HostMapProbeDto,
   type HostMapStateDto,
   type HostMapTargetDto
 } from '@infra/shared'
@@ -18,7 +19,9 @@ import {
   defaultUrlFor,
   isSafeHostPattern,
   isSafeHttpUrl,
-  isSafeIpLiteral
+  isSafeIpLiteral,
+  probePortFor,
+  probeTcp
 } from '@infra/core'
 import {
   browserProfileDir,
@@ -41,6 +44,9 @@ const MAX_GROUPS = 100
 const MAX_PATTERNS = 200
 const MAX_TARGETS = 50
 const NAME_MAX = 80
+const NOTE_MAX = 120
+/** Chờ bắt tay TCP tối đa bao lâu — LB trả lời trong vài chục ms, quá 3s coi như không tới. */
+const PROBE_TIMEOUT_MS = 3000
 
 interface HostMapFile {
   groups: HostMapGroupDto[]
@@ -68,7 +74,8 @@ function saneTargets(raw: unknown): HostMapTargetDto[] {
     const ip = str(t.ip, 60)
     const label = str(t.label, NAME_MAX)
     if (ip === null || !isSafeIpLiteral(ip)) continue
-    out.push({ id: str(t.id, 60) ?? randomUUID(), label: label ?? ip, ip })
+    const note = str(t.note, NOTE_MAX)
+    out.push({ id: str(t.id, 60) ?? randomUUID(), label: label ?? ip, ip, ...(note !== null ? { note } : {}) })
   }
   return out
 }
@@ -165,6 +172,10 @@ async function launchTarget(
   })
 }
 
+async function probeTarget(target: HostMapTargetDto, port: number): Promise<HostMapProbeDto> {
+  return { targetId: target.id, port, ...(await probeTcp(target.ip, port, PROBE_TIMEOUT_MS)) }
+}
+
 export function registerHostMapIpc(): void {
   const pickBrowser = (
     list: HostMapBrowserDto[],
@@ -184,6 +195,16 @@ export function registerHostMapIpc(): void {
   }
 
   ipcMain.handle(IPC.HOSTMAP_STATE, async (): Promise<HostMapStateDto> => stateDto())
+
+  // Chỉ thử các server ĐÃ LƯU trong nhóm: renderer không đưa được IP/cổng tuỳ ý vào đây,
+  // nên đường này không thành công cụ quét cổng.
+  ipcMain.handle(IPC.HOSTMAP_PROBE, async (_e, groupId: string): Promise<HostMapProbeDto[]> => {
+    const { groups } = await readState()
+    const group = groups.find((g) => g.id === groupId)
+    if (!group) return []
+    const port = probePortFor(group.url ?? defaultUrlFor(group.patterns))
+    return Promise.all(group.targets.map((t) => probeTarget(t, port)))
+  })
 
   ipcMain.handle(IPC.HOSTMAP_SAVE_GROUP, async (_e, input: HostMapGroupInput): Promise<HostMapStateDto> => {
     const { groups } = await readState()

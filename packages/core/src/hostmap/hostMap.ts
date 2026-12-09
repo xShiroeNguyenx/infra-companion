@@ -168,3 +168,19 @@ export function buildCurlResolveCommand(
   parts.push('-I', url)
   return parts.join(' ')
 }
+
+/**
+ * Cổng để kiểm tra một server đích có nhận kết nối không: cổng của URL sẽ mở (cổng ghi rõ, hoặc
+ * 443/80 theo giao thức). Kiểm đúng cổng browser sẽ gọi — server mở 22 mà đóng 443 vẫn là "không mở
+ * được trang". URL không hợp lệ thì 443 (mặc định của `defaultUrlFor`).
+ */
+export function probePortFor(url: string | null): number {
+  if (url === null) return 443
+  try {
+    const u = new URL(url)
+    if (u.port) return Number(u.port)
+    return u.protocol === 'http:' ? 80 : 443
+  } catch {
+    return 443
+  }
+}

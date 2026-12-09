@@ -1,6 +1,5 @@
 import type { Tone } from '../components/surface'
 import artAi from '../assets/tools/tool-ai.webp?inline'
-import artAiDiagnose from '../assets/tools/tool-ai-diagnose.webp?inline'
 import artBulk from '../assets/tools/tool-bulk.webp?inline'
 import artCmdHistory from '../assets/tools/tool-cmd-history.webp?inline'
 import artCompare from '../assets/tools/tool-compare.webp?inline'
@@ -82,7 +81,6 @@ export const TOOL_ART: Readonly<Record<string, { art?: string; tone: Tone }>> = 
   compare: { art: artCompare, tone: 'amber' },
   net: { art: artNet, tone: 'cyan' },
   hostmap: { art: artHostmap, tone: 'violet' },
-  'ai-diagnose': { art: artAiDiagnose, tone: 'violet' },
   // Bí mật & an ninh, dữ liệu — chưa có hình
   keys: { tone: 'amber' },
   'known-hosts': { tone: 'cyan' },

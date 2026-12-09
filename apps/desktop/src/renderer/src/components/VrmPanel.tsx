@@ -927,14 +927,14 @@ function VrmStageShell({
    *
    * Dock nằm trong flex row nên chiếm chỗ thật, còn panel này là `absolute` neo theo mép phải
    * CỬA SỔ — không né thì nhân vật đứng đè ngay lên khung chat của Trợ lý AI (⛶ từ bong bóng
-   * chat mở ra đúng cột này). Ba cờ mirror đúng điều kiện `AiDockHost` render: thiếu cờ nào là
+   * chat mở ra đúng cột này). Hai cờ mirror đúng điều kiện `AiDockHost` render: thiếu cờ nào là
    * mở công cụ đó xong nhân vật vẫn đè lên.
    *
    * Né bằng `right`/`left` chứ không `transform`: không đổi kích thước nên `ResizeObserver`
    * không gọi `resize()`, camera giữ nguyên; và `getBoundingClientRect()` trả đúng vị trí mới
    * nên bong bóng thoại/menu vẫn bám theo người.
    */
-  const dockOpen = useUiStore((s) => s.aiPanelOpen || s.aiDiagnoseOpen || s.codexPanelOpen)
+  const dockOpen = useUiStore((s) => s.aiPanelOpen || s.codexPanelOpen)
   const dockWidth = useUiStore((s) => s.aiDockWidth)
   // Tính ngoài selector: selector đóng gói `dockOpen` cũ có thể trả về số cũ một lượt render,
   // và đó đúng là lượt dock vừa đóng — model sẽ đứng lệch thêm một nhịp

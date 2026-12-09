@@ -8,7 +8,7 @@ export type AppModal =
    * Codex ở CỘT DOCK (khác entry `codex` trong catalog, cái đó mở dạng TAB).
    *
    * Không phải modal thật — `setModal` chuyển hướng nó sang cờ `codexPanelOpen`, cùng khuôn
-   * `'ai'` và `'ai-diagnose'`. Có mặt trong union này để mọi lối vào sẵn có (menu ⋯, palette,
+   * `'ai'`. Có mặt trong union này để mọi lối vào sẵn có (menu ⋯, palette,
    * lưới công cụ) dùng được mà không cần đường riêng.
    */
   | 'codex-dock'
@@ -27,7 +27,6 @@ export type AppModal =
   | 'monitor'
   | 'sync'
   | 'ai'
-  | 'ai-diagnose'
   /**
    * F24 — ô tìm lệnh đã chạy. KHÔNG phải modal thật: `setModal` chuyển nó sang `cmdHistoryOpen`.
    * Có mặt trong union này để vào được `toolCatalog` — nhờ đó nó xuất hiện ở menu ⋯, lưới công
@@ -116,10 +115,10 @@ const AI_DOCK_DEFAULT = 400
  *
  * Mỗi cột rộng mặc định 400px, nên mở cả hai kiểu cột-riêng là ngốn 800px và terminal còn một
  * mẩu — trong khi cả hai đều là thứ vừa-hỏi-vừa-nhìn-output, mất output thì mở ra làm gì. Tab
- * cũng đúng với thói quen: người ta hỏi AI *hoặc* đang chẩn đoán, hiếm khi đọc cả hai cùng lúc.
- * Panel không hiện vẫn `mounted` (chỉ ẩn bằng CSS) nên câu đang gõ và phiên chẩn đoán còn nguyên.
+ * cũng đúng với thói quen: người ta hỏi Trợ lý *hoặc* đang giao việc cho Codex, hiếm khi cả hai.
+ * Panel không hiện vẫn `mounted` (chỉ ẩn bằng CSS) nên câu đang gõ còn nguyên.
  */
-export type AiDockTab = 'ai' | 'ai-diagnose' | 'codex'
+export type AiDockTab = 'ai' | 'codex'
 
 /** Hộp Tunnels / Snippets mở thẳng vào form: tạo mới, hoặc sửa một mục (panel Workbench dùng). */
 export type FormIntent = { target: 'tunnels' | 'snippets' } & ({ kind: 'new' } | { kind: 'edit'; id: string })
@@ -182,23 +181,6 @@ interface UiState {
   /** Tab đang hiện trong dock AI dùng chung. Chỉ có nghĩa khi cả hai panel cùng mở. */
   aiDockTab: AiDockTab
   setAiDockTab: (tab: AiDockTab) => void
-  /**
-   * F48 — dock AI chẩn đoán đang mở. Cờ RIÊNG với `aiPanelOpen`: hai công cụ khác nhau, và mở
-   * cả hai cùng lúc là hợp lệ (hỏi cách đọc kết quả chẩn đoán chẳng hạn).
-   */
-  aiDiagnoseOpen: boolean
-  setAiDiagnoseOpen: (open: boolean) => void
-  /**
-   * F48 — dock chẩn đoán đã cất đi mà phiên VẪN CHẠY nền (store aiDiagnose) → hiện pill.
-   *
-   * Pill là thứ duy nhất còn báo "AI đã đề xuất lệnh, đang chờ bạn duyệt" khi dock đóng, nên nó
-   * vẫn cần dù dock (khác modal) không chặn gì cả. Mở lại ('ai-diagnose') tự xoá cờ này.
-   */
-  aiDiagnoseMin: boolean
-  /** Cất dock chẩn đoán đi nhưng giữ pill — KHÔNG dừng phiên đang chạy. */
-  minimizeAiDiagnose: () => void
-  /** Đóng pill (không dừng session — mở lại qua menu/palette vẫn thấy phiên đang chạy). */
-  setAiDiagnoseMin: (v: boolean) => void
   /** Thu gọn cột host bên trái để phóng to vùng làm việc (nhớ qua localStorage). */
   sidebarCollapsed: boolean
   toggleSidebar: () => void
@@ -333,12 +315,6 @@ export const useUiStore = create<UiState>((set) => ({
       set({ vrmPanelOpen: true, vrmSettingsRequested: true })
       return
     }
-    // AI chẩn đoán cũng là DOCK: một phiên chạy nhiều bước, mỗi bước chờ user duyệt — có backdrop
-    // thì suốt phiên không xem được gì khác, kể cả terminal của chính máy đang chẩn đoán.
-    if (modal === 'ai-diagnose') {
-      set({ aiDiagnoseOpen: true, aiDiagnoseMin: false, aiDockTab: 'ai-diagnose' })
-      return
-    }
     set({ modal })
   },
   // Mở panel = đưa nó lên MẶT TRƯỚC của dock chung. Không kéo tab theo thì bấm "Trợ lý AI" lúc
@@ -349,9 +325,6 @@ export const useUiStore = create<UiState>((set) => ({
   setCodexPanelOpen: (codexPanelOpen) =>
     set(codexPanelOpen ? { codexPanelOpen, aiDockTab: 'codex' } : { codexPanelOpen }),
   aiDockWidth: readAiDockWidth(),
-  aiDiagnoseOpen: false,
-  setAiDiagnoseOpen: (aiDiagnoseOpen) =>
-    set(aiDiagnoseOpen ? { aiDiagnoseOpen, aiDockTab: 'ai-diagnose' } : { aiDiagnoseOpen }),
   aiDockTab: 'ai',
   setAiDockTab: (aiDockTab) => set({ aiDockTab }),
   setAiDockWidth: (px) => {
@@ -418,11 +391,6 @@ export const useUiStore = create<UiState>((set) => ({
   },
   mcpPendingApprovals: 0,
   setMcpPendingApprovals: (n) => set({ mcpPendingApprovals: n }),
-  aiDiagnoseMin: false,
-  // "Thu nhỏ" giờ = đóng DOCK nhưng giữ pill: phiên vẫn chạy nền và pill là thứ duy nhất còn
-  // báo "AI đang chờ bạn duyệt lệnh" khi dock đã cất đi.
-  minimizeAiDiagnose: () => set({ aiDiagnoseOpen: false, aiDiagnoseMin: true }),
-  setAiDiagnoseMin: (aiDiagnoseMin) => set({ aiDiagnoseMin }),
   sidebarCollapsed: localStorage.getItem(SIDEBAR_KEY) === '1',
   toggleSidebar: () =>
     set((s) => {

@@ -4,7 +4,7 @@ import { Button } from '../ui'
 import { useT } from '../../i18n'
 import { useDataStore } from '../../stores/data'
 import { useTabsStore } from '../../stores/tabs'
-import { MCP_OUTCOME_LABEL, MCP_OUTCOME_STYLE, ipcErrorText, mcpStatusView } from '../../lib/mcpView'
+import { MCP_OUTCOME_LABEL, MCP_OUTCOME_STYLE, ipcErrorText, mcpClientName, mcpStatusView } from '../../lib/mcpView'
 
 /**
  * Tab 🔌 AI (MCP) của panel đáy Workbench: AI bên ngoài đang chạy gì lên server, liếc thấy được
@@ -157,7 +157,7 @@ export function McpActivityPane({ active }: { readonly active: boolean }) {
                   </span>
                   {/* Hẹp thì nhường chỗ cho lệnh — lý do vẫn xem được khi bấm mở dòng */}
                   {!open && entry.detail && <span className="text-subtle hidden max-w-[35%] shrink truncate @3xl:block">{entry.detail}</span>}
-                  <span className="text-subtle max-w-40 shrink-0 truncate text-[10px]">{entry.client}</span>
+                  <span className="text-subtle max-w-40 shrink-0 truncate text-[10px]">{mcpClientName(entry.client, t)}</span>
                 </span>
                 {open && (
                   <span className="text-subtle mt-0.5 block pl-[10.75rem] break-all whitespace-pre-wrap">

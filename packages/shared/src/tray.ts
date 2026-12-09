@@ -23,7 +23,11 @@ const STRINGS = {
     running: (n: number, total: number) => `${n}/${total} tunnel đang chạy`,
     idle: 'Không có tunnel đang chạy',
     hiddenTitle: 'Infra Companion vẫn đang chạy',
-    hiddenBody: 'Tunnel và theo dõi vẫn hoạt động trong khay hệ thống. Bấm icon để mở lại, chuột phải → Thoát để tắt hẳn.'
+    hiddenBody: 'Tunnel và theo dõi vẫn hoạt động trong khay hệ thống. Bấm icon để mở lại, chuột phải → Thoát để tắt hẳn.',
+    noticePin: 'Ghim lại (không tự ẩn)',
+    noticeUnpin: 'Bỏ ghim',
+    noticeClose: 'Đóng',
+    noticeOpen: 'Bấm để mở lại cửa sổ'
   },
   en: {
     open: 'Open Infra Companion',
@@ -39,7 +43,11 @@ const STRINGS = {
     running: (n: number, total: number) => `${n}/${total} tunnels running`,
     idle: 'No tunnel running',
     hiddenTitle: 'Infra Companion is still running',
-    hiddenBody: 'Tunnels and monitoring keep working from the system tray. Click the icon to reopen, right-click → Quit to exit.'
+    hiddenBody: 'Tunnels and monitoring keep working from the system tray. Click the icon to reopen, right-click → Quit to exit.',
+    noticePin: 'Pin (keep it open)',
+    noticeUnpin: 'Unpin',
+    noticeClose: 'Close',
+    noticeOpen: 'Click to reopen the window'
   },
   ja: {
     open: 'Infra Companion を開く',
@@ -55,7 +63,11 @@ const STRINGS = {
     running: (n: number, total: number) => `${n}/${total} トンネル稼働中`,
     idle: '稼働中のトンネルはありません',
     hiddenTitle: 'Infra Companion は動作中です',
-    hiddenBody: 'トンネルと監視はシステムトレイで動き続けます。アイコンをクリックで再表示、右クリック → 終了で完全に終了します。'
+    hiddenBody: 'トンネルと監視はシステムトレイで動き続けます。アイコンをクリックで再表示、右クリック → 終了で完全に終了します。',
+    noticePin: 'ピン留め (自動で閉じない)',
+    noticeUnpin: 'ピン留めを解除',
+    noticeClose: '閉じる',
+    noticeOpen: 'クリックでウィンドウを再表示'
   }
 } as const
 

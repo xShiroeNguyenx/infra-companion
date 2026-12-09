@@ -1,4 +1,4 @@
-import type { McpActivityDto, McpStateDto } from '@infra/shared'
+import { AI_CHAT_CLIENT, type McpActivityDto, type McpStateDto } from '@infra/shared'
 import type { I18nKey } from '../i18n/dict'
 
 /**
@@ -13,6 +13,14 @@ export const MCP_OUTCOME_STYLE: Record<McpActivityDto['outcome'], string> = {
   blocked: 'text-danger',
   denied: 'text-danger',
   pending: 'text-subtle'
+}
+
+/**
+ * Tên hiển thị của bên gọi công cụ. Trợ lý AI trong app đi cùng đường với client MCP bên ngoài
+ * (cùng nhật ký, cùng hộp duyệt) nhưng KHÔNG nối qua MCP — hiện tên đã dịch, không hiện mã nội bộ.
+ */
+export function mcpClientName(client: string, t: (key: I18nKey) => string): string {
+  return client === AI_CHAT_CLIENT ? t('aichat.client') : client
 }
 
 export const MCP_OUTCOME_LABEL: Record<McpActivityDto['outcome'], I18nKey> = {

@@ -1,5 +1,7 @@
 import type { ServiceWatchConfig } from './serviceWatch'
 import type { DockerActionDto, DockerDiskResultDto, DockerListResultDto } from './docker'
+import type { AiListModelsInput, AiModelOptionDto } from './aiModels'
+import type { AiChatAssistantMessageDto, AiChatDetailDto, AiChatEventDto, AiChatRecordDto, AiChatSaveInput, AiChatSendInput } from './aiChat'
 
 export type ShellIcon = 'powershell' | 'cmd' | 'bash' | 'wsl' | 'zsh' | 'fish' | 'shell'
 
@@ -772,13 +774,15 @@ export interface BulkRunEvent {
 // ---------------------------------------------------------------------------
 
 export type AiProviderDto = 'claude' | 'openai' | 'gemini' | 'ollama'
-export type AiModeDto = 'generate' | 'explain' | 'explain-error' | 'diagnose'
+export type AiModeDto = 'generate' | 'explain' | 'explain-error'
 
 export interface AiConfigDto {
   provider: AiProviderDto
   model: string
   baseUrl: string
   hasApiKey: boolean
+  /** 4 ký tự cuối của key đã lưu (`apiKeyHint`), để biết đang dùng key nào. Không bao giờ là key đầy đủ. */
+  apiKeyHint?: string
 }
 
 export interface AiConfigInput {
@@ -792,19 +796,6 @@ export interface AiConfigInput {
 export interface AiAskResultDto {
   text: string
   command?: string
-}
-
-/** F48 — kết quả chạy MỘT lệnh chẩn đoán read-only qua kênh exec riêng. */
-export interface AiDiagnoseExecResultDto {
-  /** false = lệnh bị guard read-only chặn (blocked), không hề chạy trên remote. */
-  ok: boolean
-  /** Lý do chặn khi ok=false. */
-  blockedReason?: string
-  stdout: string
-  stderr: string
-  code: number | null
-  /** Lỗi kết nối/timeout khi chạy (khác blockedReason). */
-  error?: string
 }
 
 /** F48 — trạng thái kết thúc của một phiên chẩn đoán được lưu lại. */
@@ -2086,6 +2077,19 @@ export interface HostMapTargetDto {
   id: string
   label: string
   ip: string
+  /** Ghi chú ngắn của user (vd "LB chính", "đang bảo trì"). */
+  note?: string
+}
+
+/** Kết quả thử kết nối TCP tới một server đích, ở cổng của URL sẽ mở. */
+export interface HostMapProbeDto {
+  targetId: string
+  port: number
+  ok: boolean
+  /** Thời gian bắt tay TCP (ms) khi ok. */
+  ms?: number
+  /** Khi không ok: hết giờ chờ / bị từ chối / lỗi khác. */
+  error?: 'timeout' | 'refused' | 'unreachable'
 }
 
 export interface HostMapGroupDto {
@@ -2198,6 +2202,8 @@ export interface TrayPrefsDto {
    * liệt kê những cái này ở mức đầu; rỗng = chưa ghim gì, khay tự hiện tunnel đang chạy.
    */
   pinnedTunnelIds: string[]
+  /** Theme đang dùng — popup "app vẫn đang chạy" (cửa sổ riêng của main) tô theo nó. */
+  theme?: 'dark' | 'light' | 'neon'
 }
 
 export interface InfraApi {
@@ -2769,6 +2775,8 @@ export interface InfraApi {
     curlCommand(groupId: string, targetId?: string): Promise<HostMapCurlDto>
     /** Xoá profile browser đã sinh cho group (hoặc tất cả nếu bỏ trống). */
     clearProfiles(groupId?: string): Promise<HostMapOpenDto>
+    /** Thử kết nối tới mọi server đích của nhóm (chỉ server đã lưu, không nhận IP từ ngoài). */
+    probe(groupId: string): Promise<HostMapProbeDto[]>
   }
   /** F57 — nguồn font cho dropdown chọn font terminal (Settings → Terminal). */
   fonts: {
@@ -2846,11 +2854,22 @@ export interface InfraApi {
     getConfig(): Promise<AiConfigDto | null>
     setConfig(input: AiConfigInput): Promise<void>
     ask(mode: AiModeDto, input: string, context?: string): Promise<AiAskResultDto>
-    /** F48 — chạy 1 lệnh chẩn đoán read-only trên host qua kênh exec riêng (enforce guard ở main). */
-    diagnoseExec(hostId: string, command: string): Promise<AiDiagnoseExecResultDto>
-    /** F48 — lưu một phiên chẩn đoán đã kết thúc vào lịch sử. Trả về id. */
-    saveDiagnosis(input: AiDiagnoseSaveInput): Promise<string>
-    /** F48 — danh sách lịch sử chẩn đoán (mới nhất trước). */
+    /** Danh sách model chat mà key đang dùng được (gọi API của nhà cung cấp). Ném lỗi kèm lý do. */
+    listModels(input: AiListModelsInput): Promise<AiModelOptionDto[]>
+    /**
+     * Trợ lý AI: chạy MỘT lượt trả lời (model gọi công cụ trên các host trong cuộc trò chuyện).
+     * Trả về lượt trả lời cuối; trong lúc chạy, `onChatEvent` nhận ảnh chụp từng bước.
+     */
+    chatSend(input: AiChatSendInput): Promise<AiChatAssistantMessageDto>
+    /** Dừng lượt đang chạy của một cuộc trò chuyện. */
+    chatCancel(chatId: string): Promise<void>
+    onChatEvent(cb: (event: AiChatEventDto) => void): () => void
+    /** Lịch sử cuộc trò chuyện (vault, mã hoá): lưu đè theo id. */
+    chatSave(input: AiChatSaveInput): Promise<void>
+    chatList(): Promise<AiChatRecordDto[]>
+    chatGet(id: string): Promise<AiChatDetailDto | null>
+    chatDelete(id: string): Promise<void>
+    /** 🩺 Chẩn đoán cũ (trước khi gộp) — chỉ còn xem lại / xoá. Danh sách mới nhất trước. */
     listDiagnoses(limit?: number): Promise<AiDiagnoseRecordDto[]>
     /** F48 — chi tiết đầy đủ một phiên đã lưu để xem lại. */
     getDiagnosis(id: string): Promise<AiDiagnoseDetailDto | null>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { MCP_APPROVAL_TTL_MS, mcpReasonText, type McpApprovalQuestion } from '@infra/shared'
+import { AI_CHAT_CLIENT, MCP_APPROVAL_TTL_MS, mcpReasonText, type McpApprovalQuestion } from '@infra/shared'
 import artMascot from '../assets/terminal/connect-mascot.webp?inline'
+import { mcpClientName } from '../lib/mcpView'
 import { useSettingsStore } from '../stores/settings'
 import { Button, Modal } from './ui'
 import { HeaderWave } from './HeaderWave'
@@ -52,6 +53,7 @@ export function McpApprovalPrompt({
   const [copied, setCopied] = useState(false)
   const before = t('mcp.approveWantsBefore')
   const after = t('mcp.approveWantsAfter')
+  const inApp = question.client === AI_CHAT_CLIENT
 
   const copy = (): void => {
     void navigator.clipboard.writeText(question.command).then(() => {
@@ -117,7 +119,9 @@ export function McpApprovalPrompt({
           </span>
           <div className="min-w-0">
             <div className="text-content truncate text-sm font-semibold">
-              {question.client} <span className="text-muted font-normal">{t('mcp.approveVia')}</span>
+              {mcpClientName(question.client, t)}
+              {/* Trợ lý trong app không đi qua MCP — "(qua MCP)" ở đây là nói sai */}
+              {!inApp && <span className="text-muted font-normal"> {t('mcp.approveVia')}</span>}
             </div>
             <div className="text-muted mt-1 flex flex-wrap items-center gap-1.5 text-xs">
               {before && <span>{before}</span>}
@@ -176,11 +180,15 @@ export function McpApprovalPrompt({
           </p>
         </div>
 
-        <div className="border-edge grid grid-cols-1 rounded-lg border sm:grid-cols-3">
-          <Fact icon="clock" title={t('mcp.approveTtlTitle')}>
-            {t('mcp.approveTtlValue', { n: Math.round(MCP_APPROVAL_TTL_MS / 60_000) })}
-          </Fact>
-          <Fact icon="layers" title={t('mcp.approveUseTitle')} divided>
+        <div className={`border-edge grid grid-cols-1 rounded-lg border ${inApp ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+          {/* Thời hạn giữ câu trả lời chỉ có nghĩa với client MCP (nó gọi lại sau); trợ lý trong
+              app chờ ngay tại chỗ nên câu trả lời dùng luôn */}
+          {!inApp && (
+            <Fact icon="clock" title={t('mcp.approveTtlTitle')}>
+              {t('mcp.approveTtlValue', { n: Math.round(MCP_APPROVAL_TTL_MS / 60_000) })}
+            </Fact>
+          )}
+          <Fact icon="layers" title={t('mcp.approveUseTitle')} divided={!inApp}>
             {t('mcp.approveUseValue')}
           </Fact>
           <Fact icon="lock" title={t('mcp.approveScopeTitle')} divided>

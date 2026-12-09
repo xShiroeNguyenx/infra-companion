@@ -50,7 +50,6 @@ import { CronModal } from './components/CronModal'
 import { KeyRotateModal } from './components/KeyRotateModal'
 import { PackageUpdatesModal } from './components/PackageUpdatesModal'
 import { AiDockHost } from './components/AiDock'
-import { AiDiagnosePill } from './components/AiDiagnosePill'
 import { ReloadGuardModal } from './components/ReloadGuardModal'
 import { RecordingsModal } from './components/RecordingsModal'
 import { SettingsModal } from './components/SettingsModal'
@@ -141,6 +140,7 @@ export default function App() {
   // Theme bố cục: Infra (cột host sổ tại chỗ) hay Navigator (cột trái là menu, nội dung ở vùng chính)
   const layout = useSettingsStore((s) => s.layout)
   const language = useSettingsStore((s) => s.language)
+  const theme = useSettingsStore((s) => s.theme)
   // F53: đóng cửa sổ có thu vào khay không — main cần biết, gửi sang mỗi khi đổi
   const closeToTray = useTrayStore((s) => s.closeToTray)
   // Tunnel đã ghim ⭐ — menu khay lọc theo danh sách này (xem effect gửi trayPrefs bên dưới)
@@ -293,8 +293,8 @@ export default function App() {
   // F53: main giữ tuỳ chọn khay (đóng-về-khay + ngôn ngữ menu khay, tunnel đã ghim) — gửi lúc
   // khởi động và mỗi khi đổi. Ghim nằm ở localStorage của renderer nên main chỉ biết qua đường này.
   useEffect(() => {
-    window.infra.app.setTrayPrefs({ closeToTray, language, pinnedTunnelIds })
-  }, [closeToTray, language, pinnedTunnelIds])
+    window.infra.app.setTrayPrefs({ closeToTray, language, pinnedTunnelIds, theme })
+  }, [closeToTray, language, pinnedTunnelIds, theme])
 
   // Workbench: Monitoring bật lên là vào panel đáy (thay cho dock nổi góc phải ở hai theme kia).
   // Chỉ chạy khi cờ ĐỔI — user đóng panel trong lúc đang theo dõi thì không bị mở lại.
@@ -551,12 +551,6 @@ export default function App() {
       : []),
     { id: 'open-net', label: t('menu.net'), run: () => setModal('net') },
     { id: 'open-ai', label: t('menu.ai'), run: () => setModal('ai') },
-    { id: 'open-ai-diagnose', label: `🩺 ${t('ai.diagnose.title')}`, run: () => setModal('ai-diagnose') },
-    {
-      id: 'open-ai-diagnose-tab',
-      label: `🩺 ${t('ai.diagnose.title')} — ${t('tabs.openInTab')}`,
-      run: () => useTabsStore.getState().openToolTab('ai-diagnose')
-    },
     { id: 'open-replication', label: `🔁 ${t('repl.title')}`, run: () => setModal('replication') },
     {
       id: 'open-replication-tab',
@@ -715,7 +709,7 @@ export default function App() {
             Mỗi panel tự chạy (giữ state của nó) nhưng KHÔNG tự vẽ khung — nó gọi `renderSpec` để
             góp nội dung, còn `AiDockShell` mới quyết bề rộng và có vẽ thanh tab hay không. Gom
             spec qua mảng chứ không lồng component: shell phải thấy CẢ HAI mới biết đang mở mấy
-            cái. Đóng AI chẩn đoán KHÔNG dừng phiên — `minimizeAiDiagnose` để lại pill "chờ duyệt". */}
+            cái. */}
         <AiDockHost />
       </div>
       <StatusBar />
@@ -781,7 +775,6 @@ export default function App() {
       )}
       <AiExplainPanel />{/* tự return null khi không có yêu cầu giải thích */}
       {vrmPanelOpen && <VrmPanel onClose={() => useUiStore.getState().setVrmPanelOpen(false)} />}
-      <AiDiagnosePill />{/* pill khi cửa sổ AI chẩn đoán thu nhỏ; tự return null nếu không thu nhỏ */}
       <ReloadGuardModal />{/* hỏi lại khi bấm Ctrl+R / F5; tự return null khi chưa bấm */}
 
       {/* Mọi <Modal> portal vào đây, kể cả modal mở từ trong SidePanel (`relative`) của Workbench —

@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { effectiveAiModel } from '@infra/shared'
 
 export type AiProvider = 'claude' | 'openai' | 'gemini' | 'ollama'
 
@@ -17,7 +18,7 @@ export interface AiAskResult {
   command?: string
 }
 
-export type AiMode = 'generate' | 'explain' | 'explain-error' | 'diagnose'
+export type AiMode = 'generate' | 'explain' | 'explain-error'
 
 export interface AiAskRequest {
   mode: AiMode
@@ -39,33 +40,19 @@ const SYSTEM_EXPLAIN =
 const SYSTEM_EXPLAIN_ERROR =
   'Bạn là trợ lý debug. Người dùng đưa output/lỗi từ terminal. Giải thích nguyên nhân và đề xuất cách khắc phục (kèm lệnh nếu phù hợp, đặt trong ```sh```). Ngắn gọn, tiếng Việt.'
 
-const SYSTEM_DIAGNOSE =
-  'Bạn là agent chẩn đoán sự cố máy chủ Linux, làm việc TỪNG BƯỚC. Người dùng đưa triệu chứng + lịch sử các lệnh đã chạy kèm output. ' +
-  'Nhiệm vụ mỗi lượt: đề xuất ĐÚNG MỘT lệnh chẩn đoán CHỈ-ĐỌC tiếp theo để thu hẹp nguyên nhân, đặt trong một code block ```sh ... ``` (chỉ một lệnh), rồi 1-2 câu tiếng Việt giải thích vì sao chạy lệnh đó. ' +
-  'TUYỆT ĐỐI chỉ dùng lệnh đọc thông tin (uptime, free, df, ss, netstat, ps, top -bn1, cat/head/tail/grep trên /proc, /var/log…, systemctl status, journalctl, dmesg, ss, dig…). ' +
-  'CẤM mọi lệnh ghi/sửa/khởi động lại/xoá (rm, mv, chmod, chown, kill, systemctl restart|stop|start, service restart, iptables, cài gói, sed -i, ghi ra file bằng > hoặc >>). ' +
-  'Khi đã đủ dữ liệu để kết luận, ĐỪNG đưa code block nữa — thay vào đó trả lời bằng văn xuôi: chẩn đoán nguyên nhân + đề xuất cách khắc phục để NGƯỜI DÙNG tự làm (mô tả các lệnh sửa dưới dạng chữ, không đặt trong ```sh```). Ngắn gọn, tiếng Việt.'
-
 const SYSTEM_PROMPTS: Record<AiMode, string> = {
   generate: SYSTEM_GENERATE,
   explain: SYSTEM_EXPLAIN,
-  'explain-error': SYSTEM_EXPLAIN_ERROR,
-  diagnose: SYSTEM_DIAGNOSE
+  'explain-error': SYSTEM_EXPLAIN_ERROR
 }
 
 /** Mạng treo không để user chờ vô hạn (undici mặc định ~5 phút, không hủy được từ UI). */
 const REQUEST_TIMEOUT_MS = 60_000
 
-/**
- * Trần token đầu ra theo mode. `diagnose` (đặc biệt là lượt KẾT LUẬN) là văn xuôi dài
- * — nguyên nhân gốc + nhiều bước khắc phục — và tiếng Việt tốn token gấp 2-3 lần tiếng Anh,
- * nên 1500 hay bị cắt cụt giữa câu. Nâng riêng cho diagnose (chỉ tính token thực sinh nên
- * bước ngắn không tốn thêm). Xem thêm continuation cho Claude bên dưới.
- */
+/** Trần token đầu ra. Bị cắt thì Claude được nối tiếp (xem `MAX_CONTINUATIONS`). */
 const MAX_TOKENS_DEFAULT = 1500
-const MAX_TOKENS_DIAGNOSE = 4096
 
-/** Số vòng nối tiếp tối đa (Claude) khi bị cắt do max_tokens — 4×4096 ≈ 16k token, thừa cho kết luận. */
+/** Số vòng nối tiếp tối đa (Claude) khi bị cắt do max_tokens. */
 const MAX_CONTINUATIONS = 4
 
 /**
@@ -76,8 +63,7 @@ export class AiService {
   async ask(config: AiRuntimeConfig, req: AiAskRequest): Promise<AiAskResult> {
     const system = SYSTEM_PROMPTS[req.mode]
     const prompt = buildPrompt(req)
-    const maxTokens = req.mode === 'diagnose' ? MAX_TOKENS_DIAGNOSE : MAX_TOKENS_DEFAULT
-    const text = await this.complete(config, system, prompt, maxTokens)
+    const text = await this.complete(config, system, prompt, MAX_TOKENS_DEFAULT)
     return { text, command: req.mode !== 'explain' ? extractCommand(text) : undefined }
   }
 
@@ -97,7 +83,7 @@ export class AiService {
   ): Promise<string> {
     if (!config.apiKey) throw new Error('Chưa cấu hình Claude API key')
     const client = new Anthropic({ apiKey: config.apiKey, timeout: REQUEST_TIMEOUT_MS })
-    const model = config.model || 'claude-opus-4-8'
+    const model = effectiveAiModel('claude', config.model)
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: prompt }]
     let full = ''
     // Nối tiếp nếu bị cắt do max_tokens: đưa phần đã sinh làm lượt "assistant" (prefill) để
@@ -128,7 +114,7 @@ export class AiService {
   ): Promise<string> {
     if (!config.apiKey) throw new Error('Chưa cấu hình OpenAI API key')
     const base = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1'
-    const model = config.model || 'gpt-4o-mini'
+    const model = effectiveAiModel('openai', config.model)
     // Model reasoning (o-series, gpt-5…) từ chối max_tokens, bắt buộc max_completion_tokens
     const tokenParam = /^(o\d|gpt-5)/.test(model)
       ? { max_completion_tokens: maxTokens }
@@ -160,7 +146,7 @@ export class AiService {
   ): Promise<string> {
     if (!config.apiKey) throw new Error('Chưa cấu hình Gemini API key')
     const base = config.baseUrl?.replace(/\/$/, '') || 'https://generativelanguage.googleapis.com/v1beta'
-    const model = config.model || 'gemini-2.0-flash'
+    const model = effectiveAiModel('gemini', config.model)
     const res = await fetch(`${base}/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
@@ -195,7 +181,7 @@ export class AiService {
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       body: JSON.stringify({
-        model: config.model || 'llama3.1',
+        model: effectiveAiModel('ollama', config.model),
         stream: false,
         // num_predict = trần token đầu ra (mặc định Ollama có thể rất thấp → kết luận bị cắt)
         options: { num_predict: maxTokens },
@@ -215,7 +201,6 @@ function buildPrompt(req: AiAskRequest): string {
   const ctx = req.context ? `\n\n--- Bối cảnh ---\n${req.context}` : ''
   if (req.mode === 'generate') return `Yêu cầu: ${req.input}${ctx}`
   if (req.mode === 'explain') return `Giải thích lệnh sau:\n${req.input}${ctx}`
-  if (req.mode === 'diagnose') return `Triệu chứng: ${req.input}${ctx}\n\nĐề xuất lệnh chẩn đoán chỉ-đọc tiếp theo (hoặc kết luận nếu đã đủ dữ liệu).`
   return `Output/lỗi từ terminal:\n${req.input}${ctx}`
 }
 

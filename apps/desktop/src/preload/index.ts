@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { release } from 'node:os'
 import {
   IPC,
+  type AiChatEventDto,
   type AppEventDto,
   type VrmSampleProgress,
   type FolderSyncEventDto,
@@ -390,7 +391,8 @@ const api: InfraApi = {
     open: (groupId, opts) => ipcRenderer.invoke(IPC.HOSTMAP_OPEN, groupId, opts),
     openAll: (groupId, browserId) => ipcRenderer.invoke(IPC.HOSTMAP_OPEN_ALL, groupId, browserId),
     curlCommand: (groupId, targetId) => ipcRenderer.invoke(IPC.HOSTMAP_CURL, groupId, targetId),
-    clearProfiles: (groupId) => ipcRenderer.invoke(IPC.HOSTMAP_CLEAR_PROFILES, groupId)
+    clearProfiles: (groupId) => ipcRenderer.invoke(IPC.HOSTMAP_CLEAR_PROFILES, groupId),
+    probe: (groupId) => ipcRenderer.invoke(IPC.HOSTMAP_PROBE, groupId)
   },
   fonts: {
     list: () => ipcRenderer.invoke(IPC.FONTS_LIST),
@@ -434,8 +436,14 @@ const api: InfraApi = {
     getConfig: () => ipcRenderer.invoke(IPC.AI_GET_CONFIG),
     setConfig: (input) => ipcRenderer.invoke(IPC.AI_SET_CONFIG, input),
     ask: (mode, input, context) => ipcRenderer.invoke(IPC.AI_ASK, mode, input, context),
-    diagnoseExec: (hostId, command) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_EXEC, hostId, command),
-    saveDiagnosis: (input) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_SAVE, input),
+    listModels: (input) => ipcRenderer.invoke(IPC.AI_LIST_MODELS, input),
+    chatSend: (input) => ipcRenderer.invoke(IPC.AI_CHAT_SEND, input),
+    chatCancel: (chatId) => ipcRenderer.invoke(IPC.AI_CHAT_CANCEL, chatId),
+    onChatEvent: (cb) => subscribe<AiChatEventDto>(IPC.AI_CHAT_EVENT, cb),
+    chatSave: (input) => ipcRenderer.invoke(IPC.AI_CHAT_SAVE, input),
+    chatList: () => ipcRenderer.invoke(IPC.AI_CHAT_LIST),
+    chatGet: (id) => ipcRenderer.invoke(IPC.AI_CHAT_GET, id),
+    chatDelete: (id) => ipcRenderer.invoke(IPC.AI_CHAT_DELETE, id),
     listDiagnoses: (limit) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_LIST, limit),
     getDiagnosis: (id) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_GET, id),
     deleteDiagnosis: (id) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_DELETE, id)

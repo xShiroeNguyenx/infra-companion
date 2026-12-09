@@ -184,8 +184,16 @@ export const IPC = {
   AI_GET_CONFIG: 'ai:get-config',
   AI_SET_CONFIG: 'ai:set-config',
   AI_ASK: 'ai:ask',
-  AI_DIAGNOSE_EXEC: 'ai:diagnose:exec',
-  AI_DIAGNOSE_SAVE: 'ai:diagnose:save',
+  AI_LIST_MODELS: 'ai:list-models',
+  // Trợ lý AI gộp: một lượt trả lời gọi công cụ (main) + lịch sử cuộc trò chuyện (vault v20)
+  AI_CHAT_SEND: 'ai:chat:send',
+  AI_CHAT_CANCEL: 'ai:chat:cancel',
+  AI_CHAT_EVENT: 'ai:chat:event',
+  AI_CHAT_SAVE: 'ai:chat:save',
+  AI_CHAT_LIST: 'ai:chat:list',
+  AI_CHAT_GET: 'ai:chat:get',
+  AI_CHAT_DELETE: 'ai:chat:delete',
+  // 🩺 Chẩn đoán cũ — chỉ còn đọc / xoá các phiên đã lưu trước khi gộp
   AI_DIAGNOSE_LIST: 'ai:diagnose:list',
   AI_DIAGNOSE_GET: 'ai:diagnose:get',
   AI_DIAGNOSE_DELETE: 'ai:diagnose:delete',
@@ -396,6 +404,8 @@ export const IPC = {
   HOSTMAP_CURL: 'hostmap:curl',
   /** Xoá profile browser đã sinh (đăng nhập lại từ đầu / giải phóng đĩa). */
   HOSTMAP_CLEAR_PROFILES: 'hostmap:clear-profiles',
+  /** Thử kết nối TCP tới cổng của URL trên từng server đích (Online + độ trễ). */
+  HOSTMAP_PROBE: 'hostmap:probe',
 
   // ── F57: chọn font terminal ──────────────────────────────────────────────
   /** Danh sách font trên máy (đã nhớ đệm) + font user tự thêm kèm data URL. */

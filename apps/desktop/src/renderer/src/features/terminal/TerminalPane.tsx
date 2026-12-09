@@ -7,7 +7,7 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
-import { saveTermSnapshot, subscribeTermData, takeTermSnapshot } from '../../lib/termBus'
+import { readBufferTail, registerTermReader, saveTermSnapshot, subscribeTermData, takeTermSnapshot } from '../../lib/termBus'
 import { matchGuard } from '../../lib/commandGuard'
 import { matchesCombo } from '../../lib/shortcuts'
 import { commandSucceeded, formatDuration, guardScope, parseOsc133, resolveProduction, stripPrompt, typePhraseMatches, type CommandTarget, type GuardScope } from '@infra/shared'
@@ -390,6 +390,8 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
     })
 
     const unsubscribeData = subscribeTermData(pane.sessionId, (data) => term.write(data))
+    // Trợ lý AI đọc vài chục dòng cuối của terminal (khi user bật "gửi kèm terminal")
+    const unregisterReader = registerTermReader(pane.sessionId, (lines) => readBufferTail(term, lines))
     const dataDisposable = term.onData((data) => {
       // Theo dõi dòng đang gõ để biết TÊN lệnh vừa chạy (marker OSC 133 không gửi kèm lệnh)
       if (useSettingsStore.getState().shellMarksEnabled) useShellMarksStore.getState().onInput(pane.sessionId, data)
@@ -551,6 +553,7 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
 
     return () => {
       unsubscribeData()
+      unregisterReader()
       dataDisposable.dispose()
       oscDisposable.dispose()
       offHighlightRules()
