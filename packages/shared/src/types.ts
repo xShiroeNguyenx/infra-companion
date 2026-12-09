@@ -2218,6 +2218,14 @@ export type UiLanguage = 'vi' | 'en' | 'ja'
  * F53 — tuỳ chọn khay hệ thống, renderer gửi sang main lúc khởi động và mỗi khi đổi.
  * Main không đọc localStorage của renderer được nên phải nhận qua IPC.
  */
+/** Trạng thái "khởi động cùng hệ thống" đọc từ hệ điều hành. */
+export interface LoginItemDto {
+  /** false = không đặt được ở bản này: chạy từ dev (`dev`) hoặc hệ điều hành không hỗ trợ (`platform`). */
+  supported: boolean
+  reason?: 'dev' | 'platform'
+  openAtLogin: boolean
+}
+
 export interface TrayPrefsDto {
   /** Bấm ✕ cửa sổ chính = ẩn vào khay (tunnel/monitoring/watcher vẫn chạy); false = thoát như cũ. */
   closeToTray: boolean
@@ -2243,6 +2251,10 @@ export interface InfraApi {
   app: {
     /** F53 — báo main tuỳ chọn khay hệ thống (đóng-về-khay, ngôn ngữ menu khay). */
     setTrayPrefs(prefs: TrayPrefsDto): void
+    /** Trạng thái "khởi động cùng hệ thống" hiện tại (hệ điều hành là nguồn sự thật). */
+    getLoginItem(): Promise<LoginItemDto>
+    /** Bật/tắt rồi trả về trạng thái ĐỌC LẠI từ hệ điều hành — có thể khác giá trị vừa đặt. */
+    setLoginItem(on: boolean): Promise<LoginItemDto>
     /** User bấm "Vault đang khoá — bấm để mở khoá" trên menu khay. Trả về hàm unsubscribe. */
     onUnlockRequested(cb: () => void): () => void
     /**

@@ -73,6 +73,63 @@ export const DEFAULT_HIGHLIGHT_RULES: readonly HighlightRule[] = [
   }
 ]
 
+// ── Bộ mẫu dựng sẵn (Settings → Tô màu → Mẫu nhanh) ─────────────────────────
+
+export type HighlightPresetId = 'default' | 'syslog' | 'weblog' | 'cicd'
+export const HIGHLIGHT_PRESET_IDS: readonly HighlightPresetId[] = ['default', 'syslog', 'weblog', 'cicd']
+
+type PresetRule = Omit<HighlightRule, 'id' | 'enabled' | 'notify'> & { notify?: boolean }
+
+/**
+ * Bộ mẫu dựng sẵn. Giống mẫu mặc định: chỉ TÔ MÀU, không bật báo động — báo động là thứ user tự
+ * bật cho đúng log mình đang canh (xem ghi chú ở DEFAULT_HIGHLIGHT_RULES).
+ */
+const PRESETS: Record<Exclude<HighlightPresetId, 'default'>, readonly PresetRule[]> = {
+  // journalctl / /var/log/syslog / dmesg
+  syslog: [
+    { pattern: '/\\b(oom-killer|out of memory|kernel panic|segfault|call trace)\\b/i', color: 'red', scope: 'line' },
+    { pattern: '/\\b(error|failed|failure|denied|refused|unreachable)\\b/i', color: 'red', scope: 'match' },
+    { pattern: '/\\b(warn|warning|timeout|timed out|retrying)\\b/i', color: 'yellow', scope: 'match' },
+    { pattern: '/\\b(started|reached target|listening on|accepted)\\b/i', color: 'green', scope: 'match' },
+    { pattern: '/\\bsystemd\\[\\d+\\]/', color: 'blue', scope: 'match' }
+  ],
+  // access log (nginx/apache) + log ứng dụng
+  weblog: [
+    { pattern: '/" 5\\d\\d /', color: 'red', scope: 'line' },
+    { pattern: '/" 4\\d\\d /', color: 'yellow', scope: 'match' },
+    { pattern: '/\\b(error|fatal|traceback)\\b|exception\\b/i', color: 'red', scope: 'match' },
+    { pattern: '/\\b(warn|warning|deprecated|slow query)\\b/i', color: 'yellow', scope: 'match' },
+    { pattern: '/\\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\\b/', color: 'blue', scope: 'match' }
+  ],
+  // output build / deploy / test
+  cicd: [
+    { pattern: '/\\b(exit code|exited with code) [1-9]\\d*\\b/i', color: 'red', scope: 'line' },
+    { pattern: '/\\b(error|failed|failure|fatal)\\b/i', color: 'red', scope: 'match' },
+    { pattern: '/\\b(warn|warning|skipped|deprecated)\\b/i', color: 'yellow', scope: 'match' },
+    { pattern: '/\\b(passed|success|successful|succeeded|done|completed)\\b/i', color: 'green', scope: 'match' },
+    { pattern: '/^\\s*(\\$|\\+) /', color: 'purple', scope: 'match' }
+  ]
+}
+
+/** Bản sao MỚI của một bộ mẫu (id riêng, bật sẵn) — gán thẳng vào store được. */
+export function highlightPresetRules(id: HighlightPresetId): HighlightRule[] {
+  if (id === 'default') return DEFAULT_HIGHLIGHT_RULES.map((r) => ({ ...r }))
+  return PRESETS[id].map((r, i) => ({ ...r, id: `preset-${id}-${i + 1}`, notify: r.notify ?? false, enabled: true }))
+}
+
+/**
+ * Danh sách mẫu hiện tại có đúng là một bộ dựng sẵn không (so nội dung, bỏ qua id và trạng thái
+ * bật/tắt báo động) — để đánh dấu bộ đang dùng và biết có cần hỏi trước khi ghi đè không.
+ */
+export function matchingHighlightPreset(rules: readonly HighlightRule[]): HighlightPresetId | null {
+  const key = (r: Pick<HighlightRule, 'pattern' | 'color' | 'scope'>): string => `${r.pattern}\u0000${r.color}\u0000${r.scope}`
+  const mine = rules.map(key).join('\u0001')
+  for (const id of HIGHLIGHT_PRESET_IDS) {
+    if (highlightPresetRules(id).map(key).join('\u0001') === mine) return id
+  }
+  return null
+}
+
 export type PatternProblem = 'empty' | 'too-long' | 'invalid' | 'matches-empty' | 'risky'
 
 const REGEX_FORM = /^\/(.+)\/([a-z]*)$/i

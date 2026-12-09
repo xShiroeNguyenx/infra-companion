@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { DEFAULT_GUARD_PATTERNS } from '../lib/commandGuard'
+import { CURSOR_ROLES, CURSOR_THEME_PREFIX, cursorRoleVar, cursorThemeVars, migrateCursorSelection, clampNotifySeconds } from '@infra/shared'
 import { CURSOR_CUSTOM_MAX, currentAccent, isCustomCursor, resolveCursor, type CustomCursor } from '../lib/cursors'
 import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, isValidShortcut, type ShortcutAction } from '../lib/shortcuts'
 
@@ -77,6 +78,7 @@ const SHORTCUTS_KEY = 'infra.term.shortcuts'
 const AUTOCOMPLETE_ON_KEY = 'infra.term.autocomplete'
 const SHELL_MARKS_KEY = 'infra.term.shellMarks'
 const NOTIFY_LONG_KEY = 'infra.term.notifyLong'
+const NOTIFY_LONG_SECONDS_KEY = 'infra.term.notifyLongSeconds'
 const CMD_HISTORY_KEY = 'infra.term.commandHistory'
 const ALIASES_KEY = 'infra.term.aliases'
 const CURSOR_KEY = 'infra.cursor.id'
@@ -275,9 +277,15 @@ function readCommandAliases(): CommandAlias[] {
   }
 }
 
-/** Con trỏ chuột đang chọn: id preset hoặc `custom:<id>`. Mặc định 'system' = không đổi gì. */
+/**
+ * Con trỏ chuột đang chọn: `system`, `theme:<id>` (bộ con trỏ) hoặc `custom:<id>`. Mặc định 'system'
+ * = không đổi gì. Lựa chọn của bản cũ (con trỏ lẻ đã bỏ) được đổi sang thứ gần nhất và ghi lại.
+ */
 function readMouseCursor(): string {
-  return localStorage.getItem(CURSOR_KEY) || 'system'
+  const raw = localStorage.getItem(CURSOR_KEY) || 'system'
+  const next = migrateCursorSelection(raw)
+  if (next !== raw) localStorage.setItem(CURSOR_KEY, next)
+  return next
 }
 
 /** Con trỏ user tự thêm. Bỏ mục hỏng (data URI sai dạng) thay vì làm vỡ cả danh sách. */
@@ -339,7 +347,17 @@ export function applyBackground(image: string | null): void {
  */
 export function applyMouseCursor(selection: string, customs: CustomCursor[]): void {
   const root = document.documentElement
-  const { normal, hover } = resolveCursor(selection, customs, currentAccent())
+  // Bộ con trỏ: mỗi vai một biến `--cur-<vai>`, rule ở main.css (khối data-cursor-theme)
+  const vars = selection.startsWith(CURSOR_THEME_PREFIX) ? cursorThemeVars(selection.slice(CURSOR_THEME_PREFIX.length), currentAccent()) : null
+  for (const role of CURSOR_ROLES) {
+    const name = cursorRoleVar(role.id)
+    const value = vars?.[name]
+    if (value) root.style.setProperty(name, value)
+    else root.style.removeProperty(name)
+  }
+  root.dataset.cursorTheme = vars ? 'on' : 'off'
+
+  const { normal, hover } = resolveCursor(selection, customs)
   if (normal) root.style.setProperty('--app-cursor', normal)
   else root.style.removeProperty('--app-cursor')
   root.dataset.cursor = normal ? 'on' : 'off'
@@ -436,6 +454,8 @@ interface SettingsState {
   shellMarksEnabled: boolean
   /** F26 — báo khi lệnh chạy lâu xong trong lúc pane đang ẩn. */
   notifyLongCommands: boolean
+  /** F26 — lệnh chạy lâu hơn bấy nhiêu giây mới báo. */
+  notifyLongSeconds: number
   /** F24 — lưu lệnh đã chạy vào vault (mã hoá) để tìm lại bằng Ctrl+Shift+R. */
   commandHistoryEnabled: boolean
   /** Danh sách từ tắt → lệnh cho auto-complete (per-máy). */
@@ -472,6 +492,7 @@ interface SettingsState {
   setShellMarksEnabled: (on: boolean) => void
   setCommandHistoryEnabled: (on: boolean) => void
   setNotifyLongCommands: (on: boolean) => void
+  setNotifyLongSeconds: (seconds: number) => void
   /** Thay toàn bộ danh sách alias (Settings quản lý mảng, lưu localStorage). */
   setCommandAliases: (list: CommandAlias[]) => void
   /** Chọn con trỏ chuột (id preset hoặc `custom:<id>`). */
@@ -527,6 +548,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   autoCompleteEnabled: readAutoComplete(),
   shellMarksEnabled: readShellMarks(),
   notifyLongCommands: readNotifyLong(),
+  notifyLongSeconds: clampNotifySeconds(localStorage.getItem(NOTIFY_LONG_SECONDS_KEY)),
   commandHistoryEnabled: readCommandHistoryEnabled(),
   commandAliases: readCommandAliases(),
   mouseCursor: readMouseCursor(),
@@ -650,6 +672,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setNotifyLongCommands: (on) => {
     localStorage.setItem(NOTIFY_LONG_KEY, on ? '1' : '0')
     set({ notifyLongCommands: on })
+  },
+  setNotifyLongSeconds: (seconds) => {
+    const v = clampNotifySeconds(seconds)
+    localStorage.setItem(NOTIFY_LONG_SECONDS_KEY, String(v))
+    set({ notifyLongSeconds: v })
   },
   setCommandHistoryEnabled: (on) => {
     localStorage.setItem(CMD_HISTORY_KEY, on ? '1' : '0')

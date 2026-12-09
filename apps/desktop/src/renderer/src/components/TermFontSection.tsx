@@ -14,7 +14,7 @@ const FONT_ACCEPT = '.ttf,.otf,.ttc,.otc,.woff,.woff2'
  * của hệ điều hành rồi đọc tên họ từ bảng `name` trong file) + font **user tự thêm từ file**.
  * Ô nhập CSS thô vẫn giữ ở dưới cho ai muốn khai cả một stack nhiều lớp dự phòng.
  */
-export function TermFontSection() {
+export function TermFontSection({ bare = false }: { readonly bare?: boolean } = {}) {
   const t = useT()
   const push = useToastsStore((s) => s.push)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -54,10 +54,13 @@ export function TermFontSection() {
   }
 
   return (
-    <div className="mb-2.5">
-      <span className="text-muted mb-1 block text-[11px] font-medium tracking-wide uppercase">
-        {t('settings.termFont')}
-      </span>
+    <div className={bare ? '' : 'mb-2.5'}>
+      {/* `bare`: nằm trong thẻ đã có tiêu đề và cạnh ô xem trước terminal lớn — bỏ nhãn + mẫu nhỏ */}
+      {!bare && (
+        <span className="text-muted mb-1 block text-[11px] font-medium tracking-wide uppercase">
+          {t('settings.termFont')}
+        </span>
+      )}
 
       <div className="flex gap-2">
         <select
@@ -105,12 +108,14 @@ export function TermFontSection() {
       </div>
 
       {/* Xem thử ngay bằng chính font đang chọn — nhanh hơn đóng Settings ra terminal xem */}
-      <div
-        className="border-edge bg-app text-content mt-1.5 overflow-x-auto rounded border px-2 py-1.5 text-[13px] whitespace-pre"
-        style={{ fontFamily: termFontFamily }}
-      >
-        {'ilI1 O0 {}[]() <=> --> 2×3 │├─┤\nroot@app-01:~# tail -f /var/log/syslog'}
-      </div>
+      {!bare && (
+        <div
+          className="border-edge bg-app text-content mt-1.5 overflow-x-auto rounded border px-2 py-1.5 text-[13px] whitespace-pre"
+          style={{ fontFamily: termFontFamily }}
+        >
+          {'ilI1 O0 {}[]() <=> --> 2×3 │├─┤\nroot@app-01:~# tail -f /var/log/syslog'}
+        </div>
+      )}
 
       {scanFailed && <p className="text-warning mt-1 text-[11px]">{t('settings.fontScanFailed')}</p>}
       {!available && current !== '' && (

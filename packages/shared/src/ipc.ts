@@ -423,6 +423,9 @@ export const IPC = {
   // ── F53: khay hệ thống + chạy nền ────────────────────────────────────────
   /** Renderer báo main tuỳ chọn khay (đóng cửa sổ có thu vào khay không, ngôn ngữ menu khay). */
   APP_TRAY_PREFS: 'app:tray-prefs',
+  /** Đọc / đặt "khởi động cùng hệ thống" (trạng thái thật lấy từ hệ điều hành). */
+  APP_LOGIN_ITEM_GET: 'app:login-item-get',
+  APP_LOGIN_ITEM_SET: 'app:login-item-set',
   /** Main báo renderer: user bấm "mở khoá" trên menu khay → hiện màn nhập master password. */
   APP_UNLOCK_REQUESTED: 'app:unlock-requested',
 

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import {
   DEFAULT_HIGHLIGHT_RULES,
+  HIGHLIGHT_PRESET_IDS,
+  highlightPresetRules,
+  matchingHighlightPreset,
   MAX_HIGHLIGHT_RULES,
   MAX_MATCH_CHARS,
   MAX_SPANS_PER_LINE,
@@ -301,5 +304,50 @@ describe('triggerExcerpt', () => {
   test('bỏ ký tự điều khiển, gộp khoảng trắng, cắt ngắn', () => {
     expect(triggerExcerpt('  a\tb\u001b[0m  c  ')).toBe('a b [0m c')
     expect(triggerExcerpt('x'.repeat(200), 10)).toBe(`${'x'.repeat(9)}…`)
+  })
+})
+
+describe('highlight presets', () => {
+  test('every preset pattern is valid and within limits', () => {
+    for (const id of HIGHLIGHT_PRESET_IDS) {
+      const rules = highlightPresetRules(id)
+      expect(rules.length, id).toBeGreaterThan(0)
+      expect(rules.length, id).toBeLessThanOrEqual(MAX_HIGHLIGHT_RULES)
+      for (const r of rules) expect(checkHighlightPattern(r.pattern), `${id}: ${r.pattern}`).toBeNull()
+      expect(new Set(rules.map((r) => r.id)).size, id).toBe(rules.length)
+      // Giống mẫu mặc định: chỉ tô, không báo động
+      expect(rules.every((r) => r.enabled && !r.notify), id).toBe(true)
+    }
+  })
+
+  test('default preset equals the default rules', () => {
+    expect(highlightPresetRules('default')).toEqual(DEFAULT_HIGHLIGHT_RULES)
+  })
+
+  test('returns fresh copies each time', () => {
+    const a = highlightPresetRules('syslog')
+    a[0]!.pattern = 'changed'
+    expect(highlightPresetRules('syslog')[0]!.pattern).not.toBe('changed')
+  })
+
+  test('presets color the lines they are meant for', () => {
+    const line = (id: Parameters<typeof highlightPresetRules>[0], text: string) =>
+      highlightLine(text, compileHighlightRules(highlightPresetRules(id)))
+    expect(line('syslog', 'kernel: Out of memory: Killed process 4242 (java)')?.lineColor).toBe('red')
+    expect(line('weblog', '10.20.30.40 - - "GET /api HTTP/1.1" 502 157')?.lineColor).toBe('red')
+    expect(line('weblog', '10.20.30.40 - - "GET /x HTTP/1.1" 404 12')?.lineColor).toBeNull()
+    expect(line('cicd', 'Process exited with code 2')?.lineColor).toBe('red')
+    expect(line('cicd', 'Process exited with code 0')).toBeNull()
+  })
+
+  test('matchingHighlightPreset recognises a preset by content, not id', () => {
+    for (const id of HIGHLIGHT_PRESET_IDS) {
+      const renamed = highlightPresetRules(id).map((r, i) => ({ ...r, id: `x-${i}` }))
+      expect(matchingHighlightPreset(renamed)).toBe(id)
+    }
+    const edited = highlightPresetRules('cicd')
+    edited[1]!.color = 'blue'
+    expect(matchingHighlightPreset(edited)).toBeNull()
+    expect(matchingHighlightPreset([])).toBeNull()
   })
 })

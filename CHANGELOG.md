@@ -5,6 +5,39 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.9.3] — 2026-12-09
+
+### Added
+
+- **Start with the system.** Settings → Application has a switch that opens the app when you sign in. It reads the real state from the system, so turning it off in Task Manager → Startup shows here too, and it tells you if the system refused the change. It is only available in the installed app.
+- **Choose how long a command must run before you are notified.** "Notify when a long command finishes" now has a seconds box (5 to 3600, default 20) instead of the fixed 20 seconds.
+- **Highlight presets.** Four ready-made pattern sets: Default, System log (journalctl, syslog, dmesg, OOM), Web log (4xx/5xx in access logs, app errors) and Build / CI (failed steps, non-zero exit codes). They only color text, like the default patterns. If you have edited your patterns, the app asks before replacing them.
+- **Copy and paste the sensitive command list.** The guard pattern list has Copy and Paste buttons, so you can move your list to another machine. Paste reads one pattern per line, skips blank and duplicate lines, and asks before replacing the current list.
+- **Cursor themes.** Settings has a new "Mouse cursor" page with eight cursor sets drawn by the app: Aurora (follows your accent colour), Cyber Blue, Violet Glow, Matrix Green, Crystal Glass, Holo Gradient, Minimal Dark and Pixel Pro. One set covers every cursor the app uses: the normal arrow, the hand on buttons, the link cursor, the text cursor in inputs and the terminal, resize arrows on dividers, move, grab, help, busy, wait and "not allowed" on disabled buttons. Click a set to preview it, hover the tiles to try each cursor for real, then press Apply. The cursors only apply inside the app window; the Windows cursor does not change. "Busy" and "Wait" are still images, because Chromium cannot animate cursors.
+
+### Changed
+
+- **Workbench layout: the icon bar now opens MCP server and Phone remote directly.** They take the places of SSH Keys and History. Both still open from the command palette (Ctrl+K), and SSH Keys is also on the Tools page.
+- **The Tunnels page has a new layout.** It opens with six counters: SSH hosts, tunnels (and how many start with the app), running, stopped (and how many have errors), ports held on this machine, and remote targets.
+- **New topology view: this machine → SSH hosts → tunnels → targets.** Click a host to see its tunnels and where each one leads. Each tunnel has its own Start/Stop button. The table below then shows only that host. Switch between topology and list with the buttons at the top. The app remembers your choice.
+- **Tunnels are now listed in a table.** It has columns for name, local (bind) address, target and status. You can search, and filter by host, status (now including "Stopped") and type. Each row has Start/Stop, copy address, edit, duplicate and delete. Duplicate opens the form filled in, except the local port, because two tunnels cannot share a port.
+- **Bulk actions.** Tick several tunnels, or all of them, to start, stop, turn auto-start on or off, or delete them in one go. Delete asks for confirmation. "Start all" and "Stop all" buttons sit at the top of the page.
+- The bottom panel of the Workbench keeps its compact two-column list.
+- **The old single cursors are gone.** The 19 separate cursors (arrows, ring, dot, heart, sword and so on) were replaced by the cursor sets above. If you had picked one of the drawn cursors, the app switches you to Aurora. If you had picked a system cursor, you go back to the system default. Cursors you added from your own image files stay as they were. Cursor settings moved from the Terminal page to the new Mouse cursor page.
+- **The MCP server page has a new layout.** A header shows whether the server is running and has a Start/Stop button. Below it are six counters: server status and port, shared hosts, AI clients that have called in, calls in the last 24 hours, calls waiting for your approval, and calls blocked or denied. The call counts come from the log the app keeps.
+- **Overview and Requests tabs on the MCP page.** Overview shows the diagram with the five latest calls under it. Each shared host now has a small line showing how often the AI called it in the last hour. Requests shows the whole log, with search and filters by result.
+- **The right column of the MCP page is split into three cards: connection, client configuration and shared hosts.** Connection now shows the endpoint address with a copy button. In shared hosts you can set one level for every host in the current filter at once. "Run automatically" is left out of that list on purpose: it still has to be turned on one host at a time.
+- **Settings has a new look.** The header shows a short description, and every item in the left menu has its own icon. Every page except Local dev now lays its options out as cards side by side instead of one long column, under a title with its own icon. On/off choices are switches instead of pairs of Enable/Disable buttons.
+- **Appearance:** each color mode shows a small picture of the app in those colors. Languages and the startup page are cards you click. The accent color has eight ready-made colors next to the color picker.
+- **Background image:** choose between "Computer" and "Link (URL)". You can now drop an image file straight onto the page. A large preview shows a small app window with your image, fit, position, opacity and blur. Position is picked on a small grid. Fit, position, opacity and blur stay visible but greyed out until you choose an image.
+- **Terminal:** a live preview shows sample terminal output in your font, size, line height, cursor style and pane frame. GPU acceleration is now an on/off switch. A shortcut button takes you to the Mouse cursor page.
+- **Auto-complete:** each option is its own card with an on/off switch. A new "Try it" box lets you type a shortcut and see the dropdown the terminal would show, using your own shortcuts.
+- **Highlight & alerts:** a preview shows a sample log colored with your current patterns. Rules have arrow, delete and alert switches in place of the old symbols.
+- **Sensitive command guard:** the pattern list has line numbers. A new "Try a command" box tells you whether a command would ask for confirmation, and which pattern it matched. It uses the same check as the terminal.
+- **Keyboard shortcuts:** keys are shown as key caps, the list can be searched, and a changed shortcut can be reset on its own.
+
+---
+
 ## [0.9.2] — 2026-12-09
 
 ### Fixed

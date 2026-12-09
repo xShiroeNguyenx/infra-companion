@@ -8,6 +8,9 @@ import {
   tunnelHasOwnName,
   tunnelLocalAddress,
   tunnelName,
+  tunnelOverview,
+  tunnelTargetKey,
+  SOCKS_TARGET,
   tunnelRoute,
   type TunnelListOptions,
   type TunnelRuleDto
@@ -153,5 +156,30 @@ describe('filterTunnels', () => {
     expect(ids(filterTunnels(rules, opts({ types: ['D', 'R'] })))).toEqual(['socks', 'hook'])
     expect(ids(filterTunnels(rules, opts({ hostIds: ['h1'], filter: 'running' })))).toEqual(['db', 'redis'])
     expect(ids(filterTunnels(rules, opts({ hostIds: ['h3'], types: ['L'] })))).toEqual(['kibana'])
+  })
+})
+
+describe('tunnelOverview / tunnelTargetKey', () => {
+  test('đếm host, cổng ở máy này, đích và tự bật', () => {
+    const list: TunnelRuleDto[] = [
+      rule({ id: 'a', hostId: 'h1', bindPort: 3307, destHost: '10.20.30.40', destPort: 3306, autoStart: true }),
+      rule({ id: 'b', hostId: 'h1', bindPort: 3308, destHost: '10.20.30.40', destPort: 3306 }),
+      rule({ id: 'c', hostId: 'h2', type: 'D', bindPort: 1080, destHost: null, destPort: null }),
+      rule({ id: 'd', hostId: 'h2', type: 'R', bindPort: 3307, destHost: 'localhost', destPort: 8080, autoStart: true })
+    ]
+    expect(tunnelOverview(list)).toEqual({ hosts: 2, localPorts: 3, targets: 2, autoStart: 2 })
+    expect(tunnelOverview([])).toEqual({ hosts: 0, localPorts: 0, targets: 0, autoStart: 0 })
+  })
+
+  test('SOCKS gom về một nút; host đích không phân biệt hoa thường', () => {
+    expect(tunnelTargetKey({ type: 'D', destHost: null, destPort: null })).toBe(SOCKS_TARGET)
+    expect(tunnelTargetKey({ type: 'L', destHost: ' DB.example.com ', destPort: 5432 })).toBe('db.example.com:5432')
+  })
+
+  test('lọc "stopped" gồm cả tunnel lỗi, bỏ tunnel đang mở', () => {
+    const states = { a: { status: 'active' as const }, b: { status: 'error' as const }, c: { status: 'starting' as const } }
+    const list = [rule({ id: 'a' }), rule({ id: 'b' }), rule({ id: 'c' }), rule({ id: 'd' })]
+    const got = filterTunnels(list, { filter: 'stopped', query: '', types: [], hostIds: [], favIds: [], states, hostLabel: () => '' })
+    expect(got.map((r) => r.id)).toEqual(['b', 'd'])
   })
 })

@@ -160,7 +160,13 @@ export const useShellMarksStore = create<ShellMarksState>((set, get) => ({
     const tabs = useTabsStore.getState()
     const activeTab = tabs.tabs.find((t) => t.id === tabs.activeId)
     const paneVisible = document.hasFocus() && !!activeTab?.panes.some((p) => p.sessionId === sessionId)
-    const decision = shouldNotify({ command, durationMs, paneVisible, enabled: settings.notifyLongCommands })
+    const decision = shouldNotify({
+      command,
+      durationMs,
+      paneVisible,
+      enabled: settings.notifyLongCommands,
+      minDurationMs: settings.notifyLongSeconds * 1000
+    })
     if (!decision.notify) return
 
     const ok = exitCode === null || exitCode === 0

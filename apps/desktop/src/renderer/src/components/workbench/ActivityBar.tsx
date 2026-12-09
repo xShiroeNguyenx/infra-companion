@@ -11,7 +11,7 @@ import hubRobotUrl from '../../assets/office/hub-robot.webp?inline'
 /**
  * Activity bar của theme **Workbench** — cột icon 56px sát mép trái, kiểu VS Code.
  *
- *  · mục PANEL (Hosts, Tunnels, Snippets, Keys, Workspaces, History, Tools): bấm → panel phụ
+ *  · mục PANEL (Hosts, Tunnels, Snippets, Workspaces, Tools): bấm → panel phụ
  *    hiện mục đó; bấm lại mục đang sáng → **đóng panel** (bar vẫn còn), y như VS Code;
  *  · 🏠 → về Dashboard (home); 📁 → mở trang SFTP dạng tab — hai thứ này là vùng làm việc nên
  *    đi vào vùng chính, không vào panel;
@@ -64,6 +64,21 @@ export function ActivityBar() {
               active={activeTab?.kind === 'files'}
               flat
               onClick={() => openToolTab('files')}
+            />
+          )
+        }
+        // Chỗ của SSH Keys và Lịch sử nhường cho MCP và Điều khiển từ điện thoại (hai thứ hay mở
+        // hơn). Keys / Lịch sử vẫn mở được qua palette (Ctrl+K); Keys còn ở trang Công cụ.
+        if (item.id === 'keys' || item.id === 'history') {
+          const kind = item.id === 'keys' ? 'mcp' : 'remote'
+          return (
+            <RailButton
+              key={kind}
+              glyph={kind}
+              label={t(kind === 'mcp' ? 'mcp.title' : 'remote.title')}
+              active={activeTab?.kind === kind}
+              flat
+              onClick={() => openToolTab(kind)}
             />
           )
         }

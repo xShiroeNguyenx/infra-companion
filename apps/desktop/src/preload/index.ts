@@ -98,6 +98,8 @@ const api: InfraApi = {
   },
   app: {
     setTrayPrefs: (prefs) => ipcRenderer.send(IPC.APP_TRAY_PREFS, prefs),
+    getLoginItem: () => ipcRenderer.invoke(IPC.APP_LOGIN_ITEM_GET),
+    setLoginItem: (on) => ipcRenderer.invoke(IPC.APP_LOGIN_ITEM_SET, on),
     onUnlockRequested: (cb) => subscribe<void>(IPC.APP_UNLOCK_REQUESTED, cb),
     onReloadRequested: (cb) => subscribe<void>(IPC.RELOAD_REQUESTED, cb),
     confirmReload: () => ipcRenderer.send(IPC.RELOAD_CONFIRMED),

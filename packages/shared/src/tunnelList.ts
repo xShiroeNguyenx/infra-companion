@@ -64,7 +64,7 @@ export function tunnelGlyph(rule: Pick<TunnelRuleDto, 'type' | 'destPort'>): Tun
   return 'forward'
 }
 
-export type TunnelListFilter = 'all' | 'running' | 'favorites' | 'errors'
+export type TunnelListFilter = 'all' | 'running' | 'stopped' | 'favorites' | 'errors'
 
 export interface TunnelCounts {
   all: number
@@ -126,6 +126,7 @@ export function filterTunnels(rules: readonly TunnelRuleDto[], opts: TunnelListO
   return rules.filter((rule) => {
     const status = opts.states[rule.id]?.status
     if (opts.filter === 'running' && !isTunnelRunning(status)) return false
+    if (opts.filter === 'stopped' && isTunnelRunning(status)) return false
     if (opts.filter === 'favorites' && !fav.has(rule.id)) return false
     if (opts.filter === 'errors' && status !== 'error') return false
     if (types.size > 0 && !types.has(rule.type)) return false
@@ -134,4 +135,38 @@ export function filterTunnels(rules: readonly TunnelRuleDto[], opts: TunnelListO
     const hay = foldForSearch([tunnelName(rule), tunnelRoute(rule), opts.hostLabel(rule.hostId), String(rule.bindPort), rule.destHost ?? ''].join(' '))
     return tokens.every((token) => hay.includes(token))
   })
+}
+
+/** Số liệu đầu trang Tunnels — chỉ đếm từ cấu hình đã lưu, không đo gì trên mạng. */
+export interface TunnelOverview {
+  /** Số host SSH khác nhau mà các tunnel đi qua. */
+  hosts: number
+  /** Cổng khác nhau đang được giữ ở MÁY NÀY (Local + SOCKS; Remote nghe ở server nên không tính). */
+  localPorts: number
+  /** Đích khác nhau (host:cổng) của Local/Remote; SOCKS không có đích cố định nên không tính. */
+  targets: number
+  autoStart: number
+}
+
+export function tunnelOverview(rules: readonly TunnelRuleDto[]): TunnelOverview {
+  const hosts = new Set<string>()
+  const ports = new Set<number>()
+  const targets = new Set<string>()
+  let autoStart = 0
+  for (const rule of rules) {
+    hosts.add(rule.hostId)
+    if (rule.type !== 'R') ports.add(rule.bindPort)
+    const key = tunnelTargetKey(rule)
+    if (key !== SOCKS_TARGET) targets.add(key)
+    if (rule.autoStart) autoStart++
+  }
+  return { hosts: hosts.size, localPorts: ports.size, targets: targets.size, autoStart }
+}
+
+export const SOCKS_TARGET = '*socks'
+
+/** Khoá gom đích ở sơ đồ: `host:cổng` (chữ thường), SOCKS dùng chung một nút `SOCKS_TARGET`. */
+export function tunnelTargetKey(rule: Pick<TunnelRuleDto, 'type' | 'destHost' | 'destPort'>): string {
+  if (rule.type === 'D') return SOCKS_TARGET
+  return `${(rule.destHost ?? '').trim().toLowerCase()}:${rule.destPort ?? ''}`
 }

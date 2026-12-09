@@ -48,11 +48,11 @@ export function CustomPaletteSection() {
   }
 
   return (
-    <details className="border-edge mb-2.5 rounded border">
-      <summary className="text-muted cursor-pointer px-2.5 py-1.5 text-[11px] font-medium tracking-wide uppercase">
+    <details className="ui-card border-edge bg-elevated rounded-xl border">
+      <summary className="text-content cursor-pointer px-4 py-3 text-sm font-semibold">
         {t('settings.customPalette')}
       </summary>
-      <div className="px-2.5 pb-2.5">
+      <div className="px-4 pb-4">
         <p className="text-subtle mb-2 text-[10px] leading-relaxed">{t('settings.customPaletteHint')}</p>
 
         <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">

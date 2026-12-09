@@ -1357,6 +1357,96 @@ body,
   cursor: var(--app-cursor-hover);
 }
 
+/* ── Bộ con trỏ (Settings → Con trỏ chuột) ─────────────────────────────────────
+   Mỗi vai một biến `--cur-<vai>` (dựng ở @infra/shared cursorThemes, áp ở applyMouseCursor).
+   CSS không chọn được "phần tử đang có cursor X", nên phải LIỆT KÊ: thẻ HTML có con trỏ ngữ cảnh
+   riêng + các class `cursor-*` của Tailwind mà app dùng.
+   Thứ tự specificity có chủ đích:
+   - Thẻ HTML bọc trong `:where()` (0 điểm) → class `cursor-*` đặt trên chính thẻ đó thắng
+     (vd nút kéo có `cursor-grab`).
+   - `:disabled` đứng CUỐI và cùng mức class → thắng `cursor-pointer` của nút bị khoá.
+   Rule không có !important và không layer → thắng utility của Tailwind (nằm trong @layer). */
+:root[data-cursor-theme='on'] {
+  cursor: var(--cur-default);
+}
+:root[data-cursor-theme='on'] :where(a[href]) {
+  cursor: var(--cur-link);
+}
+:root[data-cursor-theme='on']
+  :where(
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='switch'],
+    summary,
+    select,
+    label[for],
+    input[type='checkbox'],
+    input[type='radio'],
+    input[type='range'],
+    input[type='color'],
+    input[type='file']
+  ),
+:root[data-cursor-theme='on'] .cursor-pointer {
+  cursor: var(--cur-hand);
+}
+:root[data-cursor-theme='on']
+  :where(
+    textarea,
+    [contenteditable='true'],
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'])
+  ),
+:root[data-cursor-theme='on'] .cursor-text,
+:root[data-cursor-theme='on'] .terminal-host .xterm,
+:root[data-cursor-theme='on'] .terminal-host .xterm-screen {
+  cursor: var(--cur-text);
+}
+:root[data-cursor-theme='on'] .terminal-host .xterm.xterm-cursor-pointer,
+:root[data-cursor-theme='on'] .terminal-host .xterm.xterm-cursor-pointer .xterm-screen {
+  cursor: var(--cur-link);
+}
+:root[data-cursor-theme='on'] .cursor-default {
+  cursor: var(--cur-default);
+}
+:root[data-cursor-theme='on'] .cursor-help {
+  cursor: var(--cur-help);
+}
+:root[data-cursor-theme='on'] .cursor-crosshair {
+  cursor: var(--cur-crosshair);
+}
+:root[data-cursor-theme='on'] .cursor-move {
+  cursor: var(--cur-move);
+}
+:root[data-cursor-theme='on'] .cursor-grab {
+  cursor: var(--cur-grab);
+}
+:root[data-cursor-theme='on'] .cursor-grabbing,
+:root[data-cursor-theme='on'] .cursor-grab:active {
+  cursor: var(--cur-grabbing);
+}
+:root[data-cursor-theme='on'] :is(.cursor-col-resize, .cursor-ew-resize, .cursor-e-resize, .cursor-w-resize) {
+  cursor: var(--cur-ewResize);
+}
+:root[data-cursor-theme='on'] :is(.cursor-row-resize, .cursor-ns-resize, .cursor-n-resize, .cursor-s-resize) {
+  cursor: var(--cur-nsResize);
+}
+:root[data-cursor-theme='on'] :is(.cursor-nesw-resize, .cursor-ne-resize, .cursor-sw-resize) {
+  cursor: var(--cur-neswResize);
+}
+:root[data-cursor-theme='on'] :is(.cursor-nwse-resize, .cursor-nw-resize, .cursor-se-resize) {
+  cursor: var(--cur-nwseResize);
+}
+:root[data-cursor-theme='on'] .cursor-wait {
+  cursor: var(--cur-wait);
+}
+:root[data-cursor-theme='on'] :is(.cursor-progress, [aria-busy='true']) {
+  cursor: var(--cur-progress);
+}
+:root[data-cursor-theme='on'] :is(.cursor-not-allowed, :disabled, [aria-disabled='true']) {
+  cursor: var(--cur-notAllowed);
+}
+
 /* Vùng terminal: nền khớp token để dải dư khi xterm fit không tạo "khung" khác màu;
    padding đều cho cân đối (tránh cảm giác lệch viền). xterm tự vẽ nền theo theme JS. */
 .terminal-host {

@@ -10,11 +10,11 @@ import type { LayoutTheme } from '../stores/settings'
  *                  có Dashboard), vùng chính là trang Hosts (header + thẻ thư mục nhóm);
  *  · `workbench` — thanh icon 48px + panel phụ (cây host), vùng chính là terminal (vài dòng lệnh).
  */
-export function LayoutPreview({ layout }: { layout: LayoutTheme }) {
-  if (layout === 'workbench') return <WorkbenchPreview />
+export function LayoutPreview({ layout, short = false }: { layout: LayoutTheme; short?: boolean }) {
+  if (layout === 'workbench') return <WorkbenchPreview short={short} />
   const navigator = layout === 'navigator'
   return (
-    <Frame>
+    <Frame short={short}>
       {/* Cột trái */}
       <div className={`bg-panel border-edge flex flex-col gap-[3px] border-r p-1.5 ${navigator ? 'w-[30%]' : 'w-[36%]'}`}>
         {navigator ? (
@@ -85,9 +85,9 @@ export function LayoutPreview({ layout }: { layout: LayoutTheme }) {
 }
 
 /** Workbench: activity bar (icon vuông, cái thứ hai sáng) + panel cây host + vùng chính là terminal. */
-function WorkbenchPreview() {
+function WorkbenchPreview({ short = false }: { short?: boolean }) {
   return (
-    <Frame>
+    <Frame short={short}>
       <div className="bg-panel border-edge flex w-[9%] flex-col items-center gap-[3px] border-r py-1.5">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <span
@@ -157,9 +157,10 @@ function HostTreeLines() {
   )
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+/** `short`: thấp hơn 16:9 (Settings cần cả trang vừa một màn hình); nội dung bên trong co theo flex. */
+function Frame({ children, short = false }: { children: React.ReactNode; short?: boolean }) {
   return (
-    <div className="border-edge-strong bg-app flex aspect-[16/9] w-full overflow-hidden rounded border" aria-hidden>
+    <div className={`border-edge-strong bg-app flex w-full overflow-hidden rounded border ${short ? 'aspect-[16/6]' : 'aspect-[16/9]'}`} aria-hidden>
       {children}
     </div>
   )

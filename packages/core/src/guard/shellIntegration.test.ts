@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
   NOTIFY_MIN_DURATION_MS,
+  NOTIFY_SECONDS_LIMITS,
+  clampNotifySeconds,
   OSC133_BASH_SNIPPET,
   OSC133_MARKER,
   commandSucceeded,
@@ -158,5 +160,27 @@ describe('osc133InstallCommand — cài bền vào ~/.bashrc', () => {
         /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i
       )
     }
+  })
+})
+
+describe('clampNotifySeconds', () => {
+  test('falls back to the 20 s default for missing or non-numeric input', () => {
+    expect(NOTIFY_SECONDS_LIMITS.default * 1000).toBe(NOTIFY_MIN_DURATION_MS)
+    for (const raw of [null, undefined, '', '  ', 'abc', Number.NaN, {}]) expect(clampNotifySeconds(raw), String(raw)).toBe(20)
+  })
+
+  test('clamps into the allowed range and rounds', () => {
+    expect(clampNotifySeconds(1)).toBe(NOTIFY_SECONDS_LIMITS.min)
+    expect(clampNotifySeconds(0)).toBe(NOTIFY_SECONDS_LIMITS.min)
+    expect(clampNotifySeconds(-30)).toBe(NOTIFY_SECONDS_LIMITS.min)
+    expect(clampNotifySeconds(99_999)).toBe(NOTIFY_SECONDS_LIMITS.max)
+    expect(clampNotifySeconds('45')).toBe(45)
+    expect(clampNotifySeconds(12.6)).toBe(13)
+  })
+
+  test('the clamped value drives shouldNotify', () => {
+    const base = { command: 'make build', paneVisible: false, enabled: true }
+    expect(shouldNotify({ ...base, durationMs: 40_000, minDurationMs: clampNotifySeconds('60') * 1000 }).notify).toBe(false)
+    expect(shouldNotify({ ...base, durationMs: 61_000, minDurationMs: clampNotifySeconds('60') * 1000 }).notify).toBe(true)
   })
 })

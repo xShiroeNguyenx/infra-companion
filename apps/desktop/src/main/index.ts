@@ -47,6 +47,7 @@ import { registerHostMapIpc } from './ipc/hostmap'
 import { registerFontsIpc } from './ipc/fonts'
 import { registerVrmIpc } from './ipc/vrm'
 import { registerHelpIpc } from './ipc/help'
+import { registerLoginItemIpc } from './ipc/loginItem'
 import { registerPluginsIpc } from './ipc/plugins'
 import { registerMarketplaceIpc } from './ipc/marketplace'
 import { getVault, registerVaultIpc } from './ipc/vault'
@@ -375,6 +376,7 @@ const disposeTunnels = registerTunnelsIpc()
 const localDev = registerLocalDevIpc()
 registerHostMapIpc()
 registerHelpIpc()
+registerLoginItemIpc()
 const disposeFonts = registerFontsIpc()
 const disposeVrm = registerVrmIpc()
 let disposePlugins: (() => void) | null = null

@@ -61,6 +61,16 @@ export function commandSucceeded(record: Pick<CommandRecord, 'exitCode'>): boole
 /** Lệnh chạy lâu hơn ngưỡng này (ms) thì mới đáng báo — mặc định 20 giây. */
 export const NOTIFY_MIN_DURATION_MS = 20_000
 
+/** Giới hạn ngưỡng user chỉnh được (giây): dưới 5 giây thì gần như lệnh nào cũng báo. */
+export const NOTIFY_SECONDS_LIMITS = { min: 5, max: 3600, default: NOTIFY_MIN_DURATION_MS / 1000 } as const
+
+/** Đọc ngưỡng giây từ localStorage / ô nhập: không phải số thì về mặc định, ngoài khoảng thì kẹp lại. */
+export function clampNotifySeconds(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN
+  if (!Number.isFinite(n)) return NOTIFY_SECONDS_LIMITS.default
+  return Math.min(NOTIFY_SECONDS_LIMITS.max, Math.max(NOTIFY_SECONDS_LIMITS.min, Math.round(n)))
+}
+
 /**
  * Lệnh mà "chạy xong" không có nghĩa gì: phiên tương tác, editor, theo dõi log. Chúng luôn chạy
  * lâu và luôn kết thúc khi user tự thoát — báo là báo sai mỗi lần.

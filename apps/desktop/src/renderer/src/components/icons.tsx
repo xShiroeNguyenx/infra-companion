@@ -258,6 +258,15 @@ export function NavGlyph({ id, size = 20 }: { id: string; size?: number }) {
         <path d="M16.75 13.5v6.5M13.5 16.75H20" />
       </>
     ),
+    // Phích cắm: MCP = cổng để AI bên ngoài cắm vào app
+    mcp: <path d="M9 3.5V8M15 3.5V8M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5v4" />,
+    // Điện thoại: điều khiển app từ máy di động
+    remote: (
+      <>
+        <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+        <path d="M10.5 18.5h3" />
+      </>
+    ),
     bottom: (
       <>
         <rect x="3.5" y="4" width="17" height="16" rx="2" />

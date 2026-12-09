@@ -53,6 +53,11 @@ export type MonGlyphId =
   | 'shield'
   | 'book'
   | 'star'
+  | 'gear'
+  | 'image'
+  | 'palette'
+  | 'type'
+  | 'mouse'
 
 const dot = (cx: number, cy: number, r = 1.1): ReactNode => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />
 
@@ -296,7 +301,36 @@ const PATHS: Record<MonGlyphId, ReactNode> = {
       <path d="M19.5 5.5c-2.6-1.2-5.1-1.2-7.5 0v14c2.4-1.2 4.9-1.2 7.5 0z" />
     </>
   ),
-  star: <path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" />
+  star: <path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" />,
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
+      <circle cx="12" cy="12" r="6.6" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="m3.8 16.5 4.7-4.7 4 4 2.5-2.5 5 5" />
+      <circle cx="15.5" cy="9.5" r="1.5" />
+    </>
+  ),
+  palette: (
+    <>
+      <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.3-1.6-1.3-2.8 0-1 .8-1.6 1.8-1.6h2.4a3.8 3.8 0 0 0 3.8-3.8C20.5 6.6 16.7 3.5 12 3.5z" />
+      {dot(7.8, 11.2)}
+      {dot(9.8, 7.6)}
+      {dot(14.2, 7.6)}
+    </>
+  ),
+  type: <path d="M5 7V5h14v2M12 5v14M9 19h6" />,
+  mouse: (
+    <>
+      <rect x="6.5" y="3.5" width="11" height="17" rx="5.5" />
+      <path d="M12 7v3.5" />
+    </>
+  )
 }
 
 export function MonGlyph({ id, size = 16, className = '' }: { readonly id: MonGlyphId; readonly size?: number; readonly className?: string }) {

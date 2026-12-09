@@ -22,6 +22,23 @@ export interface McpTopologyNode {
   access: Exclude<McpHostAccess, 'hidden'>
   /** AI vừa gọi tới host này — đường nối sáng lên một nhịp. */
   pulsing: boolean
+  /** Số lời gọi tới host theo từng khoảng trong 1 giờ qua (cũ → mới) — đường nhỏ cạnh tên. */
+  spark: number[]
+}
+
+/** Đường nhỏ số lời gọi; toàn 0 thì vẽ vạch phẳng mờ (host được chia sẻ nhưng chưa ai gọi). */
+function Spark({ values, live }: { values: number[]; live: boolean }) {
+  const max = Math.max(1, ...values)
+  const w = 46
+  const h = 16
+  const step = values.length > 1 ? w / (values.length - 1) : w
+  const d = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)} ${(h - 1 - (v / max) * (h - 3)).toFixed(1)}`).join(' ')
+  const any = values.some((v) => v > 0)
+  return (
+    <svg width={w} height={h} className={`shrink-0 ${any && live ? 'text-accent' : 'text-edge-strong'}`} aria-hidden>
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
 }
 
 interface Props {
@@ -224,7 +241,7 @@ export function McpTopology({ enabled, running, busy, port, statusText, clients,
         </div>
 
         {/* ── host đang chia sẻ ── */}
-        <div className="relative shrink-0" style={{ width: cols === 2 ? 452 : 232 }}>
+        <div className="relative shrink-0" style={{ width: cols === 2 ? 532 : 272 }}>
           <Caption>{t('mcp.diagShared', { n: nodes.length })}</Caption>
           {nodes.length === 0 ? (
             <div className="absolute inset-x-0 flex -translate-y-1/2 justify-center" style={{ top: centerY }}>
@@ -233,7 +250,7 @@ export function McpTopology({ enabled, running, busy, port, statusText, clients,
           ) : (
             <div
               className="absolute inset-x-0 grid"
-              style={{ top: blockTop, gridTemplateColumns: `repeat(${cols}, 216px)`, gridAutoRows: ROW, columnGap: 20, paddingLeft: 0 }}
+              style={{ top: blockTop, gridTemplateColumns: `repeat(${cols}, 256px)`, gridAutoRows: ROW, columnGap: 20, paddingLeft: 0 }}
             >
               {nodes.map((node, index) => (
                 <div key={node.id} className="relative flex items-center">
@@ -255,6 +272,9 @@ export function McpTopology({ enabled, running, busy, port, statusText, clients,
                       </div>
                       {node.sub && <div className="text-subtle truncate text-[10px]">{node.sub}</div>}
                     </div>
+                    <span className="flex shrink-0 items-center" title={t('mcp.sparkTitle', { n: node.spark.reduce((a, b) => a + b, 0) })}>
+                      <Spark values={node.spark} live={running} />
+                    </span>
                     <span className={`shrink-0 rounded border px-1 text-[10px] leading-4 ${BADGE_CLASS[node.access]}`}>{t(BADGE_LABEL[node.access])}</span>
                     <button
                       type="button"
