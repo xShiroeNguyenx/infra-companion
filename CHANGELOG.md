@@ -5,6 +5,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.9.2] — 2026-12-09
+
+### Fixed
+
+- **The whole window no longer slides up when you use a background image.** With a background image set, the window could suddenly shift up by about 30 pixels: the top of the side bar and the tab bar were cut off, and an empty strip appeared under the status bar. It happened when something on screen scrolled itself into view. The window now stays in place.
+
+---
+
 ## [0.9.1] — 2026-12-09
 
 ### Changed

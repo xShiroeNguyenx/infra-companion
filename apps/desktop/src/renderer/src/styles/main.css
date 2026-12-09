@@ -1298,6 +1298,11 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /* `clip` chứ không chỉ `hidden`: phần tràn bị `hidden` che đi vẫn CUỘN ĐƯỢC bằng code. Ảnh nền
+     vẽ tràn 32px mỗi phía (-inset-8) → một lần scrollIntoView/focus gần mép là cả app trượt lên
+     32px, thanh tab và đầu sidebar bị cắt, đáy lộ dải trống. `clip` không tạo vùng cuộn nên không
+     gì đẩy được. `hidden` ở trên là dự phòng cho engine cũ không hiểu `clip`. */
+  overflow: clip;
   background: var(--c-app);
 }
 
