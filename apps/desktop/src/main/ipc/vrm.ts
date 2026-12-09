@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { open, readdir, readFile, rm, rename, stat, mkdir, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
@@ -19,8 +19,8 @@ import {
   VRM_MAX_MODELS,
   VRM_MOTIONS,
   VRM_SAMPLE_MODELS,
-  VRM_ZOOM_MAX,
-  VRM_ZOOM_MIN,
+  VRM_ZOOM_DEFAULT_VERSION,
+  readVrmZoom,
   VRMA_DIR_MAX_FILES,
   VRMA_MAX_BYTES,
   type VrmAnimationDirResult,
@@ -28,10 +28,6 @@ import {
   type VrmAnimationPickResult,
   type VrmFolderMotionsDto,
   type VrmModelDto,
-  type VrmOutfit,
-  type VrmOutfitFile,
-  type VrmOutfitMap,
-  type VrmOutfitsResult,
   type VrmPickResult,
   type VrmReadResult,
   type VrmSampleProgress,
@@ -69,13 +65,6 @@ interface VrmIndexEntry {
   addedAt: number
 }
 
-/** Kẹp mức phóng vào khoảng hợp lệ; giá trị hỏng (NaN, thiếu) về 1. */
-function clampZoom(v: unknown): number {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return 1
-  return Math.min(VRM_ZOOM_MAX, Math.max(VRM_ZOOM_MIN, n))
-}
-
 function modelsPath(): string {
   return join(app.getPath('userData'), 'vrm-models.json')
 }
@@ -85,45 +74,13 @@ function settingsPath(): string {
 }
 
 /**
- * Bộ trang phục để **file riêng**, không nhét vào `vrm-settings.json`.
- *
- * Hai lý do: đây là một danh sách (settings là các giá trị lẻ), và thêm trường vào
- * `VrmSettingsDto` phải sửa đúng **3 chỗ** (DTO+defaults, `readSettings`, danh sách `clean`
- * trong handler) — thiếu một chỗ là giá trị bị nuốt im lặng lúc ghi. Đã dính một lần rồi.
+ * Ghi `vrm-settings.json`. MỌI chỗ ghi phải đi qua đây để file luôn có dấu
+ * `zoomDefaultVersion` (xem `readVrmZoom`): ghi thiếu dấu thì lần đọc sau tưởng file còn từ thời
+ * mặc định 100%, và người vừa chủ động chọn 100% sẽ bị kéo về 50%.
  */
-function outfitsPath(): string {
-  return join(app.getPath('userData'), 'vrm-outfits.json')
-}
-
-async function readOutfits(): Promise<VrmOutfitFile> {
-  const empty: VrmOutfitFile = { outfits: {}, worn: {} }
-  try {
-    const raw = JSON.parse(await readFile(outfitsPath(), 'utf8')) as unknown
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty
-    const src = raw as Partial<VrmOutfitFile>
-    const outfits: VrmOutfitMap = {}
-    for (const [modelId, list] of Object.entries(src.outfits ?? {})) {
-      if (!Array.isArray(list)) continue
-      outfits[modelId] = list.filter(
-        (x): x is VrmOutfit =>
-          !!x &&
-          typeof x === 'object' &&
-          typeof (x as VrmOutfit).id === 'string' &&
-          typeof (x as VrmOutfit).name === 'string' &&
-          Array.isArray((x as VrmOutfit).hidden)
-      )
-    }
-    const worn: Record<string, string> = {}
-    for (const [modelId, id] of Object.entries(src.worn ?? {})) if (typeof id === 'string') worn[modelId] = id
-    return { outfits, worn }
-  } catch {
-    return empty // chưa có file hoặc JSON hỏng → chưa lưu bộ nào
-  }
-}
-
-async function writeOutfits(file: VrmOutfitFile): Promise<void> {
+async function writeSettingsFile(settings: VrmSettingsDto): Promise<void> {
   await mkdir(app.getPath('userData'), { recursive: true })
-  await writeFile(outfitsPath(), JSON.stringify(file, null, 2), 'utf8')
+  await writeFile(settingsPath(), JSON.stringify({ ...settings, zoomDefaultVersion: VRM_ZOOM_DEFAULT_VERSION }, null, 2), 'utf8')
 }
 
 async function readIndexRaw(): Promise<VrmIndexEntry[]> {
@@ -163,20 +120,17 @@ async function readIndex(): Promise<VrmIndexEntry[]> {
 
 async function readSettingsRaw(): Promise<VrmSettingsDto> {
   try {
-    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as Partial<VrmSettingsDto>
+    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as Partial<VrmSettingsDto> & { zoomDefaultVersion?: unknown }
     return {
       activeId: typeof raw.activeId === 'string' ? raw.activeId : null,
       autoShow: raw.autoShow === true,
-      springBones: raw.springBones !== false,
       fpsCap: raw.fpsCap === 60 ? 60 : 30,
-      zoom: clampZoom(raw.zoom),
-      lookAtCursor: raw.lookAtCursor !== false,
+      zoom: readVrmZoom(raw.zoom, raw.zoomDefaultVersion),
       reactToEvents: raw.reactToEvents !== false,
       rotationY: Number.isFinite(raw.rotationY) ? Number(raw.rotationY) : 0,
       posX: cleanPos(raw.posX),
       posY: cleanPos(raw.posY),
       desktopOverlay: raw.desktopOverlay !== false,
-      stroll: raw.stroll === true,
       clickThrough: raw.clickThrough === true
     }
   } catch {
@@ -257,19 +211,8 @@ function retireOldSamples(): Promise<void> {
         await writeIndex(entries.filter((e) => !gone.has(e.id)))
         const settings = await readSettingsRaw()
         if (settings.activeId && gone.has(settings.activeId)) {
-          await writeFile(settingsPath(), JSON.stringify({ ...settings, activeId: null }, null, 2), 'utf8')
+          await writeSettingsFile({ ...settings, activeId: null })
         }
-        // Bộ trang phục gắn theo id model — model mất thì chúng thành rác không ai thấy
-        const outfitFile = await readOutfits()
-        let touched = false
-        for (const id of gone) {
-          if (outfitFile.outfits[id] || outfitFile.worn[id]) {
-            delete outfitFile.outfits[id]
-            delete outfitFile.worn[id]
-            touched = true
-          }
-        }
-        if (touched) await writeOutfits(outfitFile)
       }
 
       // Xoá file: cả file của mục vừa gỡ lẫn file mồ côi (mục đã bị bỏ tay từ trước, file còn lại)
@@ -412,7 +355,7 @@ async function downloadSample(id: string): Promise<VrmSampleResult> {
 
     // Tải xong là dùng luôn — user bấm tải để xem nhân vật, không phải để có thêm một dòng danh sách
     const settings = await readSettings()
-    await writeFile(settingsPath(), JSON.stringify({ ...settings, activeId: entry.id }, null, 2), 'utf8')
+    await writeSettingsFile({ ...settings, activeId: entry.id })
 
     emitSampleProgress({ id, phase: 'done', receivedBytes: received, totalBytes: received, percent: 100 })
     return { ok: true, modelId: entry.id }
@@ -601,18 +544,14 @@ export function registerVrmIpc(): () => void {
     return Promise.all(entries.map(toDto))
   })
 
-  ipcMain.handle(IPC.VRM_PICK, async (): Promise<VrmPickResult> => {
-    const res = await dialog.showOpenDialog({
-      title: 'Chọn model VRM',
-      properties: ['openFile'],
-      filters: [
-        { name: 'Model VRM', extensions: ['vrm'] },
-        { name: 'Mọi file', extensions: ['*'] }
-      ]
-    })
-    if (res.canceled || res.filePaths.length === 0) return { ok: false, reason: 'canceled' }
-    const path = res.filePaths[0]!
-
+  /**
+   * Thêm một file vào danh bạ — chung cho nút chọn file và kéo-thả.
+   *
+   * Đường kéo-thả nhận đường dẫn TỪ RENDERER, nên mọi bước kiểm ở đây (cỡ file, đọc đầu file,
+   * `probeVrm` xác nhận đúng là glTF có phần mở rộng VRM) là thứ ngăn renderer đăng ký một file
+   * bất kỳ rồi đọc bytes của nó qua `VRM_READ`. Đừng tách một đường thêm nào khác đi vòng qua hàm này.
+   */
+  async function addModelAt(path: string): Promise<VrmPickResult> {
     const entries = await readIndex()
     if (entries.length >= VRM_MAX_MODELS) return { ok: false, reason: 'full' }
 
@@ -657,9 +596,31 @@ export function registerVrmIpc(): () => void {
 
     // Model vừa thêm thành model đang dùng — user chọn file là để xem nó ngay
     const settings = await readSettings()
-    await writeFile(settingsPath(), JSON.stringify({ ...settings, activeId: entry.id }, null, 2), 'utf8')
+    await writeSettingsFile({ ...settings, activeId: entry.id })
 
     return { ok: true, model: { ...entry, missing: false } }
+  }
+
+  ipcMain.handle(IPC.VRM_PICK, async (): Promise<VrmPickResult> => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn model VRM',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Model VRM', extensions: ['vrm'] },
+        { name: 'Mọi file', extensions: ['*'] }
+      ]
+    })
+    if (res.canceled || res.filePaths.length === 0) return { ok: false, reason: 'canceled' }
+    return addModelAt(res.filePaths[0]!)
+  })
+
+  /**
+   * Kéo-thả file vào ô "Thêm nhân vật" trong bảng cài đặt. Chỉ nhận đường dẫn tuyệt đối có đuôi
+   * `.vrm`; nội dung vẫn phải qua đủ bước kiểm của `addModelAt`.
+   */
+  ipcMain.handle(IPC.VRM_ADD_PATH, async (_e, path: unknown): Promise<VrmPickResult> => {
+    if (typeof path !== 'string' || !isAbsolute(path) || !/\.vrm$/i.test(path)) return { ok: false, reason: 'notVrm' }
+    return addModelAt(path)
   })
 
   ipcMain.handle(IPC.VRM_REMOVE, async (_e, id: string): Promise<boolean> => {
@@ -669,15 +630,7 @@ export function registerVrmIpc(): () => void {
     await writeIndex(entries.filter((x) => x.id !== id))
     const settings = await readSettings()
     if (settings.activeId === id) {
-      await writeFile(settingsPath(), JSON.stringify({ ...settings, activeId: null }, null, 2), 'utf8')
-    }
-    // Dọn luôn bộ trang phục của model đó: id sinh mới mỗi lần thêm, nên bỏ rồi thêm lại KHÔNG
-    // dùng lại được các bộ cũ — để lại chỉ là rác lớn dần mà không ai thấy
-    const outfitFile = await readOutfits()
-    if (outfitFile.outfits[id] || outfitFile.worn[id]) {
-      delete outfitFile.outfits[id]
-      delete outfitFile.worn[id]
-      await writeOutfits(outfitFile)
+      await writeSettingsFile({ ...settings, activeId: null })
     }
     return true
   })
@@ -789,10 +742,9 @@ export function registerVrmIpc(): () => void {
     const clean: VrmSettingsDto = {
       activeId: typeof next.activeId === 'string' ? next.activeId : null,
       autoShow: next.autoShow === true,
-      springBones: next.springBones !== false,
       fpsCap: next.fpsCap === 60 ? 60 : 30,
-      zoom: clampZoom(next.zoom),
-      lookAtCursor: next.lookAtCursor !== false,
+      // Giá trị vừa merge đã qua `readSettings()` (nếu cần thì đã đổi mặc định) → chỉ còn kẹp
+      zoom: readVrmZoom(next.zoom, VRM_ZOOM_DEFAULT_VERSION),
       reactToEvents: next.reactToEvents !== false,
       // Gói về [-π, π]: kéo xoay nhiều vòng thì số cứ lớn mãi, lưu ra file rồi đọc lại là
       // một con số vô nghĩa
@@ -800,65 +752,21 @@ export function registerVrmIpc(): () => void {
       posX: cleanPos(next.posX),
       posY: cleanPos(next.posY),
       desktopOverlay: next.desktopOverlay !== false,
-      stroll: next.stroll === true,
       clickThrough: next.clickThrough === true
     }
-    await mkdir(app.getPath('userData'), { recursive: true })
-    await writeFile(settingsPath(), JSON.stringify(clean, null, 2), 'utf8')
+    await writeSettingsFile(clean)
     return clean
-  })
-
-  ipcMain.handle(IPC.VRM_LIST_OUTFITS, async (_e, modelId: string): Promise<VrmOutfitsResult> => {
-    const file = await readOutfits()
-    return { outfits: file.outfits[modelId] ?? [], wornId: file.worn[modelId] ?? null }
-  })
-
-  ipcMain.handle(
-    IPC.VRM_SAVE_OUTFIT,
-    async (_e, modelId: string, name: string, hidden: string[]): Promise<VrmOutfitsResult> => {
-      const file = await readOutfits()
-      const list = file.outfits[modelId] ?? []
-      const clean = name.trim().slice(0, 60) || 'Bộ không tên'
-      // Trùng tên thì GHI ĐÈ chứ không tạo bản thứ hai: user lưu lại cùng một tên là đang muốn
-      // cập nhật bộ đó, chứ không phải muốn có hai dòng giống hệt nhau trong danh sách
-      const at = list.findIndex((o) => o.name === clean)
-      const entry: VrmOutfit = { id: at >= 0 ? list[at]!.id : randomUUID(), name: clean, hidden: [...hidden] }
-      file.outfits[modelId] = at >= 0 ? list.map((o, i) => (i === at ? entry : o)) : [...list, entry]
-      // Lưu xong là đang mặc chính bộ đó — tổ hợp hiện tại vừa được chụp lại thành nó
-      file.worn[modelId] = entry.id
-      await writeOutfits(file)
-      return { outfits: file.outfits[modelId]!, wornId: entry.id }
-    }
-  )
-
-  ipcMain.handle(IPC.VRM_REMOVE_OUTFIT, async (_e, modelId: string, outfitId: string): Promise<VrmOutfitsResult> => {
-    const file = await readOutfits()
-    file.outfits[modelId] = (file.outfits[modelId] ?? []).filter((o) => o.id !== outfitId)
-    // Xoá đúng bộ đang mặc thì quên luôn, không để trỏ vào một id không còn tồn tại
-    if (file.worn[modelId] === outfitId) delete file.worn[modelId]
-    await writeOutfits(file)
-    return { outfits: file.outfits[modelId], wornId: file.worn[modelId] ?? null }
-  })
-
-  ipcMain.handle(IPC.VRM_SET_WORN_OUTFIT, async (_e, modelId: string, outfitId: string | null): Promise<void> => {
-    const file = await readOutfits()
-    if (outfitId) file.worn[modelId] = outfitId
-    else delete file.worn[modelId]
-    await writeOutfits(file)
   })
 
   return () => {
     ipcMain.removeHandler(IPC.VRM_LIST)
     ipcMain.removeHandler(IPC.VRM_PICK)
+    ipcMain.removeHandler(IPC.VRM_ADD_PATH)
     ipcMain.removeHandler(IPC.VRM_REMOVE)
     ipcMain.removeHandler(IPC.VRM_READ)
     ipcMain.removeHandler(IPC.VRM_GET_SETTINGS)
     ipcMain.removeHandler(IPC.VRM_SET_SETTINGS)
     ipcMain.removeHandler(IPC.VRM_PICK_ANIMATION)
-    ipcMain.removeHandler(IPC.VRM_LIST_OUTFITS)
-    ipcMain.removeHandler(IPC.VRM_SAVE_OUTFIT)
-    ipcMain.removeHandler(IPC.VRM_REMOVE_OUTFIT)
-    ipcMain.removeHandler(IPC.VRM_SET_WORN_OUTFIT)
     ipcMain.removeHandler(IPC.VRM_MOTION_LIST)
     ipcMain.removeHandler(IPC.VRM_MOTION_DOWNLOAD)
     ipcMain.removeHandler(IPC.VRM_MOTION_READ)

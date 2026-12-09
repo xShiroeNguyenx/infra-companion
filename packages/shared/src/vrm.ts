@@ -8,6 +8,7 @@
  */
 
 import type { VrmMeta, VrmSpec } from './vrmTypes'
+import { VRM_ZOOM_DEFAULT } from './vrmFraming'
 
 /** Trần dung lượng một model. Model VRM thật thường 15–60 MB; hơn 200 MB là bất thường. */
 export const VRM_MAX_BYTES = 200 * 1024 * 1024
@@ -216,19 +217,22 @@ export function nextFolderClipForRole(
   return pool[i < 0 ? 0 : (i + 1) % pool.length]!
 }
 
+/**
+ * Cài đặt nhân vật.
+ *
+ * Từ 0.9.5 KHÔNG còn `springBones` (tóc/váy đu đưa), `lookAtCursor` (nhìn theo chuột) và `stroll`
+ * (đi dạo lúc rảnh): cả ba luôn bật, bảng cài đặt bỏ ba công tắc cho gọn. File cũ còn ba khoá đó
+ * thì lúc đọc bị bỏ qua và lần ghi sau tự rơi mất.
+ */
 export interface VrmSettingsDto {
   /** Model đang chọn. `null` = chưa chọn gì, panel hiện màn hình mời chọn file. */
   activeId: string | null
   /** Hiện nhân vật lúc mở app. Mặc định tắt: 3D chạy liên tục là tốn pin. */
   autoShow: boolean
-  /** Cho tóc/váy đu đưa (springBone). Tắt được vì đây là phần tốn CPU nhất. */
-  springBones: boolean
   /** Giới hạn FPS. 30 đủ mượt cho một nhân vật đứng yên và tiết kiệm rõ rệt so với 60. */
   fpsCap: 30 | 60
   /** Hệ số phóng to (Ctrl + lăn chuột). Xem `VRM_ZOOM_MIN`/`MAX`. */
   zoom: number
-  /** Đầu/mắt dõi theo con trỏ chuột. */
-  lookAtCursor: boolean
   /** Đổi biểu cảm khi app có cảnh báo (nối vào trung tâm thông báo). */
   reactToEvents: boolean
   /** Góc xoay quanh trục đứng, radian (Shift + kéo chuột). */
@@ -250,13 +254,6 @@ export interface VrmSettingsDto {
    */
   desktopOverlay: boolean
   /**
-   * Lúc rảnh thì đi dạo qua lại dọc đáy cửa sổ (clip `walk`, xem `vrmStroll.ts`).
-   *
-   * Mặc định tắt: một thứ chuyển động ở rìa mắt là chuyện user phải tự chọn, và nó cần bộ clip
-   * đã tải về.
-   */
-  stroll: boolean
-  /**
    * Click xuyên qua: bấm/cuộn/kéo trên người nhân vật rơi xuống app phía sau, rê chuột vào thì
    * nhân vật mờ đi; Ctrl + chuột phải lên người vẫn mở menu. Xem `vrmClickThrough.ts`.
    *
@@ -268,16 +265,13 @@ export interface VrmSettingsDto {
 export const DEFAULT_VRM_SETTINGS: VrmSettingsDto = {
   activeId: null,
   autoShow: false,
-  springBones: true,
   fpsCap: 30,
-  zoom: 1,
-  lookAtCursor: true,
+  zoom: VRM_ZOOM_DEFAULT,
   reactToEvents: true,
   rotationY: 0,
   posX: null,
   posY: null,
   desktopOverlay: true,
-  stroll: false,
   clickThrough: false
 }
 

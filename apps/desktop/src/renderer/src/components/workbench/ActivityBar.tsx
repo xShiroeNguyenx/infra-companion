@@ -1,105 +1,80 @@
 import { useDataStore } from '../../stores/data'
 import { useTabsStore } from '../../stores/tabs'
-import { useUiStore } from '../../stores/ui'
-import { NAV_ITEMS, goToSection } from '../../features/navigator/nav'
-import { isWorkbenchPanel } from '../../features/workbench/workbench'
-import { useT } from '../../i18n'
+import { useUiStore, type NavSection, type WorkbenchPage } from '../../stores/ui'
+import { NAV_ITEMS } from '../../features/navigator/nav'
+import { goToWorkbenchPage } from '../../features/workbench/workbench'
+import { useT, type I18nKey } from '../../i18n'
 import { ACCENT_ACTIVE, ACCENT_SOFT } from '../navStyle'
 import { NavGlyph } from '../icons'
 import hubRobotUrl from '../../assets/office/hub-robot.webp?inline'
 
 /**
+ * Mục nào của thanh icon hiện TRANG nào ở vùng chính. Cột bên cạnh chỉ còn danh sách host (luôn ở
+ * đó, thu gọn được); mọi mục khác hiện trang ở vùng chính **không tạo tab** — tab chỉ sinh ra khi
+ * mở từ "Tất cả tính năng" hay lưới công cụ của Dashboard. Chỗ của SSH Keys và Lịch sử nhường cho
+ * MCP và Điều khiển từ điện thoại (hai thứ hay mở hơn) — Keys / Lịch sử vẫn mở được qua palette
+ * (Ctrl+K), Keys còn ở trang Công cụ.
+ */
+const PAGE_OF: Partial<Record<NavSection, { page: WorkbenchPage; glyph: string; titleKey?: I18nKey }>> = {
+  dashboard: { page: 'dashboard', glyph: 'dashboard' },
+  hosts: { page: 'hosts', glyph: 'hosts' },
+  sftp: { page: 'sftp', glyph: 'sftp' },
+  tunnels: { page: 'tunnels', glyph: 'tunnels' },
+  snippets: { page: 'snippets', glyph: 'snippets' },
+  keys: { page: 'mcp', glyph: 'mcp', titleKey: 'mcp.title' },
+  workspaces: { page: 'workspaces', glyph: 'workspaces' },
+  history: { page: 'remote', glyph: 'remote', titleKey: 'remote.title' },
+  tools: { page: 'tools', glyph: 'tools' }
+}
+
+/**
  * Activity bar của theme **Workbench** — cột icon 56px sát mép trái, kiểu VS Code.
  *
- *  · mục PANEL (Hosts, Tunnels, Snippets, Workspaces, Tools): bấm → panel phụ
- *    hiện mục đó; bấm lại mục đang sáng → **đóng panel** (bar vẫn còn), y như VS Code;
- *  · 🏠 → về Dashboard (home); 📁 → mở trang SFTP dạng tab — hai thứ này là vùng làm việc nên
- *    đi vào vùng chính, không vào panel;
- *  · ⚙ / ❓ ghim đáy.
- *
- * "Đóng panel" dùng chung cờ `sidebarCollapsed` với theme Infra (Ctrl+Shift+H, lệnh palette
- * "Thu gọn danh sách host" đều áp được) — cùng một ý "giấu cột trái đi", chỉ khác là ở đây bar
- * icon vẫn ở lại.
+ *  · mọi mục (🏠 Dashboard, Hosts, SFTP, Tunnels…) hiện trang ở vùng chính ({@link PAGE_OF}), không
+ *    tạo tab; ô sáng khi trang đó đang hiện (không tab nào active);
+ *  · cột danh sách host bên cạnh thu gọn bằng « ở dòng thương hiệu hoặc Ctrl+Shift+H; lúc thu gọn,
+ *    đầu thanh có nút » để mở lại;
+ *  · panel đáy / ⚙ / ❓ / linh vật Trợ lý AI ghim đáy.
  */
 export function ActivityBar() {
   const t = useT()
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
-  const panel = useUiStore((s) => s.workbenchPanel)
-  const setPanel = useUiStore((s) => s.setWorkbenchPanel)
   const setModal = useUiStore((s) => s.setModal)
   const bottomOpen = useUiStore((s) => s.workbenchBottomOpen)
   const toggleBottom = useUiStore((s) => s.toggleWorkbenchBottom)
-  const tabs = useTabsStore((s) => s.tabs)
   const activeId = useTabsStore((s) => s.activeId)
-  const openToolTab = useTabsStore((s) => s.openToolTab)
+  const page = useUiStore((s) => s.workbenchPage)
   const tunnels = useDataStore((s) => s.tunnels)
   const tunnelStates = useDataStore((s) => s.tunnelStates)
 
-  const activeTab = tabs.find((tab) => tab.id === activeId)
   const runningTunnels = tunnels.some((r) => tunnelStates[r.id]?.status === 'active')
 
   return (
     <div className="border-edge flex w-14 shrink-0 flex-col items-center border-r py-2 select-none">
+      {collapsed && (
+        <button
+          type="button"
+          title={`${t('sidebar.expand')} (Ctrl+Shift+H)`}
+          aria-label={t('sidebar.expand')}
+          onClick={toggleSidebar}
+          className="border-accent/50 text-accent hover:bg-accent-soft mb-1 flex h-7 w-10 items-center justify-center rounded-lg border border-dashed text-sm leading-none"
+        >
+          »
+        </button>
+      )}
       {NAV_ITEMS.map((item) => {
-        const label = t(item.titleKey)
-        if (item.id === 'dashboard') {
-          return (
-            <RailButton
-              key={item.id}
-              glyph={item.id}
-              label={label}
-              active={activeId === null}
-              flat
-              onClick={() => goToSection('dashboard')}
-            />
-          )
-        }
-        if (item.id === 'sftp') {
-          return (
-            <RailButton
-              key={item.id}
-              glyph={item.id}
-              label={label}
-              active={activeTab?.kind === 'files'}
-              flat
-              onClick={() => openToolTab('files')}
-            />
-          )
-        }
-        // Chỗ của SSH Keys và Lịch sử nhường cho MCP và Điều khiển từ điện thoại (hai thứ hay mở
-        // hơn). Keys / Lịch sử vẫn mở được qua palette (Ctrl+K); Keys còn ở trang Công cụ.
-        if (item.id === 'keys' || item.id === 'history') {
-          const kind = item.id === 'keys' ? 'mcp' : 'remote'
-          return (
-            <RailButton
-              key={kind}
-              glyph={kind}
-              label={t(kind === 'mcp' ? 'mcp.title' : 'remote.title')}
-              active={activeTab?.kind === kind}
-              flat
-              onClick={() => openToolTab(kind)}
-            />
-          )
-        }
-        if (!isWorkbenchPanel(item.id)) return null
-        const id = item.id
-        const open = !collapsed && panel === id
+        const target = PAGE_OF[item.id]
+        if (!target) return null
         return (
           <RailButton
-            key={id}
-            glyph={item.id}
-            label={label}
-            active={open}
-            dot={id === 'tunnels' && runningTunnels ? 'bg-success' : undefined}
-            onClick={() => {
-              if (open) {
-                toggleSidebar() // bấm lại mục đang mở = đóng panel
-                return
-              }
-              setPanel(id)
-              if (collapsed) toggleSidebar()
-            }}
+            key={target.page}
+            glyph={target.glyph}
+            label={t(target.titleKey ?? item.titleKey)}
+            active={activeId === null && page === target.page}
+            flat
+            dot={target.page === 'tunnels' && runningTunnels ? 'bg-success' : undefined}
+            onClick={() => goToWorkbenchPage(target.page)}
           />
         )
       })}

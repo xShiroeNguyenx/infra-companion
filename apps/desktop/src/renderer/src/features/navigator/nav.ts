@@ -62,5 +62,7 @@ export function useNavMenu(): readonly NavItemMeta[] {
  */
 export function goToSection(section: NavSection): void {
   useUiStore.getState().setNavSection(section)
+  // Workbench: "về Dashboard" (🏠 ở thanh tab, palette) cũng phải rời trang đang xem ở vùng chính
+  if (section === 'dashboard') useUiStore.getState().setWorkbenchPage('dashboard')
   useTabsStore.getState().showDashboard()
 }

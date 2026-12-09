@@ -39,7 +39,8 @@ export interface VrmSampleModel {
  * đặt lần đầu chỉ dùng phần tử **đầu tiên**.
  *
  * Từ v0.5.0 model chính là **nhân vật riêng của dự án** (Pink Pastel), thay cho model CC0 lấy từ
- * bên ngoài. Vì là của chính tác giả repo nên nó KHÔNG cần giấy phép "cho phân phối lại": tác giả
+ * bên ngoài. Từ v0.9.5 model mặc định là **Violet Scholar** (đứng đầu danh sách); Pink Pastel lùi
+ * xuống làm lựa chọn tải thêm. Vì là của chính tác giả repo nên nó KHÔNG cần giấy phép "cho phân phối lại": tác giả
  * tự phát hành và giữ bản quyền. Metadata trong file vì thế vẫn ghi cấm phân phối lại / cấm chỉnh
  * sửa, và `scripts/vrm-license.cjs` sẽ báo ❌ với nó — đúng như mong đợi, vì công cụ đó trả lời
  * câu "NGƯỜI KHÁC có được đăng lại file này không".
@@ -50,6 +51,27 @@ export interface VrmSampleModel {
  */
 export const VRM_SAMPLE_MODELS: readonly VrmSampleModel[] = [
   {
+    // Model MẶC ĐỊNH từ v0.9.5 — phần tử đầu nên màn hình cài đặt lần đầu (`StartScreen`) mời tải
+    // nó. Người đang dùng Pink Pastel giữ nguyên, không bị đổi ngang.
+    // VRM 1.0, khai đủ 9 biểu cảm như Lilac Bloom. Meta trong file đặt tên "Violet Scholar" (app lấy
+    // tên hiển thị từ đó), vẫn cấm phân phối lại / chỉnh sửa như các nhân vật riêng khác.
+    // Tên: tóc tím violet + đồng phục học sinh (áo trắng viền xanh, váy kẻ ô); "Scholar" để khỏi
+    // lẫn với "Lavender Cat" / "Lilac Bloom" cùng tông tím.
+    // Cùng release `vrm-sample-v2` (đính kèm thêm file, không tạo tag mới).
+    id: 'violet-scholar',
+    label: 'Violet Scholar',
+    note: 'Cô nữ sinh tóc tím, đồng phục áo trắng váy kẻ ô — nhân vật riêng của Infra Companion',
+    author: 'xShiroeNguyenx',
+    license: 'Giữ bản quyền — chỉ dùng trong Infra Companion',
+    licenseUrl: 'https://vrm.dev/licenses/1.0/',
+    url: 'https://github.com/xShiroeNguyenx/infra-companion/releases/download/vrm-sample-v2/violet-scholar.vrm',
+    sha256: '927ba9cabfab0444318e9706a73fdeaf68fbf2b6f2b779e788cae31de3c3fe9d',
+    sizeBytes: 5_703_944,
+    fileName: 'violet-scholar.vrm'
+  },
+  {
+    // Model mặc định từ v0.5.0 tới v0.9.4 — giờ là lựa chọn tải thêm. KHÔNG bỏ khỏi danh sách: bỏ
+    // là `retireOldSamples` xoá file này trên máy mọi người đang dùng nó.
     id: 'pink-pastel',
     label: 'Pink Pastel',
     note: 'Cô mèo tóc hồng, váy xoè — nhân vật riêng của Infra Companion',
@@ -66,8 +88,8 @@ export const VRM_SAMPLE_MODELS: readonly VrmSampleModel[] = [
     fileName: 'pink-pastel.vrm'
   },
   {
-    // Nhân vật riêng thứ hai — đứng SAU Pink Pastel: màn hình cài đặt lần đầu (`StartScreen`) lấy
-    // phần tử đầu, nên người mới vẫn nhận Pink Pastel; Lavender Cat mời tải trong cài đặt nhân vật.
+    // Nhân vật riêng thứ hai — không đứng đầu: màn hình cài đặt lần đầu (`StartScreen`) lấy phần
+    // tử đầu; Lavender Cat mời tải trong cài đặt nhân vật.
     // Cùng release `vrm-sample-v2` (đính kèm thêm file, không tạo tag mới).
     // ⚠️ Thêm model vào đây là AN TOÀN với `retireOldSamples`, nhưng BỎ một model khỏi danh sách
     // thì app sẽ xoá file đó trên máy mọi người ở lần mở kế tiếp.

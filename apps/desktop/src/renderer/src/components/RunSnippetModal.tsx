@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { snippetVariables, type SnippetDto } from '@infra/shared'
 import { useTabsStore } from '../stores/tabs'
 import { useToastsStore } from '../stores/toasts'
+import { useSnippetRecentStore } from '../stores/snippetRecent'
 import { Button, Field, Modal, TextInput } from './ui'
 import { useT } from '../i18n'
 
@@ -11,7 +12,11 @@ export function substituteSnippet(script: string, values: Record<string, string>
 }
 
 /** Chạy snippet: điền biến {{x}} + chọn các pane đích (P42 — chạy đa session). */
-export function RunSnippetModal({ snippet, onClose }: { snippet: Pick<SnippetDto, 'label' | 'script'>; onClose: () => void }) {
+/**
+ * `snippet.id` có thì lần chạy được ghi vào "Gần đây" của bảng Lệnh nhanh; bản nháp chưa lưu và
+ * lệnh gộp từ nhiều snippet không có id nên không ghi.
+ */
+export function RunSnippetModal({ snippet, onClose }: { snippet: Pick<SnippetDto, 'label' | 'script'> & { readonly id?: string }; onClose: () => void }) {
   const t = useT()
   const { tabs, activeId } = useTabsStore()
   // Gom tất cả pane terminal đang kết nối (qua mọi tab) làm danh sách đích
@@ -43,6 +48,7 @@ export function RunSnippetModal({ snippet, onClose }: { snippet: Pick<SnippetDto
     for (const id of targets) {
       window.infra.terminal.write(id, script.endsWith('\n') ? script : script + '\n')
     }
+    if (snippet.id) useSnippetRecentStore.getState().push(snippet.id)
     useToastsStore.getState().push(t('runSnippet.done', { label: snippet.label, n: targets.size }), 'info')
     onClose()
   }

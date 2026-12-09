@@ -29,7 +29,7 @@ export type AppModal =
   /**
    * F24 — ô tìm lệnh đã chạy. KHÔNG phải modal thật: `setModal` chuyển nó sang `cmdHistoryOpen`.
    * Có mặt trong union này để vào được `toolCatalog` — nhờ đó nó xuất hiện ở menu ⋯, lưới công
-   * cụ Dashboard, tab "Tất cả tính năng" và panel Tools của Workbench, thay vì chỉ mở được
+   * cụ Dashboard và tab "Tất cả tính năng" (cũng là ô Công cụ trên thanh icon Workbench), thay vì chỉ mở được
    * bằng phím tắt (tính năng chỉ có phím tắt là tính năng người không đọc changelog không
    * biết là có).
    */
@@ -68,13 +68,12 @@ export type AppModal =
 export type NavSection = NavMenuId
 
 /**
- * Mục đang mở trong PANEL PHỤ của theme Workbench. Tách khỏi `navSection`: nút 🏠 đặt
- * `navSection = 'dashboard'` (đúng cho Navigator) mà nếu Workbench cũng đọc cờ đó thì bấm 🏠 làm
- * panel đang xem Tunnels nhảy về Hosts. Dashboard/SFTP không phải panel (chúng là vùng làm việc).
+ * Trang đang hiện ở vùng chính của theme Workbench khi không tab nào active — chọn bằng thanh icon.
+ * Không tạo tab: tab chỉ sinh ra khi mở từ "Tất cả tính năng" hay lưới công cụ của Dashboard.
+ * Không nhớ qua lần mở app (mở app luôn về Dashboard).
  */
-export type WorkbenchPanel = 'hosts' | 'tunnels' | 'snippets' | 'keys' | 'workspaces' | 'history' | 'tools'
+export type WorkbenchPage = 'dashboard' | 'hosts' | 'sftp' | 'tunnels' | 'snippets' | 'mcp' | 'workspaces' | 'remote' | 'tools'
 
-const WORKBENCH_PANELS: readonly WorkbenchPanel[] = ['hosts', 'tunnels', 'snippets', 'keys', 'workspaces', 'history', 'tools']
 /** Bề rộng panel phụ Workbench (px) — kẹp để không kéo mất terminal hay bé tới mức vô dụng. */
 export const WORKBENCH_PANEL_MIN = 200
 export const WORKBENCH_PANEL_MAX = 520
@@ -124,11 +123,11 @@ export type FormIntent = { target: 'tunnels' | 'snippets' } & ({ kind: 'new' } |
 
 interface UiState {
   modal: AppModal
-  /** Theme Workbench: panel phụ đang hiện gì (nhớ qua localStorage). */
-  workbenchPanel: WorkbenchPanel
-  setWorkbenchPanel: (p: WorkbenchPanel) => void
-  /** Theme Workbench: bề rộng panel phụ (kéo mép để đổi, nhớ qua localStorage). */
+  /** Theme Workbench: bề rộng cột danh sách host (kéo mép để đổi, nhớ qua localStorage). */
   workbenchPanelWidth: number
+  /** Theme Workbench: trang ở vùng chính khi không tab nào active (xem {@link WorkbenchPage}). */
+  workbenchPage: WorkbenchPage
+  setWorkbenchPage: (page: WorkbenchPage) => void
   setWorkbenchPanelWidth: (px: number) => void
   /** Theme Workbench: panel đáy — tab đang chọn, đang mở không, chiều cao (px). */
   workbenchBottomTab: WorkbenchBottomTab
@@ -157,6 +156,13 @@ interface UiState {
    */
   formIntent: FormIntent | null
   setFormIntent: (intent: FormIntent | null) => void
+  /**
+   * Network Toolbox mở thẳng vào công cụ này (nút "Quét mạng" ở cột host → quét cổng). App truyền
+   * vào hộp lúc mở và xoá khi đóng, để lần mở sau từ chỗ khác lại về công cụ mặc định.
+   */
+  netTool: 'scan' | null
+  openNetTool: (tool: 'scan') => void
+  clearNetTool: () => void
   /**
    * Trợ lý AI (F09) — DOCK cạnh terminal, nên có cờ riêng thay vì nằm trong `modal`.
    *
@@ -208,7 +214,6 @@ interface UiState {
 
 const SIDEBAR_KEY = 'infra.sidebar.collapsed'
 const NAV_KEY = 'infra.nav.section'
-const WB_PANEL_KEY = 'infra.workbench.panel'
 const WB_WIDTH_KEY = 'infra.workbench.panelWidth'
 const AI_DOCK_WIDTH_KEY = 'infra.ai.dockWidth'
 const WB_BOTTOM_TAB_KEY = 'infra.workbench.bottom.tab'
@@ -231,11 +236,6 @@ function save(key: string, value: string): void {
   } catch {
     /* localStorage lỗi — chỉ mất persist */
   }
-}
-
-function readWorkbenchPanel(): WorkbenchPanel {
-  const v = localStorage.getItem(WB_PANEL_KEY)
-  return (WORKBENCH_PANELS as readonly string[]).includes(v ?? '') ? (v as WorkbenchPanel) : 'hosts'
 }
 
 function readWorkbenchWidth(): number {
@@ -264,10 +264,16 @@ function readNavSection(): NavSection {
  * Trước đây Sidebar mount bộ modal riêng → mở Monitoring 2 nơi tạo 2 instance dẫm chân nhau
  * (main chỉ có 1 subscriber + STOP_ALL toàn cục).
  */
-export const useUiStore = create<UiState>((set) => ({
+export const useUiStore = create<UiState>((set, get) => ({
   modal: null,
   formIntent: null,
   setFormIntent: (formIntent) => set({ formIntent }),
+  netTool: null,
+  openNetTool: (netTool) => {
+    set({ netTool })
+    get().setModal('net')
+  },
+  clearNetTool: () => set({ netTool: null }),
   // Mở cửa sổ chẩn đoán (từ menu/palette/pill) luôn xoá cờ thu nhỏ để hiện đầy đủ.
   setModal: (modal) => {
     // Đếm lượt dùng cho lưới công cụ Dashboard. Đặt ở ĐÂY vì mọi đường mở công cụ (menu `⋯`,
@@ -344,15 +350,8 @@ export const useUiStore = create<UiState>((set) => ({
     }
     set({ navSection })
   },
-  workbenchPanel: readWorkbenchPanel(),
-  setWorkbenchPanel: (workbenchPanel) => {
-    try {
-      localStorage.setItem(WB_PANEL_KEY, workbenchPanel)
-    } catch {
-      /* localStorage lỗi — chỉ mất persist */
-    }
-    set({ workbenchPanel })
-  },
+  workbenchPage: 'dashboard',
+  setWorkbenchPage: (workbenchPage) => set({ workbenchPage }),
   workbenchPanelWidth: readWorkbenchWidth(),
   setWorkbenchPanelWidth: (px) => {
     const workbenchPanelWidth = Math.round(Math.min(WORKBENCH_PANEL_MAX, Math.max(WORKBENCH_PANEL_MIN, px)))

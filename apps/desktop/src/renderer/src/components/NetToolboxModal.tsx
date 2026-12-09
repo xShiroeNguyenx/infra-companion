@@ -50,11 +50,11 @@ const TRACE_ERR: Record<NonNullable<TracerouteResultDto['error']>, I18nKey> = {
  * tất cả chạy TỪ MÁY NÀY (main process), không qua server nào. Chỉ đọc: không lưu kết quả,
  * chỉ nhớ vài host vừa thử (localStorage) để bấm lại.
  */
-export function NetToolboxModal({ onClose }: { onClose: () => void }) {
+export function NetToolboxModal({ onClose, initialTool }: { onClose: () => void; readonly initialTool?: Tool }) {
   const t = useT()
   const [host, setHost] = useState('')
   const [port, setPort] = useState('443')
-  const [tool, setTool] = useState<Tool>('ping')
+  const [tool, setTool] = useState<Tool>(initialTool ?? 'ping')
   const [busy, setBusy] = useState<{ tool: Tool; host: string } | null>(null)
   const [results, setResults] = useState<Partial<Record<Tool, Result>>>({})
   const [recent, setRecent] = useState<string[]>(loadRecent)

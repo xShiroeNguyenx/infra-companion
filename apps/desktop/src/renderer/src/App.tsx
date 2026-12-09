@@ -5,7 +5,7 @@ import { ActivityBar } from './components/workbench/ActivityBar'
 import { SidePanel } from './components/workbench/SidePanel'
 import { WorkbenchBrand } from './components/workbench/WorkbenchBrand'
 import { RAIL_BG } from './components/navStyle'
-import { WORKBENCH_BOTTOM_TABS_META, WORKBENCH_PANELS, openWorkbenchPanel } from './features/workbench/workbench'
+import { WORKBENCH_BOTTOM_TABS_META } from './features/workbench/workbench'
 import { StatusBar } from './components/StatusBar'
 import { TabsBar } from './components/TabsBar'
 import { PromptsHost } from './components/PromptsHost'
@@ -144,7 +144,7 @@ export default function App() {
   const closeToTray = useTrayStore((s) => s.closeToTray)
   // Tunnel đã ghim ⭐ — menu khay lọc theo danh sách này (xem effect gửi trayPrefs bên dưới)
   const pinnedTunnelIds = useTunnelFavoritesStore((s) => s.ids)
-  // Workbench: cờ này = "panel phụ đang đóng" (activity bar vẫn còn)
+  // Workbench: cờ này = "cột danh sách host đang thu gọn" (activity bar vẫn còn)
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed)
   const bottomOpen = useUiStore((s) => s.workbenchBottomOpen)
   // Command Palette lên store chung để nút toolbar (TerminalTabView) cũng mở được
@@ -156,6 +156,7 @@ export default function App() {
   const togglePalette = useUiStore((s) => s.togglePalette)
   // store chung để Sidebar/palette cùng mở — tránh 2 instance modal dẫm chân nhau
   const modal = useUiStore((s) => s.modal)
+  const netTool = useUiStore((s) => s.netTool)
   const setModal = useUiStore((s) => s.setModal)
   const pluginPanel = usePluginStore((s) => s.panel)
   const monitorActive = useMonitorStore((s) => s.active)
@@ -523,14 +524,9 @@ export default function App() {
           { id: 'localdev-stop-all', label: t('localdev.stopAll'), run: () => void useLocaldevStore.getState().stopAll() }
         ]
       : []),
-    // Theme Workbench: mỗi panel phụ cũng gọi được từ palette (mở panel + chuyển mục)
+    // Theme Workbench: panel đáy gọi được từ palette (Tunnels / Snippets… đã có lệnh mở chung ở trên)
     ...(layout === 'workbench'
       ? [
-          ...WORKBENCH_PANELS.map((p) => ({
-            id: `wb-${p.id}`,
-            label: `${p.icon} ${t(p.titleKey)}`,
-            run: () => openWorkbenchPanel(p.id)
-          })),
           // Panel đáy: bật/tắt + mở thẳng từng tab
           {
             id: 'wb-bottom-toggle',
@@ -657,7 +653,7 @@ export default function App() {
         {layout === 'navigator' ? (
           <NavRail />
         ) : layout === 'workbench' ? (
-          // Dòng thương hiệu trải ngang qua cả thanh icon lẫn panel phụ, nên hai cột nằm trong một khung dọc
+          // Dòng thương hiệu trải ngang qua cả thanh icon lẫn cột danh sách host, nên hai cột nằm trong một khung dọc
           <div className="flex shrink-0 flex-col" style={RAIL_BG}>
             <WorkbenchBrand />
             <div className="flex min-h-0 flex-1">
@@ -728,7 +724,15 @@ export default function App() {
       {modal === 'jobs' && <JobsModal onClose={() => setModal(null)} />}
       {modal === 'security' && <SecurityAuditModal onClose={() => setModal(null)} />}
       {modal === 'folder-sync' && <FolderSyncModal onClose={() => setModal(null)} />}
-      {modal === 'net' && <NetToolboxModal onClose={() => setModal(null)} />}
+      {modal === 'net' && (
+        <NetToolboxModal
+          initialTool={netTool ?? undefined}
+          onClose={() => {
+            setModal(null)
+            useUiStore.getState().clearNetTool()
+          }}
+        />
+      )}
       {modal === 'monitor' && <MonitorModal onClose={() => setModal(null)} />}
       {modal === 'sync' && <SyncModal onClose={() => setModal(null)} />}
       {modal === 'export-hosts' && <ExportHostsModal onClose={() => setModal(null)} />}

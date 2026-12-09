@@ -13,6 +13,15 @@ describe('danh sách model mẫu', () => {
     }
   })
 
+  it('model mặc định (phần tử đầu) là Violet Scholar, các model cũ vẫn còn', () => {
+    // `StartScreen` mời tải phần tử đầu. Bỏ một model khỏi danh sách thì `retireOldSamples` xoá
+    // file đó trên máy người đang dùng nó, nên đổi mặc định là đổi THỨ TỰ, không phải bỏ
+    expect(VRM_SAMPLE_MODELS[0]?.id).toBe('violet-scholar')
+    for (const id of ['pink-pastel', 'lavender-cat', 'lilac-bloom']) {
+      expect(VRM_SAMPLE_MODELS.some((m) => m.id === id), id).toBe(true)
+    }
+  })
+
   it('id không trùng nhau', () => {
     expect(new Set(VRM_SAMPLE_MODELS.map((m) => m.id)).size).toBe(VRM_SAMPLE_MODELS.length)
   })

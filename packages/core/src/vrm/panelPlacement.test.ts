@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   characterSlotInSettings,
   placeVrmPanel,
+  SETTINGS_FOOTER_H,
+  SETTINGS_STAGE_BAR_H,
   settingsFrameBox,
   VRM_WIDTH_MARGIN,
   VRM_ZOOM_MAX,
@@ -134,6 +136,22 @@ describe('khung cài đặt hai cột + chỗ đứng nhân vật', () => {
       // Không đè lên hàng tiêu đề (có nút đóng)
       expect(top, `${cw}×${ch} đè tiêu đề`).toBeGreaterThanOrEqual(b.bodyTop)
       expect(bottom, `${cw}×${ch} thò đáy`).toBeLessThanOrEqual(b.top + b.height)
+      // Chân đứng trên sàn: không đè lên hàng nút dưới chân, không đè lên thanh chân của khung
+      expect(bottom, `${cw}×${ch} đè hàng nút`).toBeLessThanOrEqual(b.floorY)
+    }
+  })
+
+  it('hàng nút dưới chân nằm TRỌN giữa sàn và thanh chân', () => {
+    for (const [w, h] of [
+      [1920, 1080],
+      [1366, 768],
+      [1280, 720]
+    ]) {
+      const b = settingsFrameBox(w!, h!, 264)
+      expect(b.floorY, `${w}×${h} sàn trên tiêu đề`).toBeGreaterThan(b.bodyTop)
+      expect(b.floorY + SETTINGS_STAGE_BAR_H, `${w}×${h} hàng nút đè thanh chân`).toBeLessThanOrEqual(
+        b.top + b.height - SETTINGS_FOOTER_H
+      )
     }
   })
 

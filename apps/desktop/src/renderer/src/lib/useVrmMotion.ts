@@ -81,18 +81,14 @@ export interface VrmMotionApi {
 }
 
 /**
- * `builtinRoles` — vai trò user GÁN ĐÈ cho clip CC0 (`id` → vai trò). Thiếu khoá = dùng mặc định
- * của danh mục.
+ * Vai trò của mỗi clip lấy thẳng từ danh mục `VRM_MOTIONS`. Bảng gán đè vai trò (ô "Chuyển động"
+ * trong cài đặt) đã bỏ ở 0.9.5 cho bảng cài đặt gọn.
  *
  * (Từng có nguồn thứ hai: clip `.vrma` user tự nạp từ thư mục. Đã bỏ — người dùng không đi kiếm
  * clip về để nạp, còn mục đó chiếm chỗ trong bảng cài đặt và làm "Chuyển động" trông như hai hệ
  * thống song song.)
  */
-export function useVrmMotion(
-  stage: VrmStage | null,
-  enabled: boolean,
-  builtinRoles?: Record<string, VrmMotionRole>
-): VrmMotionApi {
+export function useVrmMotion(stage: VrmStage | null, enabled: boolean): VrmMotionApi {
   const [installed, setInstalled] = useState<string[]>([])
   const [downloading, setDownloading] = useState(false)
   const [playing, setPlaying] = useState<string | null>(null)
@@ -110,14 +106,6 @@ export function useVrmMotion(
    * thêm vài frame trong lúc nhân vật đã đứng lại cúi đầu xin lỗi.
    */
   const walking = useRef(false)
-  /**
-   * Bảng gán đè, giữ trong ref để `run()` đọc được mà không phải nằm trong deps của nó.
-   *
-   * `run` đã `useCallback([stage])`; thêm `builtinRoles` vào deps là hàm mới mỗi lần user gán
-   * một vai trò, kéo theo `play` dựng lại và mọi effect phụ thuộc nó chạy lại.
-   */
-  const overridesRef = useRef<Record<string, VrmMotionRole> | undefined>(undefined)
-  overridesRef.current = builtinRoles
 
   useEffect(() => {
     void window.infra.vrm.listMotions().then((r) => {
@@ -177,7 +165,7 @@ export function useVrmMotion(
         // Vai trò HIỆU LỰC, không phải `clip.role`: user gán đè thì luật ưu tiên phải theo cái họ
         // gán — gán "Khi có cảnh báo" cho một clip vốn là `idle` mà `PRIORITY` vẫn tính là idle
         // thì nó bị mọi thứ khác cắt ngang ngay.
-        const role = effectiveRole(clip, overridesRef.current)
+        const role = effectiveRole(clip)
         current.current = { role, until: performance.now() + clip.durationSec * 1000 }
         if (stopTimer.current !== null) clearTimeout(stopTimer.current)
         /**
@@ -214,12 +202,12 @@ export function useVrmMotion(
       if (cur && performance.now() < cur.until && PRIORITY[cur.role] >= PRIORITY[role]) return
 
       // Xoay vòng trong nhóm clip của vai trò đó — `idle` có hai clip luân phiên
-      const clip = nextMotionForRole(role, lastByRole.current.get(role) ?? null, installed, builtinRoles)
+      const clip = nextMotionForRole(role, lastByRole.current.get(role) ?? null, installed)
       if (!clip) return
       lastByRole.current.set(role, clip.id)
       run(clip, false)
     },
-    [enabled, stage, installed, run, builtinRoles]
+    [enabled, stage, installed, run]
   )
 
   const playById = useCallback(

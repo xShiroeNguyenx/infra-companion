@@ -532,13 +532,9 @@ export const IPC = {
   VRM_RELOAD_ANIMATION_DIR: 'vrm:reload-animation-dir',
   /** Thư mục clip đã nhớ + vai trò gán cho từng file. */
   VRM_GET_FOLDER_MOTIONS: 'vrm:get-folder-motions',
+  /** Thêm model từ đường dẫn file user KÉO-THẢ vào bảng cài đặt — main vẫn kiểm đủ như nút chọn. */
+  VRM_ADD_PATH: 'vrm:add-path',
   VRM_SET_FOLDER_MOTIONS: 'vrm:set-folder-motions',
-  /** Bộ trang phục user tự lưu cho một model — file riêng `vrm-outfits.json`. */
-  VRM_LIST_OUTFITS: 'vrm:list-outfits',
-  VRM_SAVE_OUTFIT: 'vrm:save-outfit',
-  VRM_REMOVE_OUTFIT: 'vrm:remove-outfit',
-  /** Nhớ bộ đang mặc — hiện/ẩn mesh chỉ sống trong renderer, không nhớ thì mở lại app là mất. */
-  VRM_SET_WORN_OUTFIT: 'vrm:set-worn-outfit',
   /**
    * Cửa sổ nhân vật NGOÀI desktop khi app đang ở khay / thu nhỏ mà có thông báo (`main/overlay.ts`).
    * READY: renderer dựng xong model. EVENT: main → overlay, một thông báo cần nói. OPEN: user bấm

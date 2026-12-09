@@ -273,6 +273,41 @@ export function NavGlyph({ id, size = 20 }: { id: string; size?: number }) {
         <path d="M3.5 14.5h17" />
       </>
     ),
+    // ── Nét nhỏ cho khu "Quản lý máy chủ" ở đầu cột host ──
+    plus: <path d="M12 5v14M5 12h14" />,
+    chevronDown: <path d="m6 9 6 6 6-6" />,
+    chevronUp: <path d="m6 15 6-6 6 6" />,
+    import: <path d="M12 4v10M8 10l4 4 4-4M4.5 15.5V18A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-2.5" />,
+    export: <path d="M12 14V4M8 8l4-4 4 4M4.5 15.5V18A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-2.5" />,
+    scan: (
+      <>
+        <circle cx="12" cy="12" r="1.6" />
+        <path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8" />
+      </>
+    ),
+    sliders: (
+      <>
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="10" cy="17" r="2" />
+      </>
+    ),
+    monitor: (
+      <>
+        <rect x="3.5" y="4.5" width="17" height="11.5" rx="1.8" />
+        <path d="M9 20h6M12 16v4" />
+      </>
+    ),
+    windows: (
+      <>
+        <rect x="4" y="4" width="7" height="7" rx="1" />
+        <rect x="13" y="4" width="7" height="7" rx="1" />
+        <rect x="4" y="13" width="7" height="7" rx="1" />
+        <rect x="13" y="13" width="7" height="7" rx="1" />
+      </>
+    ),
+    bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />,
+    cloud: <path d="M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.5a4.5 4.5 0 0 0 0 9z" />,
     settings: (
       <>
         <circle cx="12" cy="12" r="3" />

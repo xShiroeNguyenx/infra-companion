@@ -2846,6 +2846,11 @@ export interface InfraApi {
     list(): Promise<import('./vrm').VrmModelDto[]>
     /** Mở hộp chọn file, kiểm định dạng bằng 2 MB đầu, thêm vào danh bạ. */
     pick(): Promise<import('./vrm').VrmPickResult>
+    /**
+     * Thêm model từ một file user kéo-thả vào. Nhận `File` của sự kiện drop; preload tự đổi ra
+     * đường dẫn (`webUtils.getPathForFile`) vì renderer không còn đọc được `File.path`.
+     */
+    addFromFile(file: File): Promise<import('./vrm').VrmPickResult>
     /** Bỏ khỏi danh bạ. KHÔNG xoá file gốc của user. */
     remove(id: string): Promise<boolean>
     read(id: string): Promise<import('./vrm').VrmReadResult>
@@ -2861,19 +2866,6 @@ export interface InfraApi {
     setFolderMotions(
       patch: Partial<import('./vrm').VrmFolderMotionsDto>
     ): Promise<import('./vrm').VrmFolderMotionsDto>
-    /**
-     * Bộ trang phục **do user tự đặt** cho một model.
-     *
-     * File VRM không mang thông tin bộ nào cả (đo thật: model chỉ có các mesh rời như
-     * `Dress`/`Sleeve`/`Socks`, hoặc gộp hết vào một mesh), nên bộ ở đây là tổ hợp bật/tắt mà
-     * user tự lưu lại dưới một cái tên.
-     */
-    listOutfits(modelId: string): Promise<import('./vrmOutfit').VrmOutfitsResult>
-    /** Lưu tổ hợp hiện tại; trùng tên thì ghi đè. Trả về danh sách sau khi lưu. */
-    saveOutfit(modelId: string, name: string, hidden: string[]): Promise<import('./vrmOutfit').VrmOutfitsResult>
-    removeOutfit(modelId: string, outfitId: string): Promise<import('./vrmOutfit').VrmOutfitsResult>
-    /** Nhớ bộ đang mặc để lần mở app sau còn khoác lại; `null` = không mặc bộ nào. */
-    setWornOutfit(modelId: string, outfitId: string | null): Promise<void>
     /** Model mẫu tải được (giấy phép cho phân phối lại) — app không nhúng sẵn để bản cài nhẹ. */
     listSamples(): Promise<import('./vrmSample').VrmSampleModel[]>
     /** Tải một model mẫu, kiểm sha256, thêm vào danh bạ và chọn luôn. */

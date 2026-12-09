@@ -556,13 +556,15 @@ Chỉ đưa vào repo những model mà **tác giả gốc** công bố giấy p
 ### 10.0 Từ v0.5.0: model và clip RIÊNG của dự án
 
 Model chính của app nay là **Pink Pastel** (`pink-pastel.vrm`), do tác giả repo tự làm và tự phát
-hành, giữ bản quyền. Mục 10.1–10.3 bên dưới mô tả model/clip CC0 cũ: giữ lại làm hồ sơ, và vì
+hành, giữ bản quyền. Từ v0.9.5 model **mặc định** (phần tử đầu `VRM_SAMPLE_MODELS`) đổi sang
+**Violet Scholar** (`violet-scholar.vrm`); Pink Pastel vẫn trong danh sách để tải thêm — bỏ nó ra là
+`retireOldSamples` xoá file trên máy người đang dùng. Mục 10.1–10.3 bên dưới mô tả model/clip CC0 cũ: giữ lại làm hồ sơ, và vì
 **hai release `vrm-sample-v1` / `vrm-motions-v1` KHÔNG được xoá** — các bản app ≤ 0.4.12 và những
 clip CC0 còn trong danh mục vẫn tải từ đó.
 
 | | Tag | File |
 |---|---|---|
-| Model | `vrm-sample-v2` | `pink-pastel.vrm` (5.636.424 byte), `lavender-cat.vrm` (v0.5.2), `lilac-bloom.vrm` (v0.5.3, 6.852.932 byte) |
+| Model | `vrm-sample-v2` | `pink-pastel.vrm` (5.636.424 byte), `lavender-cat.vrm` (v0.5.2), `lilac-bloom.vrm` (v0.5.3, 6.852.932 byte), `violet-scholar.vrm` (v0.9.5, 5.703.944 byte, mặc định) |
 | Clip | `vrm-motions-v2` | `pastel-*`, `pink-*`, và từ v0.5.3: `lilac-heart.vrma`, `lilac-bow.vrma`, `lilac-look-around.vrma` |
 
 - **`lilac-heart` (Bắn tim, vai chạm vào)**: có `effect` (tim bay lên từ giữa hai bàn tay, 1,7 → 4,0 s

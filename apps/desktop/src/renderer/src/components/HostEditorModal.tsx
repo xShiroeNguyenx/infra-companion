@@ -42,6 +42,7 @@ export function HostEditorModal({
   host,
   duplicate = false,
   defaultGroupId = null,
+  defaultProtocol = 'ssh',
   onClose
 }: {
   host: HostDto | null
@@ -49,16 +50,18 @@ export function HostEditorModal({
   duplicate?: boolean
   /** Nhóm chọn sẵn khi tạo host MỚI (bấm "+ Host" từ trong trang một nhóm). Bỏ qua khi sửa. */
   defaultGroupId?: string | null
+  /** Giao thức chọn sẵn khi tạo host MỚI (menu ▾ cạnh "Thêm máy chủ"). Bỏ qua khi sửa/nhân bản. */
+  defaultProtocol?: HostProtocol
   onClose: () => void
 }) {
   const t = useT()
   const { hosts, groups, keys, snippets, saveHost, deleteHost, saveGroup, generateKey, importKey } = useDataStore()
   // isEdit = đang sửa host có sẵn. Nhân bản tuy có `host` mẫu nhưng vẫn là tạo mới.
   const isEdit = host !== null && !duplicate
-  const [protocol, setProtocol] = useState<HostProtocol>(host?.protocol ?? 'ssh')
+  const [protocol, setProtocol] = useState<HostProtocol>(host?.protocol ?? defaultProtocol)
   const [label, setLabel] = useState(duplicate && host ? `${host.label} (copy)` : (host?.label ?? ''))
   const [hostname, setHostname] = useState(host?.hostname ?? '')
-  const [port, setPort] = useState(String(host?.port ?? 22))
+  const [port, setPort] = useState(String(host?.port ?? DEFAULT_PORT[defaultProtocol]))
   const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([])
   const [username, setUsername] = useState(host?.username ?? '')
   const [authType, setAuthType] = useState<'' | AuthType>(host?.authType ?? '')

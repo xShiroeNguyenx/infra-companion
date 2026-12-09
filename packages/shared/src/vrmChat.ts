@@ -144,7 +144,7 @@ export function clampAnswer(text: string, maxChars = 600): { text: string; trunc
 
 /** Một gợi ý thao tác nhân vật nói ra — `id` cũng là tên thao tác để đánh dấu "đã làm". */
 export interface VrmHint {
-  id: 'hold' | 'menu' | 'rotate' | 'zoom' | 'move' | 'tug' | 'poke' | 'outfit'
+  id: 'hold' | 'menu' | 'rotate' | 'zoom' | 'move' | 'tug' | 'poke'
   text: string
 }
 
@@ -162,8 +162,7 @@ export const VRM_HINTS: readonly VrmHint[] = [
   { id: 'zoom', text: 'Ctrl + lăn chuột là em to nhỏ theo ý Onii~ đó 🔍' },
   { id: 'move', text: 'Ctrl + kéo là dời em đi chỗ khác được đó~ ✨' },
   { id: 'tug', text: 'Kéo nhẹ em xem, buông ra em bật về liền à~ 🤏' },
-  { id: 'poke', text: 'Chạm nhẹ vào em xem em phản ứng sao nè~ 👉' },
-  { id: 'outfit', text: 'Click phải rồi chọn 👗 là đổi đồ cho em được đó nha~' }
+  { id: 'poke', text: 'Chạm nhẹ vào em xem em phản ứng sao nè~ 👉' }
 ]
 
 /** Gợi ý đầu sau khi nạp model (ms) — đủ để user nhìn nhân vật trước, chưa bị nói ngay. */

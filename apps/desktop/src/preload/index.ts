@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { release } from 'node:os'
 import {
   IPC,
@@ -408,6 +408,7 @@ const api: InfraApi = {
   vrm: {
     list: () => ipcRenderer.invoke(IPC.VRM_LIST),
     pick: () => ipcRenderer.invoke(IPC.VRM_PICK),
+    addFromFile: (file) => ipcRenderer.invoke(IPC.VRM_ADD_PATH, webUtils.getPathForFile(file)),
     remove: (id) => ipcRenderer.invoke(IPC.VRM_REMOVE, id),
     read: (id) => ipcRenderer.invoke(IPC.VRM_READ, id),
     getSettings: () => ipcRenderer.invoke(IPC.VRM_GET_SETTINGS),
@@ -417,10 +418,6 @@ const api: InfraApi = {
     reloadAnimationDir: () => ipcRenderer.invoke(IPC.VRM_RELOAD_ANIMATION_DIR),
     getFolderMotions: () => ipcRenderer.invoke(IPC.VRM_GET_FOLDER_MOTIONS),
     setFolderMotions: (patch) => ipcRenderer.invoke(IPC.VRM_SET_FOLDER_MOTIONS, patch),
-    listOutfits: (modelId) => ipcRenderer.invoke(IPC.VRM_LIST_OUTFITS, modelId),
-    saveOutfit: (modelId, name, hidden) => ipcRenderer.invoke(IPC.VRM_SAVE_OUTFIT, modelId, name, hidden),
-    removeOutfit: (modelId, outfitId) => ipcRenderer.invoke(IPC.VRM_REMOVE_OUTFIT, modelId, outfitId),
-    setWornOutfit: (modelId, outfitId) => ipcRenderer.invoke(IPC.VRM_SET_WORN_OUTFIT, modelId, outfitId),
     listSamples: () => ipcRenderer.invoke(IPC.VRM_SAMPLE_LIST),
     downloadSample: (id) => ipcRenderer.invoke(IPC.VRM_SAMPLE_DOWNLOAD, id),
     cancelSample: () => ipcRenderer.send(IPC.VRM_SAMPLE_CANCEL),

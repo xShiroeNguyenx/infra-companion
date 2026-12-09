@@ -4,11 +4,53 @@ import { describe, expect, it } from 'vitest'
 import {
   armSignFor,
   expressionForEvent,
+  DEFAULT_VRM_SETTINGS,
   frameDistance,
+  readVrmZoom,
+  VRM_SIZE_PRESETS,
+  VRM_ZOOM_DEFAULT,
+  VRM_ZOOM_DEFAULT_VERSION,
   VRM_ZOOM_MAX,
+  VRM_ZOOM_MAX_IN_SETTINGS,
   VRM_ZOOM_MIN,
+  vrmSizePresetOf,
   zoomStep
 } from '@infra/shared'
+
+describe('readVrmZoom', () => {
+  it('mặc định mới là 50% và nằm trong khoảng cho phép', () => {
+    expect(VRM_ZOOM_DEFAULT).toBe(0.5)
+    expect(DEFAULT_VRM_SETTINGS.zoom).toBe(VRM_ZOOM_DEFAULT)
+    expect(VRM_ZOOM_DEFAULT).toBeGreaterThanOrEqual(VRM_ZOOM_MIN)
+    expect(VRM_ZOOM_DEFAULT).toBeLessThanOrEqual(VRM_ZOOM_MAX)
+  })
+
+  it('file của bản cũ (chưa có dấu) → luôn về 50%, kể cả khi user đã từng chỉnh cỡ', () => {
+    expect(readVrmZoom(1, undefined)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom(0.8, undefined)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom(2.5, undefined)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom(1.5, 1)).toBe(VRM_ZOOM_DEFAULT)
+  })
+
+  it('file đã có dấu → cỡ user chọn được giữ nguyên, kể cả 100%', () => {
+    expect(readVrmZoom(1, VRM_ZOOM_DEFAULT_VERSION)).toBe(1)
+    expect(readVrmZoom(0.8, VRM_ZOOM_DEFAULT_VERSION)).toBe(0.8)
+  })
+
+  it('thiếu hoặc hỏng → mặc định mới', () => {
+    expect(readVrmZoom(undefined, undefined)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom(null, VRM_ZOOM_DEFAULT_VERSION)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom(Number.NaN, VRM_ZOOM_DEFAULT_VERSION)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom('', VRM_ZOOM_DEFAULT_VERSION)).toBe(VRM_ZOOM_DEFAULT)
+    expect(readVrmZoom({}, VRM_ZOOM_DEFAULT_VERSION)).toBe(VRM_ZOOM_DEFAULT)
+  })
+
+  it('kẹp vào khoảng cho phép', () => {
+    expect(readVrmZoom(0.1, VRM_ZOOM_DEFAULT_VERSION)).toBe(VRM_ZOOM_MIN)
+    expect(readVrmZoom(99, VRM_ZOOM_DEFAULT_VERSION)).toBe(VRM_ZOOM_MAX)
+    expect(readVrmZoom('1.2', VRM_ZOOM_DEFAULT_VERSION)).toBe(1.2)
+  })
+})
 
 describe('frameDistance', () => {
   const base = { frameH: 1.6, bbW: 0.5, fovDeg: 30, aspect: 260 / 440 }
@@ -94,6 +136,30 @@ describe('expressionForEvent', () => {
       for (const sev of ['info', 'warning', 'critical']) {
         expect(expressionForEvent(kind, sev).at(-1)).toBe('neutral')
       }
+    }
+  })
+})
+
+describe('ba cỡ chọn nhanh (Nhỏ / Vừa / Lớn)', () => {
+  it('Nhỏ là cỡ mặc định, Vừa 55%, Lớn 60%', () => {
+    expect(VRM_SIZE_PRESETS.map((p) => p.zoom)).toEqual([VRM_ZOOM_DEFAULT, 0.55, 0.6])
+  })
+
+  it('nhận ra cỡ đang dùng, kể cả khi số có sai số dấu phẩy động', () => {
+    expect(vrmSizePresetOf(0.5)).toBe('small')
+    expect(vrmSizePresetOf(0.5500000001)).toBe('medium')
+    expect(vrmSizePresetOf(0.6)).toBe('large')
+  })
+
+  it('cỡ Ctrl + lăn chuột ra ngoài ba nút thì không nút nào sáng', () => {
+    expect(vrmSizePresetOf(0.75)).toBeNull()
+    expect(vrmSizePresetOf(1)).toBeNull()
+  })
+
+  it('cả ba cỡ đều nằm trong khoảng cho phép, kể cả khi bảng cài đặt đang mở', () => {
+    for (const p of VRM_SIZE_PRESETS) {
+      expect(p.zoom).toBeGreaterThanOrEqual(VRM_ZOOM_MIN)
+      expect(p.zoom).toBeLessThanOrEqual(VRM_ZOOM_MAX_IN_SETTINGS)
     }
   })
 })

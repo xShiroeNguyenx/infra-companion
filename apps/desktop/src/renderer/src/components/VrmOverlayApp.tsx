@@ -39,7 +39,7 @@ export function VrmOverlayApp() {
             container: box,
             bytes: res.bytes,
             fpsCap: 30,
-            springBones: s.springBones,
+            springBones: true,
             lookAtCursor: false,
             rotationY: s.rotationY
           },
@@ -52,15 +52,6 @@ export function VrmOverlayApp() {
         }
         stageRef.current = stage
 
-        // Khoác lại bộ đang mặc — cùng bước như `VrmPanel`; thiếu thì ngoài desktop nhân vật lại
-        // mặc "đồ mặc định", trông như một nhân vật khác.
-        const saved = await window.infra.vrm.listOutfits(s.activeId)
-        if (ac.signal.aborted) return
-        const worn = saved.outfits.find((o) => o.id === saved.wornId)
-        if (worn) {
-          const off = new Set(worn.hidden)
-          for (const p of stage.listParts()) stage.setPartVisible(p.name, !off.has(p.name))
-        }
         // Từ đây main mới gửi thông báo và cho cửa sổ hiện — hiện sớm hơn là một ô trống
         window.infra.vrmOverlay.ready()
       } catch (e) {

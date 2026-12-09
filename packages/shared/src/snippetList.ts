@@ -227,6 +227,54 @@ export function snippetCategoryCounts(snippets: readonly SnippetDto[]): Record<S
   return counts
 }
 
+// ── Lệnh nhanh (bảng ⚡ trên thanh tab) ─────────────────────────────────────────────────────
+
+/** Số snippet "chạy gần đây" giữ lại trên máy này. */
+export const SNIPPET_RECENT_MAX = 12
+
+/** Đưa `id` lên đầu danh sách chạy gần đây: bỏ bản trùng, cắt còn `max`. Không đổi mảng gốc. */
+export function pushRecentSnippet(ids: readonly string[], id: string, max = SNIPPET_RECENT_MAX): string[] {
+  return [id, ...ids.filter((x) => x !== id)].slice(0, Math.max(0, max))
+}
+
+export type QuickRunMode = 'all' | 'favorites' | 'recent'
+
+export interface QuickRunOptions {
+  category: SnippetCategory | 'all'
+  query: string
+  mode: QuickRunMode
+  favIds: readonly string[]
+  /** Mới nhất trước — xem {@link pushRecentSnippet}. */
+  recentIds: readonly string[]
+}
+
+export interface QuickRunList {
+  /** Thứ tự đúng như trên màn hình — phím ↑↓ đi theo mảng này. */
+  flat: SnippetDto[]
+  /** `null` ở chế độ Gần đây: danh sách phẳng theo thứ tự chạy, không gom nhóm. */
+  groups: SnippetGroup[] | null
+}
+
+/**
+ * Danh sách của bảng Lệnh nhanh: lọc theo danh mục + ô tìm, rồi theo chế độ chân bảng.
+ * - `all` / `favorites`: gom theo danh mục, trong nhóm sắp A→Z.
+ * - `recent`: phẳng, mới chạy nhất trước; id của snippet đã xoá bị bỏ qua.
+ */
+export function quickRunList(snippets: readonly SnippetDto[], opts: QuickRunOptions): QuickRunList {
+  let list = filterSnippets(snippets, { filter: opts.category, query: opts.query, favIds: opts.favIds })
+  if (opts.mode === 'favorites') {
+    const fav = new Set(opts.favIds)
+    list = list.filter((s) => fav.has(s.id))
+  }
+  if (opts.mode === 'recent') {
+    const byId = new Map(list.map((s) => [s.id, s]))
+    const flat = opts.recentIds.map((id) => byId.get(id)).filter((s): s is SnippetDto => s !== undefined)
+    return { flat, groups: null }
+  }
+  const groups = groupSnippets(sortSnippets(list, 'az'))
+  return { flat: groups.flatMap((g) => g.items), groups }
+}
+
 // ── File nhập/xuất ──────────────────────────────────────────────────────────────────────────
 
 export const SNIPPET_FILE_KIND = 'infra-companion/snippets'

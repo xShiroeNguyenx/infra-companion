@@ -185,7 +185,11 @@ function clip(
 /**
  * Thư viện clip. Thời lượng và sha256 **đo từ chính file đã tải**, không chép từ mô tả.
  *
- * Bốn clip cuối là loại di chuyển — xem `locomotion`.
+ * Hai clip cuối dùng để đi dạo (xem `STROLL_WALK_CLIPS`); "Đi bộ" là loại di chuyển — xem `locomotion`.
+ *
+ * Bản 0.9.5 bỏ bốn clip chỉ-chạy-khi-bấm (Giật mình, Chạy chậm, Bước thể dục, Máy bay dài) cùng
+ * mục "Chuyển động" ở menu tròn — không còn chỗ nào để bấm chúng. File đã tải trên máy user được
+ * `retireOldSamples` dọn đi vì không còn trong danh mục.
  */
 export const VRM_MOTIONS: readonly VrmMotionClip[] = [
   // ── Tự chạy theo trạng thái ────────────────────────────────────────────────
@@ -239,18 +243,21 @@ export const VRM_MOTIONS: readonly VrmMotionClip[] = [
   ownClip('pink-lookout', 'Nhìn xa', 'monitor', 4.96, '0dc58f3331c305dd3f2e4970cb1c1cc4638e7216a3e88af1f46fc01677a19f41', 79056),
   // Mở công cụ ngồi đọc lâu → nhân vật cũng ngồi xem điện thoại cho hợp cảnh
   clip('review-phone', 'Xem điện thoại', 'inspect', 10.43, '54a37ca48a1d4ffb60cfc539013f59fecd48d93375b2069c6c35b5e9f416b726', 281528, REROFUMI),
-  // ── Chỉ chạy khi user chọn ─────────────────────────────────────────────────
-  clip('reaction-startle', 'Giật mình', 'manual', 11.43, 'ad2a5118837bfa6789cb89383d4e0bd98bed7685158b692bbfb6662ee42ae6c9', 307340, REROFUMI),
-  // Dang tay rộng 3,55× thân người — vượt khung nếu tự chạy, nên chỉ khi user chủ động chọn
-  clip('airplane-02', 'Máy bay', 'manual', 7.5, '6a8dd04f6a0b4f071d881df1fce68e116dc4c5c1d651f5a5585a91cfa4037ccd', 235656, SASHII),
+  /**
+   * Idle thứ tư (0.9.5, user chọn): dang hai tay làm máy bay.
+   *
+   * ⚠️ Dang tay rộng 3,55× thân người, vượt lề `VRM_WIDTH_MARGIN` (2,2×) — lúc clip chạy, hai bàn
+   * tay có thể bị cắt ở mép khung. Trước đây vì thế nó chỉ chạy khi user tự bấm; nay user chọn cho
+   * nó vào vòng lúc rảnh.
+   */
+  clip('airplane-02', 'Máy bay', 'idle', 7.5, '6a8dd04f6a0b4f071d881df1fce68e116dc4c5c1d651f5a5585a91cfa4037ccd', 235656, SASHII),
+  // ── Dùng để đi dạo, không tự chạy riêng ───────────────────────────────────
   // Bước tại chỗ (hông không dời ngang: đo biên độ x/z = 0) nên không gắn cờ `locomotion`.
   // Đi dạo ưu tiên clip này, 'walk' CC0 bên dưới là dự phòng — xem `STROLL_WALK_CLIPS`.
   ownClip('pastel-walk', 'Bước tại chỗ', 'manual', 2.38, '2669f8202920de057cbb15646bf286fdf94aa3cca168db69230d6aa76e65eeb0', 51960),
   // ── Di chuyển: KHÔNG tự chạy (nhân vật rời khỏi chỗ đứng) ──────────────────
-  clip('walk', 'Đi bộ', 'manual', 0.83, '51c4158488a86a6bb99b978fb4d269e1798f9749bceaf0420473bae413fc3271', 66604, SASHII_RT, true),
-  clip('run-slow', 'Chạy chậm', 'manual', 0.73, '54fff21bbbbbe6364dc812f39dd849eadb61de3888b556580143d386592d17e5', 48864, SASHII_RT, true),
-  clip('exercise-step', 'Bước thể dục', 'manual', 2.33, '62c3f543c0386feadf475d81f5d6a77f7dd21cd638892d1e0fed811cd9dedd5f', 79256, REROFUMI, true),
-  clip('airplane-05', 'Máy bay (dài)', 'manual', 43.7, 'efcb583b0548cdf76e4c4a623f10875204dcba8a2d06f978321b5b4d4a1221b8', 1155048, SASHII, true)
+  // Dự phòng cho đi dạo khi máy chưa có `pastel-walk` — clip di chuyển, KHÔNG tự chạy
+  clip('walk', 'Đi bộ', 'manual', 0.83, '51c4158488a86a6bb99b978fb4d269e1798f9749bceaf0420473bae413fc3271', 66604, SASHII_RT, true)
 ]
 
 /** Clip đầu tiên của một vai trò; `null` nếu vai trò đó không có clip nào. */

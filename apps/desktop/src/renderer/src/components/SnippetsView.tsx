@@ -6,7 +6,6 @@ import {
   filterSnippets,
   isSnippetCategory,
   normalizeSnippetTags,
-  pagerItems,
   snippetCategory,
   snippetCategoryCounts,
   snippetIcon,
@@ -28,8 +27,10 @@ import { useT } from '../i18n'
 import { ConfirmModal } from './ui'
 import { MonGlyph } from './MonitorGlyphs'
 import { PanelGlyph } from './workbench/PanelGlyph'
-import { CATEGORY, ICON } from './workbench/SnippetsPanel'
+import { CATEGORY, ICON } from './snippetMeta'
 import { RunSnippetModal } from './RunSnippetModal'
+import { HeadButton, MenuRow, NavRow, PagerBar } from './pageParts'
+import { SnippetLibraryModal } from './SnippetLibraryModal'
 
 /**
  * Trang **Snippets** toàn màn hình (thay hộp popup cũ): cột trái danh mục + thẻ, giữa là danh sách
@@ -113,6 +114,7 @@ export function SnippetsView() {
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [libraryOpen, setLibraryOpen] = useState(false)
 
   const dirty = current !== null && !sameDraft(draft, base)
   const counts = useMemo(() => snippetCategoryCounts(snippets), [snippets])
@@ -326,6 +328,7 @@ export function SnippetsView() {
           <p className="text-muted mt-0.5 truncate text-xs">{t('snipPage.subtitle')}</p>
         </div>
         <div className="flex items-center gap-2">
+          <HeadButton icon={<MonGlyph id="book" size={15} />} label={t('snipLib.open')} title={t('snipLib.openTip')} onClick={() => setLibraryOpen(true)} />
           <HeadButton icon={<PanelGlyph id="import" size={15} />} label={t('snippet.import')} title={t('snippet.importTip')} disabled={fileBusy} onClick={() => void runFile('import')} />
           <HeadButton icon={<PanelGlyph id="export" size={15} />} label={t('snippet.export')} title={t('snippet.exportTip')} disabled={fileBusy} onClick={() => void runFile('export')} />
           <button
@@ -493,9 +496,15 @@ export function SnippetsView() {
             {snippets.length === 0 ? (
               <div className="text-subtle flex flex-col items-center gap-3 py-12 text-center text-sm">
                 <p className="max-w-sm">{t('snippet.empty')}</p>
-                <button type="button" onClick={() => guard(openNew)} className="bg-accent rounded-lg px-3 py-1.5 text-xs font-medium text-white">
-                  {t('snipPage.new')}
-                </button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button type="button" onClick={() => setLibraryOpen(true)} className="bg-accent flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white">
+                    <MonGlyph id="book" size={13} />
+                    {t('snipLib.emptyCta')}
+                  </button>
+                  <button type="button" onClick={() => guard(openNew)} className="border-edge text-content hover:bg-hover rounded-lg border px-3 py-1.5 text-xs">
+                    {t('snipPage.new')}
+                  </button>
+                </div>
               </div>
             ) : rows.length === 0 ? (
               <p className="text-subtle py-12 text-center text-sm">{t('snippet.noMatch')}</p>
@@ -536,51 +545,20 @@ export function SnippetsView() {
 
           {/* Chia trang */}
           {filtered.length > 0 && (
-            <div className="border-edge flex flex-wrap items-center gap-3 border-t px-3 py-2.5 text-xs">
-              <span className="text-muted tabular-nums">{t('snipPage.showing', { a: pg.start + 1, b: pg.end, n: filtered.length })}</span>
-              <div className="mx-auto flex items-center gap-1">
-                <PagerButton label={t('snipPage.prev')} disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}>
-                  <span className="inline-flex" style={{ transform: 'rotate(180deg)' }}>
-                    <MonGlyph id="chevron" size={12} />
-                  </span>
-                </PagerButton>
-                {pagerItems(pg.page, pg.pages).map((n, i) =>
-                  n === null ? (
-                    <span key={`gap-${i}`} className="text-subtle w-6 text-center">
-                      …
-                    </span>
-                  ) : (
-                    <PagerButton key={n} label={String(n)} active={n === pg.page} onClick={() => setPage(n)}>
-                      {n}
-                    </PagerButton>
-                  )
-                )}
-                <PagerButton label={t('snipPage.next')} disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}>
-                  <span className="inline-flex">
-                    <MonGlyph id="chevron" size={12} />
-                  </span>
-                </PagerButton>
-              </div>
-              <label className="text-muted flex items-center gap-2">
-                {t('snipPage.rows')}
-                <select
-                  value={perPage}
-                  onChange={(e) => {
-                    const n = Number(e.target.value)
-                    setPerPage(n)
-                    setPage(1)
-                    localStorage.setItem(PER_PAGE_KEY, String(n))
-                  }}
-                  className="border-edge bg-input text-content rounded-md border px-2 py-1"
-                >
-                  {PER_PAGE_OPTIONS.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <PagerBar
+              showing={t('snipPage.showing', { a: pg.start + 1, b: pg.end, n: filtered.length })}
+              page={pg.page}
+              pages={pg.pages}
+              onPage={setPage}
+              perPage={perPage}
+              perPageOptions={PER_PAGE_OPTIONS}
+              perPageLabel={t('snipPage.rows')}
+              onPerPage={(n) => {
+                setPerPage(n)
+                setPage(1)
+                localStorage.setItem(PER_PAGE_KEY, String(n))
+              }}
+            />
           )}
         </section>
 
@@ -601,6 +579,7 @@ export function SnippetsView() {
       </div>
 
       {running && <RunSnippetModal snippet={running} onClose={() => setRunning(null)} />}
+      {libraryOpen && <SnippetLibraryModal onClose={() => setLibraryOpen(false)} />}
       {confirmDelete && (
         <ConfirmModal
           title={t('snippet.deleteTitle')}
@@ -1042,51 +1021,7 @@ function SnippetCard(p: ItemProps) {
   )
 }
 
-function NavRow({
-  active,
-  icon,
-  tone,
-  label,
-  count,
-  onClick
-}: {
-  readonly active: boolean
-  readonly icon: ReactNode
-  readonly tone?: string
-  readonly label: string
-  readonly count: number
-  readonly onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left text-[13px] transition-colors ${
-        active ? 'border-accent/60 bg-accent-soft/40 text-content' : 'text-muted hover:bg-hover hover:text-content border-transparent'
-      }`}
-    >
-      <span style={tone ? { color: tone } : undefined}>{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className={`text-[11px] tabular-nums ${count === 0 ? 'text-subtle/60' : 'text-subtle'}`}>{count}</span>
-    </button>
-  )
-}
 
-function HeadButton({ icon, label, title, disabled, onClick }: { readonly icon: ReactNode; readonly label: string; readonly title: string; readonly disabled?: boolean; readonly onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className="ui-tbtn border-edge text-content hover:bg-hover flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
-    >
-      {icon}
-      {label}
-    </button>
-  )
-}
 
 function BulkButton({ icon, label, disabled, danger, onClick }: { readonly icon: ReactNode; readonly label: string; readonly disabled?: boolean; readonly danger?: boolean; readonly onClick: () => void }) {
   return (
@@ -1104,16 +1039,6 @@ function BulkButton({ icon, label, disabled, danger, onClick }: { readonly icon:
   )
 }
 
-function MenuRow({ icon, tone, label, onClick }: { readonly icon?: ReactNode; readonly tone?: string; readonly label: string; readonly onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="text-muted hover:bg-hover hover:text-content flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs">
-      <span className="w-4" style={tone ? { color: tone } : undefined}>
-        {icon}
-      </span>
-      {label}
-    </button>
-  )
-}
 
 function IconButton({ title, danger, onClick, children }: { readonly title: string; readonly danger?: boolean; readonly onClick: () => void; readonly children: ReactNode }) {
   return (
@@ -1131,19 +1056,3 @@ function IconButton({ title, danger, onClick, children }: { readonly title: stri
   )
 }
 
-function PagerButton({ label, active, disabled, onClick, children }: { readonly label: string; readonly active?: boolean; readonly disabled?: boolean; readonly onClick: () => void; readonly children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-current={active ? 'page' : undefined}
-      disabled={disabled}
-      onClick={onClick}
-      className={`grid h-7 min-w-7 place-items-center rounded-md border px-1.5 tabular-nums disabled:opacity-40 ${
-        active ? 'border-accent bg-accent text-white' : 'border-edge text-muted hover:bg-hover hover:text-content'
-      }`}
-    >
-      {children}
-    </button>
-  )
-}

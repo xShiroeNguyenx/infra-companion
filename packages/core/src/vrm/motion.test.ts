@@ -48,6 +48,16 @@ describe('thư viện chuyển động', () => {
     }
   })
 
+  it('0.9.5: "Máy bay" chạy lúc rảnh, các clip chỉ-khi-bấm không dùng tới đã rời danh mục', () => {
+    // Menu "Chuyển động" để bấm tay đã bỏ: clip `manual` còn lại phải là clip mà đi dạo cần,
+    // không thì nó nằm trong bộ tải về mà không bao giờ chạy
+    expect(VRM_MOTIONS.find((c) => c.id === 'airplane-02')?.role).toBe('idle')
+    for (const gone of ['reaction-startle', 'run-slow', 'exercise-step', 'airplane-05']) {
+      expect(VRM_MOTIONS.some((c) => c.id === gone), gone).toBe(false)
+    }
+    expect(VRM_MOTIONS.filter((c) => c.role === 'manual').map((c) => c.id).sort()).toEqual(['pastel-walk', 'walk'])
+  })
+
   it('id và tên file không trùng nhau', () => {
     expect(new Set(VRM_MOTIONS.map((c) => c.id)).size).toBe(VRM_MOTIONS.length)
     expect(new Set(VRM_MOTIONS.map((c) => c.fileName)).size).toBe(VRM_MOTIONS.length)

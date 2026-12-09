@@ -6,6 +6,8 @@ import {
   effectiveSnippetCategory,
   normalizeSnippetTags,
   pagerItems,
+  pushRecentSnippet,
+  quickRunList,
   parseStoredSnippetTags,
   snippetPage,
   snippetTagCounts,
@@ -259,5 +261,46 @@ describe('sorting and pages', () => {
     expect(pagerItems(2, 20)).toEqual([1, 2, 3, 4, 5, null, 20])
     expect(pagerItems(10, 20)).toEqual([1, null, 9, 10, 11, null, 20])
     expect(pagerItems(19, 20)).toEqual([1, null, 16, 17, 18, 19, 20])
+  })
+})
+
+describe('pushRecentSnippet', () => {
+  test('moves the id to the front without duplicates and keeps the cap', () => {
+    expect(pushRecentSnippet([], 'a')).toEqual(['a'])
+    expect(pushRecentSnippet(['a', 'b', 'c'], 'c')).toEqual(['c', 'a', 'b'])
+    expect(pushRecentSnippet(['a', 'b', 'c'], 'd', 3)).toEqual(['d', 'a', 'b'])
+    const before = ['a', 'b']
+    pushRecentSnippet(before, 'b')
+    expect(before).toEqual(['a', 'b'])
+  })
+})
+
+describe('quickRunList', () => {
+  const base = { category: 'all' as const, query: '', mode: 'all' as const, favIds: [], recentIds: [] }
+
+  test('groups by category, A to Z inside a group, and flat follows the screen order', () => {
+    const { groups, flat } = quickRunList(list, base)
+    const service = groups!.find((g) => g.category === 'service')!
+    expect(service.items.map((s) => s.id)).toEqual(['nginx', 'redis'])
+    expect(flat.map((s) => s.id)).toEqual(groups!.flatMap((g) => g.items.map((s) => s.id)))
+    expect(flat).toHaveLength(list.length)
+  })
+
+  test('category chip and search narrow the list', () => {
+    expect(quickRunList(list, { ...base, category: 'service' }).flat.map((s) => s.id)).toEqual(['nginx', 'redis'])
+    expect(quickRunList(list, { ...base, query: 'redis' }).flat.map((s) => s.id)).toEqual(['redis'])
+  })
+
+  test('favorites mode keeps only favorites and still honours the category chip', () => {
+    const favIds = ['dps', 'nginx']
+    expect(quickRunList(list, { ...base, mode: 'favorites', favIds }).flat.map((s) => s.id).sort()).toEqual(['dps', 'nginx'])
+    expect(quickRunList(list, { ...base, mode: 'favorites', favIds, category: 'container' }).flat.map((s) => s.id)).toEqual(['dps'])
+  })
+
+  test('recent mode is flat, newest first, and skips deleted snippets', () => {
+    const r = quickRunList(list, { ...base, mode: 'recent', recentIds: ['ports', 'gone', 'disk'] })
+    expect(r.groups).toBeNull()
+    expect(r.flat.map((s) => s.id)).toEqual(['ports', 'disk'])
+    expect(quickRunList(list, { ...base, mode: 'recent', recentIds: ['ports', 'disk'], query: 'df' }).flat.map((s) => s.id)).toEqual(['disk'])
   })
 })

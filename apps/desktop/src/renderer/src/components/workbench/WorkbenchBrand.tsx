@@ -4,7 +4,7 @@ import { useT } from '../../i18n'
 
 /**
  * Dòng thương hiệu đầu cột trái của theme **Workbench**: logo + tên app + version + dòng phụ, trải
- * ngang qua cả thanh icon lẫn panel phụ. Panel đang đóng thì cột chỉ còn 56px → chỉ còn logo.
+ * ngang qua cả thanh icon lẫn cột danh sách host. Cột đang thu gọn thì chỉ còn 56px → chỉ còn logo (nút » mở lại nằm đầu thanh icon).
  *
  * Version lấy từ `__APP_VERSION__` (vite chèn lúc build, cùng nguồn với StatusBar) — chip version
  * phải là số thật của bản đang chạy, không phải chữ trang trí.

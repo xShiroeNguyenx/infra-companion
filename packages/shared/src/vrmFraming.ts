@@ -98,13 +98,24 @@ export interface SettingsFrameBox {
   height: number
   /** Bề ngang khe giữa (px). */
   gap: number
-  /** Chiều cao phần thân khung (đã trừ hàng tiêu đề) — nhân vật đứng trong vùng này. */
+  /** Phần thân khung: **giữa** hàng tiêu đề và thanh chân — nhân vật đứng trong vùng này. */
   bodyTop: number
   bodyHeight: number
+  /**
+   * "Sàn" — đường chân nhân vật chạm, ngay trên hàng nút điều khiển ở đáy khe giữa. Bệ sáng dưới
+   * chân vẽ theo đúng số này: tính lại ở nơi khác thì lệch vài px là chân lơ lửng trên bệ.
+   */
+  floorY: number
 }
 
-/** Chiều cao hàng tiêu đề khung cài đặt (px) — nhân vật không được đè lên nó. */
-export const SETTINGS_HEADER_H = 42
+/** Chiều cao hàng tiêu đề khung cài đặt (px) — tiêu đề + một dòng mô tả. Nhân vật không được đè lên. */
+export const SETTINGS_HEADER_H = 64
+/** Chiều cao thanh chân (nút Khôi phục / Đóng / Tắt) — nhân vật không được đứng đè lên. */
+export const SETTINGS_FOOTER_H = 60
+/** Hàng nút dưới chân nhân vật trong khe giữa (về cỡ, chạy thử, dừng). */
+export const SETTINGS_STAGE_BAR_H = 48
+/** Lề trong vùng thân, trên đầu và dưới hàng nút. */
+const SETTINGS_BODY_PAD = 12
 
 export function settingsFrameBox(
   viewportW: number,
@@ -112,8 +123,8 @@ export function settingsFrameBox(
   characterW: number,
   margin = 24
 ): SettingsFrameBox {
-  const width = Math.min(880, viewportW - margin * 2)
-  const height = Math.min(560, viewportH - margin * 2)
+  const width = Math.min(960, viewportW - margin * 2)
+  const height = Math.min(680, viewportH - margin * 2)
   const left = Math.round((viewportW - width) / 2)
   const top = Math.round((viewportH - height) / 2)
   /**
@@ -125,7 +136,10 @@ export function settingsFrameBox(
    * người (giữa thẻ) vẫn nằm gọn trong khe với mọi model đo bình thường.
    */
   const gap = Math.min(Math.max(characterW + 40, 200), Math.round(width * 0.4))
-  return { left, top, width, height, gap, bodyTop: top + SETTINGS_HEADER_H, bodyHeight: height - SETTINGS_HEADER_H }
+  const bodyTop = top + SETTINGS_HEADER_H
+  const bodyHeight = Math.max(0, height - SETTINGS_HEADER_H - SETTINGS_FOOTER_H)
+  const floorY = bodyTop + bodyHeight - SETTINGS_BODY_PAD - SETTINGS_STAGE_BAR_H
+  return { left, top, width, height, gap, bodyTop, bodyHeight, floorY }
 }
 
 /**
@@ -140,8 +154,7 @@ export function characterSlotInSettings(
   characterW: number,
   characterH: number
 ): { left: number; top: number; scale: number } {
-  const pad = 12
-  const maxH = box.bodyHeight - pad * 2
+  const maxH = Math.max(1, box.floorY - box.bodyTop - SETTINGS_BODY_PAD)
   /**
    * Thu theo **chiều cao thôi**, KHÔNG theo bề ngang.
    *
@@ -163,8 +176,8 @@ export function characterSlotInSettings(
    */
   return {
     left: Math.round(box.left + box.width / 2 - characterW / 2),
-    // Đặt sát ĐÁY vùng thân: nhân vật đứng trên "sàn" của khung, không lơ lửng giữa
-    top: Math.round(box.bodyTop + box.bodyHeight - pad - characterH),
+    // Chân chạm "sàn" (ngay trên hàng nút), không lơ lửng giữa và không đè lên hàng nút
+    top: Math.round(box.floorY - characterH),
     scale
   }
 }
@@ -250,10 +263,65 @@ export function vrmLeftBesideDock(
 /** Trần phóng to/thu nhỏ (Ctrl + lăn chuột). */
 export const VRM_ZOOM_MIN = 0.5
 export const VRM_ZOOM_MAX = 3
+
+/**
+ * Cỡ nhân vật mặc định: 50%. Tới bản 0.9.4 là 100%: nhân vật cao gần nửa cửa sổ và che mất
+ * phần dưới của trang đang xem.
+ */
+export const VRM_ZOOM_DEFAULT = 0.5
+/**
+ * Dấu ghi kèm vào `vrm-settings.json` (khoá `zoomDefaultVersion`), cho biết file đã qua đợt đổi
+ * mặc định 100% → 50% (bản 0.9.5). File chưa có dấu là file của bản cũ.
+ */
+export const VRM_ZOOM_DEFAULT_VERSION = 2
+
+/**
+ * Đọc cỡ nhân vật đã lưu.
+ *
+ * - File của bản cũ (chưa có dấu `VRM_ZOOM_DEFAULT_VERSION`) → **luôn** về mặc định mới, kể cả
+ *   khi user đã từng chỉnh cỡ: lên bản 0.9.5 thì mọi người bắt đầu lại từ 50%. Chỉ một lần — lần
+ *   ghi kế tiếp đã kèm dấu, từ đó cỡ user tự chọn được giữ.
+ * - Không có / hỏng → mặc định.
+ * - Còn lại kẹp vào `[VRM_ZOOM_MIN, VRM_ZOOM_MAX]`.
+ *
+ * Mọi chỗ ghi file phải kèm dấu: ghi thiếu thì lần đọc sau tưởng file còn từ bản cũ và cỡ user
+ * vừa chọn bị kéo về 50%.
+ */
+export function readVrmZoom(raw: unknown, defaultVersion: unknown): number {
+  if (defaultVersion !== VRM_ZOOM_DEFAULT_VERSION) return VRM_ZOOM_DEFAULT
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : Number.NaN
+  if (!Number.isFinite(n)) return VRM_ZOOM_DEFAULT
+  return Math.min(VRM_ZOOM_MAX, Math.max(VRM_ZOOM_MIN, n))
+}
+
+/**
+ * Ba cỡ chọn nhanh trong bảng cài đặt — thay thanh trượt % từ v0.9.5 (user yêu cầu).
+ *
+ * "Nhỏ" PHẢI bằng `VRM_ZOOM_DEFAULT`: mặc định là cỡ nhỏ, và nút ↺ "về cỡ mặc định" phải làm
+ * sáng đúng nút Nhỏ. Ctrl + lăn chuột vẫn chỉnh tự do; cỡ không khớp nút nào thì bảng nói rõ là
+ * đang dùng cỡ tuỳ chỉnh (`vrmSizePresetOf` trả `null`).
+ */
+export const VRM_SIZE_PRESETS = [
+  { id: 'small', label: 'Nhỏ', zoom: 0.5 },
+  { id: 'medium', label: 'Vừa', zoom: 0.55 },
+  { id: 'large', label: 'Lớn', zoom: 0.6 }
+] as const
+
+export type VrmSizePresetId = (typeof VRM_SIZE_PRESETS)[number]['id']
+
+/**
+ * Cỡ đang dùng ứng với nút nào, `null` nếu không nút nào (đã Ctrl + lăn sang cỡ khác).
+ *
+ * So có dung sai: zoom đi qua JSON và qua `zoomStep` nhân/chia nên 0,55 có thể thành
+ * 0,5500000001 — so `===` là không nút nào sáng dù user vừa bấm "Vừa".
+ */
+export function vrmSizePresetOf(zoom: number): VrmSizePresetId | null {
+  return VRM_SIZE_PRESETS.find((p) => Math.abs(p.zoom - zoom) < 0.005)?.id ?? null
+}
 /**
  * Trần phóng to **khi bảng cài đặt đang mở** — thấp hơn trần chung nhiều.
  *
- * Khe giữa hai cột chỉ rộng 40% khung (~350px), nên nhân vật to hơn mức này sẽ tràn sang hai cột
+ * Khe giữa hai cột chỉ rộng 40% khung (~380px), nên nhân vật to hơn mức này sẽ tràn sang hai cột
  * chữ. `characterSlotInSettings` có thu nhỏ để cứu, nhưng thu quá nhiều thì thanh trượt nói 300%
  * mà nhìn vẫn y như 120% — số hiển thị nói dối. Chặn ngay ở thanh trượt thì trung thực hơn.
  */

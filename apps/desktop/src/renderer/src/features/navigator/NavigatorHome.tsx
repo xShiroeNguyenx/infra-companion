@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { resolveNavigatorSection } from '@infra/shared'
 import { FeaturesTabView } from '../../components/FeaturesTabView'
 import { KeysModal } from '../../components/KeysModal'
+import { McpPanel } from '../../components/McpPanel'
+import { RemotePanel } from '../../components/RemotePanel'
 import { SnippetsView } from '../../components/SnippetsView'
 import { TunnelsModal } from '../../components/TunnelsModal'
 import { WorkspacesModal } from '../../components/WorkspacesModal'
 import { useSettingsStore } from '../../stores/settings'
 import { useUiStore } from '../../stores/ui'
 import { DashboardView } from '../dashboard/DashboardView'
+import { HostsPage } from '../hosts/HostsPage'
 import { SftpHome } from '../sftp/SftpHome'
 import { HistoryView } from './HistoryView'
 import { HostsView } from './HostsView'
@@ -16,7 +19,9 @@ import { useT } from '../../i18n'
 /**
  * Vùng "home" của app — thứ hiện khi KHÔNG tab nào active (`activeId === null`).
  *
- *  · theme **Infra** / **Workbench** → Dashboard, y như trước;
+ *  · theme **Infra** → Dashboard;
+ *  · theme **Workbench** → trang chọn trên thanh icon (`workbenchPage`, mặc định Dashboard) — các
+ *    trang đó hiện ở đây chứ không mở thành tab;
  *  · theme **Navigator** → mục đang chọn trên NavRail (Dashboard chỉ là một mục, mặc định tắt;
  *    home là Hosts).
  *
@@ -25,6 +30,7 @@ import { useT } from '../../i18n'
 export function HomeView({ active }: { active: boolean }) {
   const layout = useSettingsStore((s) => s.layout)
   if (layout === 'navigator') return <NavigatorHome active={active} />
+  if (layout === 'workbench') return <WorkbenchHome active={active} />
   return <DashboardView active={active} />
 }
 
@@ -80,6 +86,56 @@ function NavigatorHome({ active }: { active: boolean }) {
         </Section>
       )}
       {section === 'tools' && <FeaturesTabView active={active} />}
+    </>
+  )
+}
+
+/**
+ * Vùng chính của theme Workbench khi không tab nào active: trang chọn trên thanh icon.
+ *
+ * Dashboard luôn mounted (như Navigator). Hosts và SFTP mount từ lần đầu được mở rồi giữ luôn — bộ
+ * lọc host đang chọn, pane local đã duyệt tới đâu và phiên SFTP đang nối không mất khi đổi trang. Các trang còn lại mount theo trang
+ * đang chọn: chuyển sang một tab rồi quay lại vẫn còn nguyên, đổi trang thì bắt đầu lại.
+ */
+function WorkbenchHome({ active }: { active: boolean }) {
+  const t = useT()
+  const page = useUiStore((s) => s.workbenchPage)
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([page]))
+  useEffect(() => {
+    setSeen((prev) => (prev.has(page) ? prev : new Set([...prev, page])))
+  }, [page])
+  const kept = (p: 'hosts' | 'sftp'): boolean => page === p || seen.has(p)
+  return (
+    <>
+      <DashboardView active={active && page === 'dashboard'} />
+      {kept('hosts') && <HostsPage active={active && page === 'hosts'} />}
+      {kept('sftp') && <SftpHome active={active && page === 'sftp'} />}
+      {page === 'tunnels' && (
+        <Section hidden={!active} icon="🔀" title={t('tunnel.title')}>
+          <TunnelsModal embedded />
+        </Section>
+      )}
+      {page === 'snippets' && (
+        <Section hidden={!active} icon="📝" title={t('nav.snippets')}>
+          <SnippetsView />
+        </Section>
+      )}
+      {page === 'mcp' && (
+        <Section hidden={!active} icon="🔌" title={t('mcp.title')}>
+          <McpPanel />
+        </Section>
+      )}
+      {page === 'workspaces' && (
+        <Section hidden={!active} icon="🪟" title={t('ws.title')}>
+          <WorkspacesModal embedded />
+        </Section>
+      )}
+      {page === 'remote' && (
+        <Section hidden={!active} icon="📱" title={t('remote.title')}>
+          <RemotePanel />
+        </Section>
+      )}
+      {page === 'tools' && <FeaturesTabView active={active} />}
     </>
   )
 }

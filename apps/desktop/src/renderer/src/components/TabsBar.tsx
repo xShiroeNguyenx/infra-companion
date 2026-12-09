@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ShellProfile, SnippetDto } from '@infra/shared'
+import type { ShellProfile } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { useLocaldevStore, stackDot, type LdStackDot } from '../stores/localdev'
 import { useSettingsStore } from '../stores/settings'
+import { useUiStore } from '../stores/ui'
 import { useTabsStore, type AppTab, type ToolTabKind } from '../stores/tabs'
 import { tabColor } from '../lib/groupColor'
 import { goToSection } from '../features/navigator/nav'
-import { RunSnippetModal } from './RunSnippetModal'
+import { QuickRunMenu } from './QuickRunMenu'
 import { NeonPromo } from './NeonPromo'
 import { useT } from '../i18n'
 
@@ -108,19 +109,19 @@ const EDGE_SCROLL_PX = 24
 export function TabsBar() {
   const t = useT()
   const layout = useSettingsStore((s) => s.layout)
+  // Workbench: vùng chính khi không tab nào active có thể đang là trang khác (Snippets…) chứ không
+  // phải Dashboard — khi đó 🏠 không sáng, ô đang sáng là ô của trang đó trên thanh icon.
+  const onDashboard = useUiStore((s) => layout !== 'workbench' || s.workbenchPage === 'dashboard')
   const { tabs, activeId, openLocal, closeTab, setActive, moveTab } = useTabsStore()
-  const snippets = useDataStore((s) => s.snippets)
+  const homeOn = activeId === null && onDashboard
   // Chấm của tab localdev phản ánh stack thật (chạy/một phần/chết) — lấy từ store dùng chung
   const ldDot = useLocaldevStore(stackDot)
   // Màu group (production đỏ…) — sọc trên đầu tab của host thuộc group có màu
   const hosts = useDataStore((s) => s.hosts)
   const groups = useDataStore((s) => s.groups)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [snippetMenuOpen, setSnippetMenuOpen] = useState(false)
-  const [runSnippet, setRunSnippet] = useState<SnippetDto | null>(null)
   const [shells, setShells] = useState<ShellProfile[]>([])
   const menuRef = useRef<HTMLDivElement>(null)
-  const snippetMenuRef = useRef<HTMLDivElement>(null)
   // Kéo-thả sắp xếp tab
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropAt, setDropAt] = useState<DropAt | null>(null)
@@ -146,17 +147,6 @@ export function TabsBar() {
   }
 
   useEffect(() => {
-    if (!snippetMenuOpen) return
-    const onClickOutside = (event: MouseEvent): void => {
-      if (snippetMenuRef.current && !snippetMenuRef.current.contains(event.target as Node)) {
-        setSnippetMenuOpen(false)
-      }
-    }
-    window.addEventListener('mousedown', onClickOutside)
-    return () => window.removeEventListener('mousedown', onClickOutside)
-  }, [snippetMenuOpen])
-
-  useEffect(() => {
     void window.infra.data.listShells().then(setShells)
   }, [])
 
@@ -179,12 +169,12 @@ export function TabsBar() {
       {layout !== 'navigator' && (
         <div className="flex items-center">
           <button
-            aria-selected={activeId === null}
+            aria-selected={homeOn}
             // Cùng kiểu "đang mở" với tab bên cạnh — bản `bg-app` cũ cũng chìm mất khi bật ảnh nền
             className={`ui-tab ui-tab-home flex h-7 items-center rounded px-2 ${
-              activeId === null ? 'bg-accent-soft text-content' : 'text-muted hover:bg-hover hover:text-content'
+              homeOn ? 'bg-accent-soft text-content' : 'text-muted hover:bg-hover hover:text-content'
             }`}
-            style={activeId === null ? { boxShadow: 'inset 0 -2px 0 var(--c-accent)' } : undefined}
+            style={homeOn ? { boxShadow: 'inset 0 -2px 0 var(--c-accent)' } : undefined}
             title={t('tabs.openDashboard')}
             onClick={() => goToSection('dashboard')}
           >
@@ -314,34 +304,7 @@ export function TabsBar() {
         })}
       </div>
 
-      <div className="relative flex items-center" ref={snippetMenuRef}>
-        <button
-          className="text-muted hover:bg-hover hover:text-warning flex h-7 items-center px-2"
-          title={t('tabs.runSnippet')}
-          onClick={() => setSnippetMenuOpen((v) => !v)}
-        >
-          ⚡
-        </button>
-        {snippetMenuOpen && (
-          <div className="ui-menu border-edge-strong bg-elevated absolute top-8 right-0 z-50 min-w-48 rounded-md border py-1 shadow-xl">
-            {snippets.map((snippet) => (
-              <button
-                key={snippet.id}
-                className="text-muted hover:bg-hover hover:text-content block w-full px-3 py-1.5 text-left text-xs"
-                onClick={() => {
-                  setSnippetMenuOpen(false)
-                  setRunSnippet(snippet)
-                }}
-              >
-                {snippet.label}
-              </button>
-            ))}
-            {snippets.length === 0 && (
-              <p className="text-subtle px-3 py-1.5 text-xs">{t('tabs.noSnippet')}</p>
-            )}
-          </div>
-        )}
-      </div>
+      <QuickRunMenu />
 
       <div className="relative flex items-center" ref={menuRef}>
         <button
@@ -386,7 +349,6 @@ export function TabsBar() {
       {/* Báo có theme Neon cho người đang dùng Tối/Sáng — tự ẩn khi đã thử, đã tắt, hoặc đang ở Neon */}
       <NeonPromo />
 
-      {runSnippet && <RunSnippetModal snippet={runSnippet} onClose={() => setRunSnippet(null)} />}
     </div>
   )
 }

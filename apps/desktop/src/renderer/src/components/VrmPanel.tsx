@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   expressionForEvent,
@@ -8,7 +8,9 @@ import {
   characterSlotInSettings,
   motionIdleDelayMs,
   motionPackBytes,
+  nextMotionForRole,
   ACTIVITY_EXPRESSION,
+  DEFAULT_VRM_SETTINGS,
   activityForTool,
   CLICK_THROUGH_OFF_LINE,
   CLICK_THROUGH_ON_LINE,
@@ -26,32 +28,35 @@ import {
   vrmBodyRect,
   vrmLeftBesideDock,
   vrmSideMargin,
-  VRM_ZOOM_MAX,
+  VRM_ZOOM_DEFAULT,
+  VRM_SIZE_PRESETS,
   VRM_ZOOM_MAX_IN_SETTINGS,
-  VRM_ZOOM_MIN,
+  vrmSizePresetOf,
   zoomStep,
   type AppEventSeverity,
-  VRM_ROLE_LABELS,
   type VrmModelDto,
-  type VrmMotionRole,
   type VrmSampleModel,
   type VrmSampleProgress,
   type VrmSettingsDto
 } from '@infra/shared'
-import { createVrmStage, type VrmPart, type VrmStage } from '../lib/vrmStage'
+import { createVrmStage, type VrmStage } from '../lib/vrmStage'
 import { useDraggablePanel } from '../lib/useDraggablePanel'
 import { useVrmMotion, type VrmMotionApi } from '../lib/useVrmMotion'
 import { useVrmStroll } from '../lib/useVrmStroll'
 import {
   VrmChatBubble,
-  VrmMiniPanel,
-  VrmOutfitPanel,
   VrmRadialMenu,
   VrmSidePanel,
   VrmSpeechBubble,
   type RadialAction
 } from './VrmRadialMenu'
-import { SettingsField, SettingsGroup, SettingsToggle, VrmSettingsFrame } from './VrmSettingsFrame'
+import {
+  SetIcon,
+  SettingsGroup,
+  SettingsToggle,
+  StageButton,
+  VrmSettingsFrame
+} from './VrmSettingsFrame'
 import { VrmHeartBurst } from './VrmHeartBurst'
 import { useEventsStore } from '../stores/events'
 import { useUiStore } from '../stores/ui'
@@ -131,26 +136,13 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
    * Gắn ở component CHA vì bốn chỗ kích hoạt nằm rải rác: chạm vào người và mở chat ở shell bên
    * dưới, còn cảnh báo thì đến từ store sự kiện ở đây. Khai SAU `settings` — nó đọc `reactToEvents`.
    */
-  /**
-   * Vai trò user gán ĐÈ cho 13 clip CC0 (`id` → vai trò). Thiếu khoá = theo mặc định danh mục.
-   *
-   * ⚠️ Phải là STATE (giữ tham chiếu giữa các lần render), đừng dựng object mới mỗi render để
-   * truyền vào `useVrmMotion`: tham chiếu mới → `play` mới → effect "mở công cụ thì nhân vật nói
-   * một câu" (deps có `motionPlay`) chạy lại → `speak()` → render → lặp. Triệu chứng là bong bóng
-   * thoại nhấp nháy liên tục khi mở một công cụ.
-   *
-   * Clip `.vrma` tự nạp từ thư mục đã bỏ: phần `roles`/`dir` cũ trong file vẫn còn nhưng không
-   * được đọc nữa, nên clip người dùng gán từ trước cũng thôi tự chạy.
+  /*
+   * Bảng gán vai trò cho từng clip đã bỏ ở 0.9.5 (cùng ô "Chuyển động" trong cài đặt): vai trò
+   * nào chạy clip nào nay chỉ theo danh mục `VRM_MOTIONS`. Khoá `builtinRoles` cũ trong file vẫn
+   * còn nhưng không được đọc nữa — nếu không, người từng gán sẽ kẹt với lựa chọn cũ mà không còn
+   * chỗ nào sửa được.
    */
-  const [builtinRoles, setBuiltinRoles] = useState<Record<string, VrmMotionRole>>({})
-
-  useEffect(() => {
-    void window.infra.vrm
-      .getFolderMotions()
-      .then((saved) => setBuiltinRoles(saved.builtinRoles as Record<string, VrmMotionRole>))
-  }, [])
-
-  const motion = useVrmMotion(stageReady, settings?.reactToEvents !== false, builtinRoles)
+  const motion = useVrmMotion(stageReady, settings?.reactToEvents !== false)
   /**
    * Đọc `motion` từ ref trong effect nghe sự kiện.
    *
@@ -181,9 +173,8 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
    * `ref` cho phép đẩy thẳng vào sân khấu rồi chỉ ghi vào settings lúc thả tay.
    */
   const rotationRef = useRef(0)
-  /** Biểu cảm + mesh model khai — đọc từ stage sau khi dựng, mỗi model một khác. */
+  /** Biểu cảm model khai — đọc từ stage sau khi dựng, mỗi model một khác. */
   const [expressions, setExpressions] = useState<string[]>([])
-  const [parts, setParts] = useState<VrmPart[]>([])
 
   useEffect(() => {
     void (async () => {
@@ -222,11 +213,9 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
 
     const ac = new AbortController()
     setLoad({ kind: 'loading', ratio: 0 })
-    // Quên mấy dòng này thì đổi model xong khung vẫn giữ tỉ lệ, biểu cảm và danh sách mesh
-    // của model CŨ
+    // Quên mấy dòng này thì đổi model xong khung vẫn giữ tỉ lệ và biểu cảm của model CŨ
     setStageAspect(null)
     setExpressions([])
-    setParts([])
 
     void (async () => {
       try {
@@ -249,8 +238,9 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
             container,
             bytes: res.bytes,
             fpsCap: settings.fpsCap,
-            springBones: settings.springBones,
-            lookAtCursor: settings.lookAtCursor,
+            // Tóc/váy đu đưa và nhìn theo chuột luôn bật (0.9.5 bỏ hai công tắc)
+            springBones: true,
+            lookAtCursor: true,
             rotationY: settings.rotationY,
             onProgress: (ratio) => setLoad({ kind: 'loading', ratio })
           },
@@ -266,24 +256,7 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
         setStageReady(stage)
         setStageAspect(stage.aspect)
         setExpressions(stage.listExpressions())
-        const loaded = stage.listParts()
-        setParts(loaded)
         setLoad({ kind: 'ready' })
-
-        /**
-         * Khoác lại bộ trang phục lần trước đang mặc.
-         *
-         * Hiện/ẩn mesh chỉ sống trong state của renderer, nên không có bước này thì mở lại app
-         * là mọi món hiện hết — "bấm vào bộ là mặc được" trông như hỏng ngay lần dùng thứ hai.
-         */
-        const modelId = active.id
-        const saved = await window.infra.vrm.listOutfits(modelId)
-        if (ac.signal.aborted) return
-        const worn = saved.outfits.find((o) => o.id === saved.wornId)
-        if (!worn) return
-        const off = new Set(worn.hidden)
-        for (const p of loaded) stage.setPartVisible(p.name, !off.has(p.name))
-        setParts(loaded.map((p) => ({ ...p, visible: !off.has(p.name) })))
       } catch (e) {
         if (ac.signal.aborted) return
         setLoad({ kind: 'error', message: (e as Error).message })
@@ -296,18 +269,14 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
       stageRef.current = null
       setStageReady(null)
     }
-    // Cố ý chỉ phụ thuộc id model: đổi FPS/springBone thì đẩy vào sân khấu đang chạy
-    // (hai setter dưới đây), KHÔNG nạp lại 44 MB.
+    // Cố ý chỉ phụ thuộc id model: đổi FPS thì đẩy vào sân khấu đang chạy (setter dưới đây),
+    // KHÔNG nạp lại 44 MB.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.id, active?.missing])
 
   useEffect(() => {
     if (settings) stageRef.current?.setFpsCap(settings.fpsCap)
   }, [settings?.fpsCap, settings])
-
-  useEffect(() => {
-    if (settings) stageRef.current?.setSpringBones(settings.springBones)
-  }, [settings?.springBones, settings])
 
   // Không cần effect cho `zoom`: nó đổi KÍCH THƯỚC KHUNG, mà khung đổi thì `ResizeObserver`
   // dưới đây đã gọi `resize()` → camera tự căn lại.
@@ -317,10 +286,6 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
     rotationRef.current = settings.rotationY
     stageRef.current?.setRotationY(settings.rotationY)
   }, [settings?.rotationY, settings])
-
-  useEffect(() => {
-    if (settings) stageRef.current?.setLookAtCursor(settings.lookAtCursor)
-  }, [settings?.lookAtCursor, settings])
 
   /**
    * Theo chuột trên TOÀN CỬA SỔ, không chỉ trong khung nhân vật.
@@ -491,6 +456,17 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
     setLoad({ kind: 'error', message: pickError(res.reason, res.detail) })
   }, [])
 
+  /** Kéo-thả file vào bảng cài đặt — main kiểm đủ như nút chọn, lỗi báo cùng một kiểu. */
+  const addFromFile = useCallback(async (file: File) => {
+    const res = await window.infra.vrm.addFromFile(file)
+    if (res.ok) {
+      await refreshAfterAdd()
+      return
+    }
+    if (res.reason === 'canceled') return
+    setLoad({ kind: 'error', message: pickError(res.reason, res.detail) })
+  }, [])
+
   /**
    * Bỏ một model khỏi danh sách.
    *
@@ -530,22 +506,6 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
     else setSettings(s)
   }, [])
 
-  /**
-   * Gán đè vai trò cho một clip CC0 — hoặc bỏ gán để về mặc định của danh mục.
-   *
-   * `null` XOÁ khoá thay vì ghi giá trị mặc định vào: ghi vào là đóng băng clip đó ở giá trị hôm
-   * nay, và lần sau sửa vai trò mặc định trong code sẽ không tới được người đã bấm nút này.
-   */
-  const setBuiltinRole = useCallback((id: string, role: VrmMotionRole | null) => {
-    setBuiltinRoles((prev) => {
-      const next = { ...prev }
-      if (role) next[id] = role
-      else delete next[id]
-      void window.infra.vrm.setFolderMotions({ builtinRoles: next })
-      return next
-    })
-  }, [])
-
   return (
     <VrmStageShell
       dialog={
@@ -561,7 +521,8 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
       stageAspect={stageAspect}
       stage={stageRef.current}
       motion={motion}
-      stroll={settings?.stroll === true && load.kind === 'ready'}
+      // Đi dạo lúc rảnh luôn bật (0.9.5 bỏ công tắc) — vẫn cần bộ chuyển động đã tải, xem useVrmStroll
+      stroll={load.kind === 'ready'}
       clickThrough={settings?.clickThrough === true}
       restRotationRef={rotationRef}
       bubble={bubble}
@@ -570,37 +531,17 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
         settings?.posX != null && settings?.posY != null ? { x: settings.posX, y: settings.posY } : null
       }
       onSavePos={(x, y) => void patch({ posX: x, posY: y })}
-      zoom={settings?.zoom ?? 1}
+      zoom={settings?.zoom ?? VRM_ZOOM_DEFAULT}
       expressions={expressions}
-      parts={parts}
       models={models}
       activeModelId={settings?.activeId ?? null}
       onPickModel={(id) => void patch({ activeId: id })}
       onRemoveModel={removeModel}
-      onTogglePart={(name, visible) => {
-        stageRef.current?.setPartVisible(name, visible)
-        setParts((prev) => prev.map((p) => (p.name === name ? { ...p, visible } : p)))
-      }}
-      /**
-       * Mặc một bộ: đặt lại hiện/ẩn cho **mọi** món theo bộ đó.
-       *
-       * Duyệt hết danh sách chứ không chỉ những món trong `hidden`: bộ lưu danh sách món TẮT,
-       * nên món không có trong đó phải được **bật lại** — thiếu bước này thì mặc bộ B sau bộ A
-       * là còn sót mấy món của A đang tắt.
-       */
-      onApplyOutfit={(hidden) => {
-        const off = new Set(hidden)
-        // Đổi mesh TRƯỚC, ngoài hàm cập nhật state: `setParts(prev => …)` có thể được React gọi
-        // lại (StrictMode ở dev chạy hai lần), mà trong đó lại đi gọi sang three.js là trộn tác
-        // dụng phụ vào chỗ đáng lẽ chỉ tính giá trị
-        for (const p of parts) stageRef.current?.setPartVisible(p.name, !off.has(p.name))
-        setParts(parts.map((p) => ({ ...p, visible: !off.has(p.name) })))
-      }}
       // Quên luôn vị trí đã kéo: "về mặc định" mà nhân vật vẫn đứng chỗ cũ thì nút này chỉ làm
       // một nửa việc user mong đợi (cần tải lại panel mới thấy, xem `key` ở dưới)
-      onResetView={() => void patch({ zoom: 1, rotationY: 0, posX: null, posY: null })}
+      onResetView={() => void patch({ zoom: VRM_ZOOM_DEFAULT, rotationY: 0, posX: null, posY: null })}
       onCloseCharacter={onClose}
-      onZoom={(deltaY) => void patch({ zoom: zoomStep(settings?.zoom ?? 1, deltaY) })}
+      onZoom={(deltaY) => void patch({ zoom: zoomStep(settings?.zoom ?? VRM_ZOOM_DEFAULT, deltaY) })}
       /**
        * Xoay: đẩy THẲNG vào sân khấu, `commit` mới ghi file.
        *
@@ -687,7 +628,7 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
       controls={
         settings && active
           ? (only) => (
-              <Wrap plain={only === 'footer'}>
+              <Wrap plain={only === 'footer' || only === 'reset'}>
                 <VrmControls
                   models={models}
                   active={active}
@@ -695,11 +636,10 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
                   only={only}
                   onPatch={(p) => void patch(p)}
                   onPick={() => void pick()}
+                  onDropFile={(f) => void addFromFile(f)}
                   onDownloaded={() => void refreshAfterAdd()}
                   onRemoveModel={removeModel}
                   onCloseCharacter={onClose}
-                  builtinRoles={builtinRoles}
-                  onSetBuiltinRole={setBuiltinRole}
                   motion={motion}
                 />
               </Wrap>
@@ -820,13 +760,10 @@ function VrmStageShell({
   onZoom,
   onRotateBy,
   expressions,
-  parts,
   models,
   activeModelId,
   onPickModel,
   onRemoveModel,
-  onTogglePart,
-  onApplyOutfit,
   onResetView,
   onCloseCharacter,
   dialog
@@ -840,13 +777,13 @@ function VrmStageShell({
    */
   readonly hideFrame?: boolean
   /** Dựng nội dung cài đặt — gọi hai lần cho hai cột, hoặc một lần không tham số cho bản xếp chồng. */
-  readonly controls: ((only?: 'left' | 'right' | 'footer') => React.ReactNode) | null
+  readonly controls: ((only?: 'left' | 'right' | 'footer' | 'reset') => React.ReactNode) | null
   /** Tỉ lệ ngang/dọc thật của model, `null` khi chưa dựng xong. */
   readonly stageAspect: number | null
   readonly stage: VrmStage | null
-  /** Thư viện chuyển động — shell dùng cho "chạm vào người" và "mở chat", menu 🎬 dùng phần còn lại. */
+  /** Thư viện chuyển động — shell dùng cho "chạm vào người", "mở chat" và đi dạo. */
   readonly motion: VrmMotionApi
-  /** Setting "đi dạo lúc rảnh" đang bật và model đã nạp xong — xem `useVrmStroll`. */
+  /** Model đã nạp xong (đi dạo lúc rảnh luôn bật) — xem `useVrmStroll`. */
   readonly stroll: boolean
   /** Setting "click xuyên qua" user đã bật — còn áp hay không thì xem `clickThroughActive`. */
   readonly clickThrough: boolean
@@ -859,15 +796,11 @@ function VrmStageShell({
   /** `commit` = user đã thả tay → mới ghi vào settings. */
   readonly onRotateBy: (rad: number, commit: boolean) => void
   readonly expressions: string[]
-  readonly parts: VrmPart[]
   readonly models: VrmModelDto[]
   readonly activeModelId: string | null
   readonly onPickModel: (id: string) => void
   /** Bỏ model khỏi danh sách (không xoá file gốc). */
   readonly onRemoveModel: (id: string) => void
-  readonly onTogglePart: (name: string, visible: boolean) => void
-  /** Mặc một bộ đã lưu — `hidden` là các mesh phải ẩn, còn lại bật hết. */
-  readonly onApplyOutfit: (hidden: readonly string[]) => void
   readonly onResetView: () => void
   /** Cho nhân vật nói một câu trong bong bóng thoại. */
   readonly onSpeak: (text: string) => void
@@ -1040,7 +973,7 @@ function VrmStageShell({
     useVrmChatStore.getState().setMini(false)
   }, [openReq])
   /** Bảng hai bên đang mở: biểu cảm / trang phục / model; `null` = không mở. */
-  const [side, setSide] = useState<'expr' | 'parts' | 'models' | 'motion' | null>(null)
+  const [side, setSide] = useState<'expr' | 'models' | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   /**
    * Lối vào ngoài panel (mục "Trợ lý ảo" ở sidebar, palette…) xin mở khung cài đặt. Chỉ tiêu thụ
@@ -1714,13 +1647,15 @@ function VrmStageShell({
             y={menu.y}
             onDismiss={() => setMenu(null)}
             /**
-             * THỨ TỰ CÓ CHỦ Ý — vòng chia đều từ 12 giờ thuận chiều kim đồng hồ, nên với 8 nút:
-             * index 0 = đỉnh, index 4 = đáy.
+             * THỨ TỰ CÓ CHỦ Ý — vòng chia đều từ 12 giờ thuận chiều kim đồng hồ, nên với 6 nút:
+             * index 0 = đỉnh, index 3 = đáy. Giữ SỐ CHẴN để hai mục neo trục dọc thẳng hàng.
              *
-             * User yêu cầu: **chat ở trên cùng, cài đặt ở dưới cùng**. Hai thứ này neo hai
-             * đầu trục dọc nên dễ nhắm nhất — chat là việc dùng nhiều nhất, cài đặt là việc
-             * ít nhưng phải tìm thấy ngay. Các mục còn lại xếp theo cụm: ngoại hình bên phải
-             * (biểu cảm → trang phục → chuyển động), đổi model và reset bên trái.
+             * User yêu cầu: **chat ở trên cùng, cài đặt ở dưới cùng** — chat là việc dùng nhiều
+             * nhất, cài đặt ít dùng nhưng phải tìm thấy ngay. Bên phải là ngoại hình (biểu cảm, đổi
+             * nhân vật), bên trái là reset và công cụ.
+             *
+             * 0.9.5 bỏ "Trang phục" và "Chuyển động" cho menu gọn (user yêu cầu): chuyển động nay
+             * chỉ tự chạy theo trạng thái, không còn clip nào để bấm tay.
              */
             actions={[
               {
@@ -1740,16 +1675,7 @@ function VrmStageShell({
                 label: `Biểu cảm (${expressions.length})`,
                 onSelect: () => setSide('expr')
               },
-              {
-                id: 'parts',
-                icon: '👗',
-                label: 'Trang phục',
-                onSelect: () => {
-                  setSide('parts')
-                  markHintDone('outfit')
-                }
-              },
-              { id: 'motion', icon: '🎬', label: 'Chuyển động', onSelect: () => setSide('motion') },
+              { id: 'models', icon: '🧑‍🎤', label: 'Đổi trợ lý ảo', onSelect: () => setSide('models') },
               { id: 'settings', icon: '⚙', label: 'Cài đặt', onSelect: () => setShowSettings(true) },
               {
                 id: 'reset',
@@ -1757,7 +1683,6 @@ function VrmStageShell({
                 label: 'Về cỡ & góc mặc định',
                 onSelect: () => onResetView()
               },
-              { id: 'models', icon: '🧑‍🎤', label: 'Đổi trợ lý ảo', onSelect: () => setSide('models') },
               {
                 id: 'tools',
                 icon: '🧰',
@@ -1823,50 +1748,6 @@ function VrmStageShell({
             onClose={() => setSide(null)}
           />
         )}
-        {side === 'parts' && (
-          <VrmOutfitPanel
-            modelId={activeModelId}
-            parts={parts}
-            onTogglePart={onTogglePart}
-            onApplyOutfit={onApplyOutfit}
-            anchor={anchorRect()}
-            onClose={() => setSide(null)}
-          />
-        )}
-        {side === 'motion' &&
-          /**
-           * Chưa tải clip thì hộp nhỏ (chỉ một nút); tải rồi thì **hai cột hai bên nhân vật** như
-           * bảng biểu cảm — user yêu cầu rõ: đừng đè lên người.
-           */
-          (motion.installed.length === 0 ? (
-            <VrmMotionPanel motion={motion} anchor={anchorRect()} onClose={() => setSide(null)} onSpeak={onSpeak} />
-          ) : (
-            <VrmSidePanel
-              title="Chuyển động"
-              items={[
-                // Dừng đứng đầu để lúc đang chạy clip thì nó ở ngay tầm mắt
-                ...(motion.playing ? [{ id: '__stop', label: '■ Dừng' }] : []),
-                /**
-                 * Clip di chuyển đánh dấu bằng `›` chứ không phải 🚶.
-                 *
-                 * Cột chỉ rộng 112px và mỗi mục nay là một thẻ có viền, nên emoji (rộng gần
-                 * bằng hai ký tự, và không ngắt dòng chung với chữ) đẩy "Bước thể dục" xuống
-                 * hai dòng — nhìn thấy trên ảnh harness. Dấu một ký tự giữ nguyên ý "clip này
-                 * làm nhân vật đi khỏi chỗ", tooltip nói đủ phần còn lại.
-                 */
-                ...motion.clips.map((c) => ({
-                  id: c.id,
-                  label: `${c.label}${c.locomotion ? ' ›' : ''}`,
-                  hint: c.locomotion ? `${c.label} — trợ lý ảo sẽ đi khỏi chỗ đứng` : c.label,
-                  active: motion.playing === c.id
-                }))
-              ]}
-              activeId={motion.playing}
-              onPick={(id) => (id === '__stop' ? motion.stop() : motion.playById(id))}
-              anchor={anchorRect()}
-              onClose={() => setSide(null)}
-            />
-          ))}
         {side === 'models' && (
           <VrmSidePanel
             title="Trợ lý ảo"
@@ -1901,7 +1782,32 @@ function VrmStageShell({
         <VrmSettingsFrame
           box={settingsBox}
           right={controls('left')}
+          footerStart={controls('reset')}
           footer={controls('footer')}
+          stageBar={
+            <>
+              <StageButton icon="reset" label="Về cỡ và góc mặc định" onClick={onResetView} />
+              {/* Chạy thử LẶP một clip lúc rảnh, mỗi lần bấm đổi sang clip khác; ■ mới dừng. Đi
+                  `playById` chứ không `play`: `play` im lặng không làm gì khi tắt "Phản ứng khi
+                  có cảnh báo", còn đây là user tự bấm */}
+              <StageButton
+                icon="play"
+                label={motion.installed.length > 0 ? 'Chạy thử một chuyển động' : 'Chưa tải bộ chuyển động'}
+                disabled={motion.installed.length === 0}
+                active={motion.playing !== null}
+                onClick={() => {
+                  const clip = nextMotionForRole('idle', motion.playing, motion.installed)
+                  if (clip) motion.playById(clip.id)
+                }}
+              />
+              <StageButton
+                icon="stop"
+                label="Dừng chuyển động"
+                disabled={motion.playing === null}
+                onClick={motion.stop}
+              />
+            </>
+          }
           onClose={() => setShowSettings(false)}
         >
           {controls('right')}
@@ -1914,24 +1820,14 @@ function VrmStageShell({
 /**
  * Cụm chỉnh nhân vật, dùng chung cho cả hai chế độ (trong khung panel và trong hộp ⚙).
  */
-/**
- * Nhãn tiếng Việt của một vai trò, kể cả `manual` (không có trong `VRM_ROLE_LABELS` vì clip tự
- * nạp không gán được giá trị đó — chỉ clip CC0 mới cần "tắt hành vi mặc định").
- */
-function roleLabel(role: VrmMotionRole): string {
-  if (role === 'manual') return 'chỉ khi bấm'
-  return VRM_ROLE_LABELS.find((r) => r.value === role)?.label ?? role
-}
-
 function VrmControls({
   models,
   active,
   settings,
   onPatch,
   onPick,
+  onDropFile,
   onRemoveModel,
-  builtinRoles,
-  onSetBuiltinRole,
   motion,
   onCloseCharacter,
   onDownloaded,
@@ -1943,132 +1839,236 @@ function VrmControls({
   readonly onPatch: (p: Partial<VrmSettingsDto>) => void
   /** Mở hộp chọn file `.vrm` để THÊM một nhân vật vào danh sách. */
   readonly onPick: () => void
+  /** User kéo-thả một file vào ô "Thêm nhân vật" — main vẫn kiểm đủ như khi chọn bằng hộp thoại. */
+  readonly onDropFile: (file: File) => void
   /** Tải xong model mẫu → nạp lại danh sách. */
   readonly onDownloaded: () => void
   /** Bỏ model khỏi danh sách (không xoá file gốc). */
   readonly onRemoveModel: (id: string) => void
-  /** Vai trò user gán ĐÈ cho clip CC0 (`id` → vai trò). Thiếu khoá = theo mặc định danh mục. */
-  readonly builtinRoles: Record<string, VrmMotionRole>
-  readonly onSetBuiltinRole: (id: string, role: VrmMotionRole | null) => void
-  /** Cần `installed` (clip nào đã tải) + `playById`/`playing` để phát thử ngay trong cài đặt. */
+  /** Chỉ cần `installed` + `download`: máy chưa có bộ chuyển động thì nhắc tải. */
   readonly motion: VrmMotionApi
   /** Tắt hẳn nhân vật — chuyển từ menu vòng tròn về đây cho khỏi bấm nhầm. */
   readonly onCloseCharacter: () => void
   /**
    * Chỉ vẽ MỘT phần của bảng cài đặt. Tên là tên NỘI DUNG, không phải vị trí (nơi gọi quyết vị trí):
-   *  - `'right'` — **Nhân vật + Chuyển động** (đang đặt ở cột TRÁI của khung).
-   *  - `'left'`  — **công tắc hằng ngày**: Hiển thị · Thông báo · Thao tác (đang đặt ở cột PHẢI).
-   *  - `'footer'` — thanh chân.
+   *  - `'right'` — **Nhân vật + Thao tác** (đang đặt ở cột TRÁI của khung).
+   *  - `'left'`  — **công tắc hằng ngày**: Hiển thị · Thông báo (đang đặt ở cột PHẢI).
+   *  - `'footer'` — nút "Tắt trợ lý ảo" ở mép phải thanh chân.
+   *  - `'reset'` — nút "Khôi phục mặc định" ở mép trái thanh chân.
    *
    * `VrmSettingsFrame` dựng hai khe thật với khoảng trống ở giữa cho nhân vật, nên nó gọi component
    * này nhiều lần, mỗi lần một phần. Không dùng `column-count` của CSS: nó chỉ chia khi nội dung
    * đủ cao để tràn. Bỏ trống = vẽ tất cả, xếp chồng (chế độ có khung).
    */
-  readonly only?: 'left' | 'right' | 'footer'
+  readonly only?: 'left' | 'right' | 'footer' | 'reset'
 }) {
-  /**
-   * Trần cỡ: THẤP khi đang ở khung cài đặt (`only` có giá trị) — khe giữa hẹp, to hơn là nhân vật
-   * tràn sang hai cột chữ; xem `VRM_ZOOM_MAX_IN_SETTINGS`. Thanh trượt, giá trị và nhãn % cùng
-   * dùng một trần này.
-   */
-  const zoomCap = only !== undefined ? VRM_ZOOM_MAX_IN_SETTINGS : VRM_ZOOM_MAX
-  /** Clip CC0 ĐÃ TẢI — gán vai trò cho clip chưa có trên máy thì tới lượt nó im lặng không chạy. */
-  const builtinList = motion.clips.filter((c) => motion.installed.includes(c.id))
-  /** Đang ở khung cài đặt lớn: cột có chiều cao cố định, danh sách clip giãn kín phần còn lại. */
-  const inFrame = only !== undefined
+  /** Nút cỡ đang sáng; `null` = cỡ tuỳ chỉnh (Ctrl + lăn chuột ra ngoài ba cỡ). */
+  const sizePreset = vrmSizePresetOf(settings.zoom)
+  const [detailsOpen, setDetailsOpen] = useState(true)
+  const [dragOver, setDragOver] = useState(false)
 
   /**
-   * Phần CÔNG TẮC hằng ngày — ba nhóm có tiêu đề.
+   * Phần CÔNG TẮC hằng ngày — hai thẻ.
    *
-   * Cấu trúc mượn `desktop-companion` (`.set-group` + `.set-toggle`): tiêu đề in hoa cỡ nhỏ tạo
-   * mốc mà gần như không tốn chiều cao, còn khung quanh mỗi công tắc biến một đám chữ rời thành
-   * danh sách.
+   * 0.9.5 bỏ ba công tắc "Tóc/váy đu đưa", "Nhìn theo chuột", "Đi dạo lúc rảnh" cho bảng gọn
+   * (user yêu cầu): cả ba nay luôn bật. Mỗi công tắc có một dòng mô tả hiện sẵn thay cho tooltip.
    */
   const left = (
     <>
-      <SettingsGroup title="🎭 Hiển thị">
-        <SettingsToggle
-          label="Tóc/váy đu đưa"
-          checked={settings.springBones}
-          title="Tắt đi nếu máy yếu — đây là phần tốn CPU nhất"
-          onChange={(v) => onPatch({ springBones: v })}
-        />
-        <SettingsToggle
-          label="Nhìn theo chuột"
-          checked={settings.lookAtCursor}
-          onChange={(v) => onPatch({ lookAtCursor: v })}
-        />
-        <SettingsToggle
-          label="Đi dạo lúc rảnh"
-          checked={settings.stroll}
-          title="Không đụng phím/chuột 30 giây thì đi qua lại dọc đáy cửa sổ. Cần bộ chuyển động đã tải"
-          onChange={(v) => onPatch({ stroll: v })}
-        />
+      <SettingsGroup title="Hiển thị" icon="monitor">
+        {/**
+         * Ba nút cỡ thay thanh trượt % (user yêu cầu): con số % không nói được gì với người dùng,
+         * còn Nhỏ / Vừa / Lớn thì ai cũng chọn được. Icon to dần theo cỡ để nhìn là hiểu.
+         */}
+        <div className="bg-app/50 border-edge/50 flex flex-col gap-2 rounded-lg border px-2.5 py-2">
+          <span className="text-content flex items-center gap-1.5 text-xs font-medium">
+            <span className="text-accent/90">
+              <SetIcon id="user" size={14} />
+            </span>
+            Kích cỡ hiển thị
+          </span>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Kích cỡ hiển thị">
+            {VRM_SIZE_PRESETS.map((p, i) => {
+              const on = sizePreset === p.id
+              return (
+                <button
+                  key={p.id}
+                  aria-pressed={on}
+                  className={`flex flex-col items-center justify-end gap-1 rounded-lg border px-2 py-2 text-xs transition-colors ${
+                    on
+                      ? 'border-accent bg-accent/15 text-content font-semibold'
+                      : 'border-edge text-muted hover:border-accent/50 hover:text-content'
+                  }`}
+                  onClick={() => onPatch({ zoom: p.zoom })}
+                >
+                  <span className={on ? 'text-accent' : ''}>
+                    <SetIcon id="user" size={15 + i * 3} />
+                  </span>
+                  {p.label}
+                </button>
+              )
+            })}
+          </div>
+          {sizePreset === null && (
+            <span className="text-subtle text-[11px] leading-snug">
+              Đang dùng cỡ tuỳ chỉnh {Math.round(settings.zoom * 100)}% (Ctrl + lăn chuột). Chọn một cỡ ở trên
+              để đặt lại.
+            </span>
+          )}
+        </div>
         <SettingsToggle
           label="Hiện lúc mở app"
+          description="Tự hiện trợ lý ảo mỗi khi mở app"
+          icon="eye"
           checked={settings.autoShow}
           onChange={(v) => onPatch({ autoShow: v })}
         />
-        {/* FPS và Cỡ chung một hàng: hai trường ngắn mỗi cái một hàng là phí hai dòng cao, và
-            làm cột này dài hơn hẳn cột bên kia */}
-        {/* `minmax(0,1fr)`, KHÔNG `1fr`: `1fr` có đáy là min-content, mà `<input type=range>` có
-            bề rộng tối thiểu ~130px của trình duyệt → hàng này đẩy cả cột tràn ngang (user chụp được) */}
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-2">
-          <SettingsField label="FPS">
-            <select
-              className="bg-elevated border-edge rounded border px-1.5 py-1 text-xs"
-              value={settings.fpsCap}
-              title="30 tiết kiệm pin · 60 mượt hơn"
-              onChange={(e) => onPatch({ fpsCap: Number(e.target.value) === 60 ? 60 : 30 })}
-            >
-              <option value={30}>30</option>
-              <option value={60}>60</option>
-            </select>
-          </SettingsField>
-          <SettingsField label="Cỡ">
-            <div className="text-subtle flex h-[26px] items-center gap-2 text-xs">
-              {/* Thanh trượt, giá trị VÀ nhãn % đều theo `zoomCap`: cỡ đã lưu 300% mà nhãn nói 300%
-                  trong khi người trên màn hình đang bị kẹp 120% là nhãn nói dối. */}
-              <input
-                type="range"
-                className="min-w-0 flex-1"
-                min={VRM_ZOOM_MIN}
-                max={zoomCap}
-                step={0.05}
-                value={Math.min(settings.zoom, zoomCap)}
-                onChange={(e) => onPatch({ zoom: Number(e.target.value) })}
-              />
-              <span className="w-9 shrink-0 text-right tabular-nums">
-                {Math.round(Math.min(settings.zoom, zoomCap) * 100)}%
-              </span>
-              {(settings.zoom !== 1 || settings.rotationY !== 0) && (
-                <button
-                  className="border-edge hover:bg-elevated shrink-0 rounded border px-1.5 py-0.5"
-                  title="Về cỡ và góc mặc định"
-                  onClick={() => onPatch({ zoom: 1, rotationY: 0 })}
-                >
-                  ↺
-                </button>
-              )}
-            </div>
-          </SettingsField>
-        </div>
+        <label className="flex items-center justify-between gap-2 px-1">
+          <span className="text-content text-xs font-medium">FPS</span>
+          <select
+            className="bg-elevated border-edge w-24 rounded-md border px-2 py-1 text-xs"
+            value={settings.fpsCap}
+            title="30 tiết kiệm pin · 60 mượt hơn"
+            onChange={(e) => onPatch({ fpsCap: Number(e.target.value) === 60 ? 60 : 30 })}
+          >
+            <option value={30}>30</option>
+            <option value={60}>60</option>
+          </select>
+        </label>
       </SettingsGroup>
 
-      <SettingsGroup title="🔔 Thông báo">
+      {/* Nhắc tải ở cột NÀY chứ không ở cột Nhân vật: cột kia đã gần kín, thêm thẻ là tràn ~150px */}
+      {motion.installed.length === 0 && (
+        /* Một DẢI gọn chứ không phải thẻ đủ tiêu đề: thẻ cao ~130px làm cột này tràn 42px khi chưa tải */
+        <div className="border-accent/40 bg-accent/10 flex shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2">
+          <span className="text-accent shrink-0">
+            <SetIcon id="download" size={18} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="text-content block text-xs font-medium">Chưa tải bộ chuyển động</span>
+            <span className="text-subtle block text-[11px] leading-snug">Cần để đi dạo và phản ứng khi có việc</span>
+          </span>
+          <button
+            className="bg-accent shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            disabled={motion.downloading}
+            onClick={() => void motion.download()}
+          >
+            {motion.downloading ? 'Đang tải…' : 'Tải về'}
+          </button>
+        </div>
+      )}
+
+      <SettingsGroup title="Thông báo" icon="bell" grow>
         <SettingsToggle
           label="Phản ứng khi có cảnh báo"
+          description="Đổi nét mặt và nói khi có cảnh báo mới"
+          icon="bubble"
           checked={settings.reactToEvents}
           onChange={(v) => onPatch({ reactToEvents: v })}
         />
         <SettingsToggle
           label="Hiện ngoài desktop khi app ở khay"
+          description="Có cảnh báo thì hiện ở góc màn hình"
+          title="App đang ở khay hoặc thu nhỏ mà có cảnh báo thì trợ lý ảo hiện ở góc màn hình để báo; bấm vào là mở lại app"
+          icon="monitor"
           checked={settings.desktopOverlay}
           disabled={!settings.reactToEvents}
-          title="App đang ở khay hoặc thu nhỏ mà có cảnh báo thì trợ lý ảo hiện ở góc màn hình để báo; bấm vào là mở lại app"
           onChange={(v) => onPatch({ desktopOverlay: v })}
         />
       </SettingsGroup>
+    </>
+  )
+
+  /**
+   * Phần NHÂN VẬT + THAO TÁC.
+   *
+   * Mọi thứ về "ai đang đứng đó" gom vào MỘT thẻ: thông tin model, đổi/bỏ model, tải nhân vật có
+   * sẵn, thêm từ file (bấm hoặc kéo-thả). Thẻ Thao tác ở cùng cột để hai cột cao gần bằng nhau.
+   *
+   * Ô "🎬 Chuyển động" (danh sách clip + chọn vai trò) bỏ ở 0.9.5 cho gọn (user yêu cầu). Thẻ nhắc
+   * tải bộ chuyển động (khi máy chưa có) nằm ở cột công tắc, xem `left`.
+   */
+  const right = (
+    <>
+      {active && (
+        <SettingsGroup
+          title="Nhân vật"
+          icon="user"
+          action={
+            <button
+              className="text-subtle hover:text-content shrink-0 text-[11px]"
+              onClick={() => setDetailsOpen((v) => !v)}
+            >
+              {detailsOpen ? 'Thu gọn ▴' : 'Chi tiết ▾'}
+            </button>
+          }
+        >
+          <ModelCard model={active} details={detailsOpen} />
+          <div className="flex gap-1.5">
+            <select
+              className="bg-elevated border-edge min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs"
+              value={active.id}
+              aria-label="Nhân vật đang dùng"
+              onChange={(e) => onPatch({ activeId: e.target.value })}
+            >
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                  {m.missing ? ' (mất file)' : ''}
+                </option>
+              ))}
+            </select>
+            {/* Xoá model ĐANG CHỌN: `<select>` gốc không gắn được nút cho từng dòng.
+                Bảng chuột-phải (`VrmSidePanel`) thì xoá được bất kỳ dòng nào. */}
+            <button
+              className="border-edge text-subtle hover:text-danger hover:border-danger flex shrink-0 items-center rounded-lg border px-2.5"
+              title={`Bỏ "${active.label}" khỏi danh sách (không xoá file gốc)`}
+              aria-label="Bỏ nhân vật này khỏi danh sách"
+              onClick={() => onRemoveModel(active.id)}
+            >
+              <SetIcon id="trash" size={15} />
+            </button>
+          </div>
+          {/* Nhân vật có sẵn chưa tải — tự biến mất khi đã tải hết */}
+          <SampleDownload onDownloaded={onDownloaded} models={models} compact />
+          {/**
+           * Bấm = hộp chọn file; thả file vào = thêm luôn. Chỉ bật `preventDefault` khi thứ đang
+           * kéo là FILE — kéo chữ hay link qua thì để trình duyệt xử như thường.
+           */}
+          <button
+            type="button"
+            className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2.5 text-left transition-colors ${
+              dragOver ? 'border-accent bg-accent/10' : 'border-edge-strong hover:border-accent/60 hover:bg-hover/40'
+            }`}
+            onClick={onPick}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes('Files')) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+              setDragOver(true)
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              if (!e.dataTransfer.types.includes('Files')) return
+              e.preventDefault()
+              setDragOver(false)
+              const file = e.dataTransfer.files[0]
+              if (file) onDropFile(file)
+            }}
+          >
+            <span className="text-accent shrink-0">
+              <SetIcon id="upload" size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="text-content block text-xs font-medium">Thêm nhân vật từ file VRM</span>
+              <span className="text-subtle block text-[11px]">Kéo thả file vào đây hoặc bấm để chọn</span>
+            </span>
+            <span className="bg-accent/20 text-accent shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+              .vrm
+            </span>
+          </button>
+        </SettingsGroup>
+      )}
 
       {/**
        * Bảng tra thao tác — thay cho tooltip dài.
@@ -2077,36 +2077,38 @@ function VrmControls({
        * có MỘT chỗ tra được. Trước đây nhét hết vào `title` của khung nhân vật: Windows vẽ ra một
        * dải chữ chạy gần hết màn hình, tự hiện mỗi lần rê chuột và che mất chính nhân vật.
        */}
-      <SettingsGroup title="🖱 Thao tác">
+      <SettingsGroup title="Thao tác" icon="mouse" grow>
         <SettingsToggle
           label="Click xuyên qua"
-          checked={settings.clickThrough}
+          description="Bấm, cuộn, kéo đều xuống app phía sau"
           title="Bấm, cuộn, kéo trên người trợ lý ảo đều xuống app phía sau; rê chuột vào thì trợ lý ảo mờ đi để đọc được chữ bên dưới. Giữ Ctrl + chuột phải lên người để mở menu"
+          icon="mouse"
+          checked={settings.clickThrough}
           onChange={(v) => onPatch({ clickThrough: v })}
         />
-        <div className="text-subtle space-y-1 text-[11px]">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-1 text-[11px]">
           {/* Đang bật thì chỉ liệt kê thứ CÒN dùng được — để nguyên bảy dòng cũ là bảng tra nói dối:
               click, kéo, nhấn giữ lúc này đều rơi xuống app phía sau */}
-          {(settings.clickThrough
-            ? [
-                ['Rê chuột vào', 'mờ đi, đọc được chữ phía sau'],
-                ['Click, cuộn, kéo', 'xuống app phía sau'],
-                ['Ctrl + chuột phải', 'mở menu']
-              ]
-            : [
-                ['Click', 'trợ lý ảo phản ứng'],
-                ['Nhấn giữ', 'mở khung chat'],
-                ['Kéo', 'níu — thả ra bật về'],
-                ['Ctrl + kéo', 'di chuyển'],
-                ['Shift + kéo', 'xoay người'],
-                ['Ctrl + lăn', 'to / nhỏ'],
-                ['Chuột phải', 'mở menu']
-              ]
-          ).map(([k, v]) => (
-            <div key={k} className="flex gap-2">
-              <span className="text-content w-24 shrink-0 font-medium">{k}</span>
-              <span className="min-w-0 flex-1">{v}</span>
-            </div>
+          {(settings.clickThrough ? GESTURES_CLICK_THROUGH : GESTURES).map((g) => (
+            <Fragment key={g.act + (g.key ?? '')}>
+              <span className="text-content flex items-center gap-1.5 font-medium whitespace-nowrap">
+                <span className="text-subtle">
+                  <SetIcon id="mouse" size={14} />
+                </span>
+                {g.key && (
+                  <>
+                    <kbd className="border-edge-strong bg-app/60 rounded border px-1.5 py-px font-sans text-[10px]">
+                      {g.key}
+                    </kbd>
+                    <span className="text-subtle">+</span>
+                  </>
+                )}
+                {g.act}
+              </span>
+              <span className="text-subtle min-w-0 truncate text-right" title={g.desc}>
+                {g.desc}
+              </span>
+            </Fragment>
           ))}
         </div>
       </SettingsGroup>
@@ -2114,170 +2116,84 @@ function VrmControls({
   )
 
   /**
-   * Phần NHÂN VẬT + CHUYỂN ĐỘNG.
+   * "Tắt trợ lý ảo" — mép phải thanh chân.
    *
-   * Mọi thứ về "ai đang đứng đó" gom vào MỘT nhóm: thông tin model, đổi/bỏ model, thêm từ file,
-   * tải nhân vật có sẵn. Trước đây nút thêm-từ-file nằm ở thanh chân với tên "Chọn model khác",
-   * cạnh nút "Tắt trợ lý ảo" — vừa xa ô chọn model, vừa nghe như đổi sang model khác trong danh
-   * sách (việc của ô chọn) chứ không phải thêm một file mới.
-   *
-   * Danh sách clip **giãn kín phần còn lại của cột** (`grow`): để `max-h` cố định thì cột này dừng
-   * ở lưng chừng với một khung cuộn bé tí, trong khi cột bên kia đầy — user nói "không hài hoà".
-   */
-  const right = (
-    <>
-      {active && (
-        <SettingsGroup title="🧑‍🎤 Nhân vật">
-          <ModelInfo model={active} open />
-          {/* Ô chọn chỉ có nghĩa khi có từ 2 model — một model thì nó là dropdown một dòng */}
-          {models.length > 1 && (
-            <div className="flex gap-1">
-              <select
-                className="bg-elevated border-edge min-w-0 flex-1 rounded border px-2 py-1 text-xs"
-                value={active.id}
-                onChange={(e) => onPatch({ activeId: e.target.value })}
-              >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                    {m.missing ? ' (mất file)' : ''}
-                  </option>
-                ))}
-              </select>
-              {/* Xoá model ĐANG CHỌN: `<select>` gốc không gắn được nút cho từng dòng.
-                  Bảng chuột-phải (`VrmSidePanel`) thì xoá được bất kỳ dòng nào. */}
-              <button
-                className="border-edge text-subtle hover:text-danger hover:border-danger rounded border px-2 py-1 text-xs"
-                title={`Bỏ "${active.label}" khỏi danh sách (không xoá file gốc)`}
-                onClick={() => onRemoveModel(active.id)}
-              >
-                🗑
-              </button>
-            </div>
-          )}
-          {/* Nhân vật có sẵn chưa tải — tự biến mất khi đã tải hết */}
-          <SampleDownload onDownloaded={onDownloaded} models={models} compact />
-          <button
-            className="border-edge text-subtle hover:bg-elevated hover:text-content rounded border border-dashed px-2 py-1.5 text-xs"
-            title="Chọn một file .vrm trong máy để thêm vào danh sách nhân vật"
-            onClick={onPick}
-          >
-            ＋ Thêm nhân vật từ file .vrm
-          </button>
-        </SettingsGroup>
-      )}
-
-      <SettingsGroup title="🎬 Chuyển động" grow={inFrame}>
-        {builtinList.length > 0 ? (
-          <>
-            <span className="text-subtle text-[11px]">Bấm tên để xem thử · ô bên phải chọn lúc nào tự chạy</span>
-            <div
-              className={`flex flex-col gap-0.5 overflow-y-auto overscroll-contain ${
-                inFrame ? 'min-h-24 flex-1' : 'max-h-40'
-              }`}
-            >
-              {builtinList.map((c) => {
-                const over = builtinRoles[c.id]
-                return (
-                  <div key={c.id} className="flex items-center gap-1">
-                    <button
-                      className={`hover:bg-elevated min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-[11px] ${
-                        motion.playing === c.id ? 'bg-accent/20 text-accent' : 'text-content'
-                      }`}
-                      title={`Phát thử ${c.label}`}
-                      onClick={() => motion.playById(c.id)}
-                    >
-                      {c.label}
-                      {c.locomotion && <span className="text-subtle ml-1">›</span>}
-                    </button>
-                    {/**
-                     * Để trống = **theo mặc định** — nhãn rỗng phải nói rõ mặc định là gì.
-                     * Muốn tắt hẳn hành vi tự chạy thì chọn "— chỉ khi bấm —".
-                     */}
-                    <select
-                      className={`bg-elevated border-edge w-28 shrink-0 rounded border px-1 py-0.5 text-[10px] ${
-                        over ? 'text-accent' : 'text-subtle'
-                      }`}
-                      value={over ?? ''}
-                      title={
-                        over
-                          ? `Đã đổi — mặc định là "${roleLabel(c.role)}". Chọn dòng đầu để về mặc định.`
-                          : `Theo mặc định: ${roleLabel(c.role)}`
-                      }
-                      onChange={(e) => onSetBuiltinRole(c.id, (e.target.value || null) as VrmMotionRole | null)}
-                    >
-                      <option value="">↺ {roleLabel(c.role)}</option>
-                      {VRM_ROLE_LABELS.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          {r.label}
-                        </option>
-                      ))}
-                      <option value="manual">— chỉ khi bấm —</option>
-                    </select>
-                  </div>
-                )
-              })}
-            </div>
-          </>
-        ) : (
-          /**
-           * Chưa có clip nào — đừng để nhóm trống trơn: không có bộ này thì nhân vật không đi dạo,
-           * không phản ứng, và user không có cách nào biết còn thiếu một bước.
-           */
-          <div className="flex flex-col gap-2">
-            <span className="text-subtle text-[11px] leading-relaxed">
-              Chưa tải bộ chuyển động — thiếu nó thì trợ lý ảo không đi dạo và không phản ứng khi có việc.
-            </span>
-            <button
-              className="border-edge hover:bg-elevated rounded border px-2 py-1.5 text-xs disabled:opacity-50"
-              disabled={motion.downloading}
-              onClick={() => void motion.download()}
-            >
-              {motion.downloading ? 'Đang tải…' : '⬇ Tải bộ chuyển động'}
-            </button>
-          </div>
-        )}
-      </SettingsGroup>
-    </>
-  )
-
-  /**
-   * Thanh CHÂN — nút hành động luôn nhìn thấy dù cột có cuộn.
-   *
-   * Chỉ còn "Tắt trợ lý ảo": thêm-nhân-vật-từ-file đã về nhóm Nhân vật, cạnh ô chọn model.
+   * Chuyển từ menu vòng tròn về ĐÂY: ở vòng tròn nó nằm ngay cạnh các mục hay dùng nên rất dễ bấm
+   * nhầm, mà bấm nhầm là mất luôn nhân vật. Việc "tắt" là việc làm một lần, hợp với chỗ cài đặt.
    *
    * `only === undefined` (panel nhỏ, không có khung cài đặt) thì KHÔNG có chỗ cho thanh chân —
    * nơi gọi tự nối `footer` vào cuối nội dung, xem nhánh cuối hàm.
    */
   const footer = (
-    /**
-     * "Tắt nhân vật" chuyển từ menu vòng tròn về ĐÂY.
-     *
-     * Ở vòng tròn nó nằm ngay cạnh các mục hay dùng (biểu cảm, trang phục, công cụ) nên rất
-     * dễ bấm nhầm, mà bấm nhầm là mất luôn nhân vật — phải đi mở lại từ sidebar. Việc
-     * "tắt" là việc làm một lần, hợp với chỗ cài đặt hơn là chỗ thao tác hằng ngày.
-     */
     <button
-      className="border-edge text-subtle hover:text-danger hover:border-danger rounded border px-2.5 py-1.5 text-xs"
+      className="bg-accent flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-md hover:opacity-90"
       onClick={onCloseCharacter}
     >
-      ✕ Tắt trợ lý ảo
+      <SetIcon id="power" size={14} />
+      Tắt trợ lý ảo
+    </button>
+  )
+
+  /**
+   * "Khôi phục mặc định": mọi công tắc, FPS, cỡ, góc và vị trí về như lúc mới cài. GIỮ nhân vật
+   * đang chọn — đổi cài đặt không phải là đổi người. Mờ đi khi mọi thứ đã ở mặc định, để bấm vào
+   * không phải là một cú bấm không làm gì.
+   */
+  const { activeId: _keepActive, ...defaults } = DEFAULT_VRM_SETTINGS
+  const atDefaults = (Object.keys(defaults) as Array<keyof typeof defaults>).every((k) => settings[k] === defaults[k])
+  const reset = (
+    <button
+      className="border-edge text-muted hover:bg-hover hover:text-content flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs disabled:opacity-40"
+      title="Đưa mọi cài đặt của trợ lý ảo về mặc định (giữ nhân vật đang chọn)"
+      disabled={atDefaults}
+      onClick={() => onPatch(defaults)}
+    >
+      <SetIcon id="reset" size={14} />
+      Khôi phục mặc định
     </button>
   )
 
   if (only === 'left') return left
   if (only === 'right') return right
   if (only === 'footer') return footer
+  if (only === 'reset') return reset
   // Chế độ panel NHỎ (có khung, không phải bảng cài đặt lớn): xếp chồng, `footer` nối vào cuối vì
   // ở đây không có thanh chân riêng
   return (
     <div className="flex flex-col gap-3">
       {right}
       {left}
-      <div className="border-edge flex items-center gap-2 border-t pt-2">{footer}</div>
+      <div className="border-edge flex items-center gap-2 border-t pt-2">
+        {reset}
+        <div className="flex-1" />
+        {footer}
+      </div>
     </div>
   )
 }
+
+/** Một dòng bảng tra thao tác: phím giữ (nếu có) + thao tác chuột → việc xảy ra. */
+interface Gesture {
+  readonly key?: string
+  readonly act: string
+  readonly desc: string
+}
+
+const GESTURES: readonly Gesture[] = [
+  { act: 'Click', desc: 'trợ lý ảo phản ứng' },
+  { act: 'Nhấn giữ', desc: 'mở khung chat' },
+  { act: 'Kéo', desc: 'níu, thả ra là bật về' },
+  { key: 'Ctrl', act: 'kéo', desc: 'di chuyển' },
+  { key: 'Shift', act: 'kéo', desc: 'xoay người' },
+  { key: 'Ctrl', act: 'lăn chuột', desc: 'to / nhỏ' },
+  { act: 'Chuột phải', desc: 'mở menu' }
+]
+
+const GESTURES_CLICK_THROUGH: readonly Gesture[] = [
+  { act: 'Rê chuột vào', desc: 'mờ đi, đọc được chữ phía sau' },
+  { act: 'Click, cuộn, kéo', desc: 'xuống app phía sau' },
+  { key: 'Ctrl', act: 'chuột phải', desc: 'mở menu' }
+]
 
 /**
  * Khối tải model mẫu — dùng ở **hai** chỗ: màn hình mời chọn (chưa có model nào) và bảng cài đặt
@@ -2542,33 +2458,49 @@ function StartScreen({
  * mình đang dùng model tác giả cấm dùng thương mại. `<details>` giữ đúng cân bằng đó, và là thẻ
  * HTML sẵn có nên có bàn phím + đọc màn hình miễn phí.
  */
-function ModelInfo({ model, open }: { readonly model: VrmModelDto; readonly open?: boolean }) {
+/**
+ * Thẻ thông tin model: ô chữ cái đầu, tên, chuẩn VRM · dung lượng · tác giả, rồi (khi mở chi
+ * tiết) quyền dùng thương mại + giấy phép.
+ *
+ * Ô vuông là chữ cái đầu chứ không phải ảnh đại diện: file VRM có mang ảnh đại diện, nhưng app
+ * chưa đọc nó ra — đọc phải giải ảnh trong file `.vrm` (có model 40+ MB) chỉ để vẽ một ô 56px.
+ */
+function ModelCard({ model, details }: { readonly model: VrmModelDto; readonly details: boolean }) {
   const mb = (model.sizeBytes / 1024 / 1024).toFixed(1)
+  const initial = (model.label.trim()[0] ?? '?').toUpperCase()
   return (
-    <details className="group" open={open}>
-      <summary className="flex cursor-pointer list-none items-center gap-1.5">
-        <span className="text-content min-w-0 flex-1 truncate text-xs font-medium" title={model.path}>
-          {model.label}
-        </span>
-        <span className="text-subtle shrink-0 text-[10px] group-open:hidden">Chi tiết ▾</span>
-        <span className="text-subtle hidden shrink-0 text-[10px] group-open:inline">Thu gọn ▴</span>
-      </summary>
+    <div className="flex min-w-0 items-center gap-3">
+      <div
+        aria-hidden
+        className="border-accent/40 text-accent flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border text-2xl font-bold"
+        style={{
+          background:
+            'linear-gradient(135deg, color-mix(in srgb, var(--c-accent) 35%, transparent), color-mix(in srgb, var(--c-accent) 8%, transparent))'
+        }}
+      >
+        {initial}
+      </div>
       {/* `min-w-0` trên CHÍNH thẻ này, không chỉ trên dòng con: `truncate` chỉ cắt khi tổ tiên
           gần nhất cho phép co lại. Thiếu nó thì URL giấy phép (dài 200+ ký tự, có model dùng
           chuỗi query kể hết mọi quyền) đẩy cả cột rộng ra và trải ngang màn hình — user chụp được. */}
-      <div className="text-subtle mt-1 min-w-0 space-y-0.5 text-[11px]">
+      <div className="text-subtle min-w-0 flex-1 space-y-0.5 text-[11px]">
+        <div className="text-content truncate text-sm font-semibold" title={model.path}>
+          {model.label}
+        </div>
         <div className="truncate" title={`VRM ${model.spec} · ${mb} MB${model.meta.author ? ` · ${model.meta.author}` : ''}`}>
           VRM {model.spec} · {mb} MB
           {model.meta.author ? ` · ${model.meta.author}` : ''}
         </div>
-        {model.meta.commercialUse && <div className="truncate">Dùng thương mại: {model.meta.commercialUse}</div>}
-        {model.meta.licenseUrl && (
+        {details && model.meta.commercialUse && (
+          <div className="truncate">Dùng thương mại: {model.meta.commercialUse}</div>
+        )}
+        {details && model.meta.licenseUrl && (
           <div className="truncate" title={model.meta.licenseUrl}>
             Giấy phép: {model.meta.licenseUrl}
           </div>
         )}
       </div>
-    </details>
+    </div>
   )
 }
 
@@ -2586,111 +2518,6 @@ function pickError(reason: string, detail?: string): string {
     default:
       return `Không thêm được model${detail ? `: ${detail}` : ''}`
   }
-}
-
-/**
- * Bảng 🎬 Chuyển động — chọn một clip `.vrma` cho nhân vật diễn.
- *
- * Clip **tải theo yêu cầu**, không nằm trong bản cài: 13 clip ~4 MB, phần lớn user không bao giờ
- * mở bảng này. Chưa tải thì bảng chỉ có một nút tải cả bộ.
- *
- * Clip chọn tay **lặp mãi** cho tới khi bấm Dừng, khác hẳn clip tự chạy theo trạng thái (chạy một
- * lần rồi trả quyền lại cho chuyển động tự sinh). Ở đây user đang chủ động xem, nên dừng là việc
- * của họ.
- */
-function VrmMotionPanel({
-  motion,
-  anchor,
-  onClose,
-  onSpeak
-}: {
-  readonly motion: VrmMotionApi
-  readonly anchor: { left: number; top: number; width: number; height: number }
-  readonly onClose: () => void
-  readonly onSpeak: (text: string) => void
-}) {
-  const mb = (motionPackBytes() / 1024 / 1024).toFixed(1)
-  const have = motion.installed.length > 0
-  /**
-   * Clip có trong danh mục mà chưa có trên máy. Danh mục LỚN LÊN theo phiên bản app (v0.5.0 thêm
-   * clip riêng của dự án), nên người đã tải bộ cũ cần một đường lấy phần mới — chỉ hiện nút tải khi
-   * chưa có clip nào thì họ kẹt mãi với các dòng mờ "chưa tải được", và vai nào vừa đổi sang clip
-   * mới sẽ im lặng không chạy gì.
-   */
-  const missing = motion.clips.filter((c) => !motion.installed.includes(c.id)).length
-
-  return (
-    <VrmMiniPanel title="Chuyển động" anchor={anchor} onClose={onClose}>
-      {!have ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-subtle text-[11px] leading-relaxed">
-            {motion.clips.length} chuyển động — tải một lần rồi dùng mãi.
-          </p>
-          <button
-            className="border-edge hover:bg-elevated rounded border px-3 py-1.5 text-xs disabled:opacity-50"
-            disabled={motion.downloading}
-            onClick={() => {
-              void motion.download().then((ok) => {
-                if (ok) onSpeak('Onii~ em học được vài động tác mới rồi nè~ 🎬')
-              })
-            }}
-          >
-            {motion.downloading ? 'Đang tải…' : `⬇ Tải bộ chuyển động (${mb} MB)`}
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1">
-          {motion.playing && (
-            <button
-              className="border-edge-strong bg-input hover:bg-hover mb-1 rounded border px-2 py-1 text-xs"
-              onClick={motion.stop}
-            >
-              ■ Dừng, về bình thường
-            </button>
-          )}
-          {missing > 0 && (
-            <button
-              className="border-edge hover:bg-elevated mb-1 rounded border px-2 py-1 text-xs disabled:opacity-50"
-              disabled={motion.downloading}
-              onClick={() => void motion.download()}
-            >
-              {motion.downloading ? 'Đang tải…' : `⬇ Tải ${missing} clip còn thiếu`}
-            </button>
-          )}
-          <div className="max-h-56 space-y-0.5 overflow-y-auto">
-            {motion.clips.map((c) => {
-              const ready = motion.installed.includes(c.id)
-              const on = motion.playing === c.id
-              return (
-                <button
-                  key={c.id}
-                  disabled={!ready}
-                  title={
-                    ready
-                      ? `${c.durationSec.toFixed(1)}s · ${c.author} · ${c.license}`
-                      : 'Chưa tải được clip này'
-                  }
-                  onClick={() => motion.playById(c.id)}
-                  className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] disabled:opacity-40 ${
-                    on ? 'bg-accent/30 text-content' : 'text-subtle hover:bg-base/60 hover:text-content'
-                  }`}
-                >
-                  <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                  {/* Clip di chuyển: nhân vật rời khỏi chỗ đứng, nên báo trước chứ đừng để user
-                      bấm rồi mới thấy nhân vật trôi ra khỏi khung */}
-                  {c.locomotion && <span title="Trợ lý ảo sẽ di chuyển khỏi chỗ đứng">🚶</span>}
-                  <span className="shrink-0 tabular-nums opacity-60">{c.durationSec.toFixed(0)}s</span>
-                </button>
-              )
-            })}
-          </div>
-          <p className="text-subtle mt-1 text-[10px] leading-relaxed">
-            Rê chuột lên từng clip để xem tác giả và giấy phép
-          </p>
-        </div>
-      )}
-    </VrmMiniPanel>
-  )
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   filterHosts,
   groupHostSections,
@@ -7,6 +7,7 @@ import {
   visibleSidebarBlocks,
   type GroupDto,
   type HostDto,
+  type HostProtocol,
   type SidebarBlockId
 } from '@infra/shared'
 import { useDataStore } from '../stores/data'
@@ -27,15 +28,16 @@ import {
   ChevronsIcon,
   CopyIcon,
   FolderIcon,
-  GearIcon,
   GroupFolderIcon,
   HostGlyph,
+  NavGlyph,
   NoteIcon,
   SearchIcon,
   PencilIcon,
   SplitIcon,
   StarIcon
 } from './icons'
+import { MenuRow } from './pageParts'
 import { GroupEditorModal } from './GroupEditorModal'
 import { HostEditorModal } from './HostEditorModal'
 import { NotesModal } from './NotesModal'
@@ -43,6 +45,43 @@ import { Button, ConfirmModal } from './ui'
 import { useT, type I18nKey } from '../i18n'
 
 const QUICK_PATTERN = /^[^@\s]+@[^@\s]+$/
+const QUICK_PORT_PATTERN = /^[^@\s]+@.+:\d+$/
+
+/** Khu nút "Thêm / Nhập / Xuất / Quét mạng" đầu cột đang gập (nhớ qua localStorage). */
+const ACTIONS_KEY = 'infra.sidebar.actionsCollapsed'
+
+/** Menu ▾ cạnh "Thêm máy chủ": mở hộp thêm host với giao thức chọn sẵn. */
+const ADD_TYPES: readonly { protocol: HostProtocol; labelKey: I18nKey; glyph: string }[] = [
+  { protocol: 'ssh', labelKey: 'sidebar.addSsh', glyph: 'snippets' },
+  { protocol: 'rdp', labelKey: 'sidebar.addRdp', glyph: 'windows' },
+  { protocol: 'vnc', labelKey: 'sidebar.addVnc', glyph: 'monitor' },
+  { protocol: 'telnet', labelKey: 'sidebar.addTelnet', glyph: 'snippets' },
+  { protocol: 'serial', labelKey: 'sidebar.addSerial', glyph: 'mcp' }
+]
+
+/**
+ * Đóng một menu nổi khi bấm ra ngoài hoặc Esc. Nhận NHIỀU vùng: nút mở và menu không phải lúc nào
+ * cũng chung một cha (menu Nhập rộng bằng cả hàng nút, còn nút chỉ là một ô) — bấm vào nút mở
+ * không được tính là "bấm ra ngoài", nếu không nút sẽ đóng rồi mở lại menu ngay.
+ */
+function useDismiss(refs: readonly RefObject<HTMLElement | null>[], open: boolean, close: () => void): void {
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent): void => {
+      if (refs.some((r) => r.current?.contains(e.target as Node))) return
+      close()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  })
+}
 
 /**
  * Số dòng "Kết nối gần đây". Trước là 8, nhưng lúc đó mục này còn lặp lại cả host đã lưu;
@@ -53,7 +92,7 @@ const RECENT_LIMIT = 4
 // Modal toàn cục (bulk/monitor/ai…) chuyển sang useUiStore — App là nơi mount duy nhất.
 // Sidebar chỉ giữ editor host/group (cần props).
 type OpenModal =
-  | { kind: 'host'; host: HostDto | null; duplicate?: boolean }
+  | { kind: 'host'; host: HostDto | null; duplicate?: boolean; protocol?: HostProtocol }
   | { kind: 'group'; group: GroupDto | null }
   | { kind: 'notes'; host: HostDto }
   | null
@@ -86,6 +125,25 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
   /** Group đang mở menu `⋯` — chỉ MỘT cái mở tại một thời điểm (id, hoặc `__ungrouped__`). */
   const [groupMenuId, setGroupMenuId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const [actionsCollapsed, setActionsCollapsed] = useState(() => localStorage.getItem(ACTIONS_KEY) === '1')
+  const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const addRef = useRef<HTMLDivElement>(null)
+  const importBtnRef = useRef<HTMLButtonElement>(null)
+  const importMenuRef = useRef<HTMLDivElement>(null)
+  const quickBtnRef = useRef<HTMLButtonElement>(null)
+  const quickBoxRef = useRef<HTMLDivElement>(null)
+  useDismiss([addRef], addMenuOpen, () => setAddMenuOpen(false))
+  useDismiss([importBtnRef, importMenuRef], importOpen, () => setImportOpen(false))
+  useDismiss([quickBtnRef, quickBoxRef], quickOpen, () => setQuickOpen(false))
+
+  const toggleActions = (): void => {
+    setActionsCollapsed((v) => {
+      localStorage.setItem(ACTIONS_KEY, v ? '0' : '1')
+      return !v
+    })
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -96,7 +154,7 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
     return () => window.removeEventListener('mousedown', onClickOutside)
   }, [menuOpen])
 
-  const isQuick = QUICK_PATTERN.test(query.trim()) || /^[^@\s]+@.+:\d+$/.test(query.trim())
+  const isQuick = QUICK_PATTERN.test(query.trim()) || QUICK_PORT_PATTERN.test(query.trim())
 
   const filtered = useMemo(() => filterHosts(hosts, query), [hosts, query])
 
@@ -203,13 +261,138 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
             // dung → khu danh sách bên dưới (`flex-1 overflow-y-auto`) không có trần nào để cuộn,
             // nên fleet nhiều host thì các host cuối TRÀN ra khỏi panel và không cách nào tới được.
             // Nhánh không-fluid không cần vì nó là con trực tiếp của `flex min-h-0 flex-1` ở App.
-            'flex h-full min-h-0 w-full min-w-0 flex-1 flex-col select-none'
-          : 'ui-sidebar border-edge bg-panel flex w-60 shrink-0 flex-col border-r select-none'
+            '@container flex h-full min-h-0 w-full min-w-0 flex-1 flex-col select-none'
+          : 'ui-sidebar @container border-edge bg-panel flex w-60 shrink-0 flex-col border-r select-none'
       }
     >
-      <div className="shrink-0 p-2">
-        <div className="flex items-center gap-1">
-          <label className="ui-field border-edge bg-input/80 focus-within:border-accent text-subtle flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 py-1.5">
+      <div className="shrink-0 px-2.5 pt-2.5 pb-2">
+        {/* ── Khu "Quản lý máy chủ": tiêu đề + nút Thêm ở ĐẦU cột cho dễ thấy (trước nằm lẫn ở
+            hàng nút đáy), rồi Nhập / Xuất / Quét mạng. Gập được bằng ^ khi chỉ cần danh sách. */}
+        <div className="flex items-center gap-2 px-0.5">
+          <span className="text-accent shrink-0">
+            <NavGlyph id="hosts" size={18} />
+          </span>
+          <span className="text-content min-w-0 flex-1 truncate text-[13px] font-semibold">{t('sidebar.manageTitle')}</span>
+          <button
+            className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded-md p-1 leading-none"
+            title={actionsCollapsed ? t('sidebar.manageShow') : t('sidebar.manageHide')}
+            aria-label={actionsCollapsed ? t('sidebar.manageShow') : t('sidebar.manageHide')}
+            aria-expanded={!actionsCollapsed}
+            onClick={toggleActions}
+          >
+            <NavGlyph id={actionsCollapsed ? 'chevronDown' : 'chevronUp'} size={14} />
+          </button>
+          {/* Trong panel Workbench thì « nằm ở dòng thương hiệu phía trên — không lặp lại ở đây */}
+          {!fluid && (
+            <button
+              className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded px-1 py-1 text-sm leading-none"
+              title={`${t('sidebar.collapse')} (Ctrl+Shift+H)`}
+              aria-label={t('sidebar.collapse')}
+              onClick={toggleSidebar}
+            >
+              «
+            </button>
+          )}
+        </div>
+
+        {!actionsCollapsed && (
+          <div className="mt-2.5 space-y-2">
+            {/* Nút tách đôi: phần lớn = thêm host SSH (việc hay làm nhất), ▾ = chọn loại khác / nhóm */}
+            <div ref={addRef} className="relative flex">
+              <button
+                className="bg-accent hover:bg-accent-hover flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-lg py-2 text-xs font-semibold text-white"
+                style={{ boxShadow: '0 0 14px color-mix(in srgb, var(--c-accent) 40%, transparent)' }}
+                onClick={() => setModal({ kind: 'host', host: null })}
+              >
+                <NavGlyph id="plus" size={14} />
+                <span className="truncate">{t('sidebar.addHostBig')}</span>
+              </button>
+              <button
+                className={`bg-accent hover:bg-accent-hover shrink-0 rounded-r-lg border-l border-white/25 px-2.5 text-white ${
+                  addMenuOpen ? 'bg-accent-hover' : ''
+                }`}
+                title={t('sidebar.addMore')}
+                aria-label={t('sidebar.addMore')}
+                aria-haspopup="menu"
+                aria-expanded={addMenuOpen}
+                onClick={() => setAddMenuOpen((v) => !v)}
+              >
+                <NavGlyph id="chevronDown" size={14} />
+              </button>
+              {addMenuOpen && (
+                <div role="menu" className="border-edge bg-panel absolute inset-x-0 top-full z-40 mt-1 rounded-lg border p-1 shadow-xl">
+                  {ADD_TYPES.map((a) => (
+                    <MenuRow
+                      key={a.protocol}
+                      icon={<NavGlyph id={a.glyph} size={15} />}
+                      label={t(a.labelKey)}
+                      onClick={() => {
+                        setAddMenuOpen(false)
+                        setModal({ kind: 'host', host: null, protocol: a.protocol })
+                      }}
+                    />
+                  ))}
+                  <div className="border-edge my-1 border-t" />
+                  <MenuRow
+                    icon={<GroupFolderIcon />}
+                    label={t('sidebar.addGroup')}
+                    onClick={() => {
+                      setAddMenuOpen(false)
+                      setModal({ kind: 'group', group: null })
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="relative grid grid-cols-3 gap-1.5">
+              <SideAction
+                ref={importBtnRef}
+                glyph="import"
+                label={t('sidebar.import')}
+                title={t('sidebar.importTip')}
+                active={importOpen}
+                onClick={() => setImportOpen((v) => !v)}
+              />
+              <SideAction glyph="export" label={t('sidebar.export')} title={t('features.dExport')} onClick={() => openAppModal('export-hosts')} />
+              <SideAction glyph="scan" label={t('sidebar.scan')} title={t('sidebar.scanTip')} onClick={() => useUiStore.getState().openNetTool('scan')} />
+              {/* Menu Nhập rộng bằng cả hàng (ô nút chỉ 1/3 — tên nguồn dài sẽ bị cắt) */}
+              {importOpen && (
+                <div ref={importMenuRef} role="menu" className="border-edge bg-panel absolute inset-x-0 top-full z-40 mt-1 rounded-lg border p-1 shadow-xl">
+                  <MenuRow
+                    icon={<NavGlyph id="snippets" size={15} />}
+                    label={t('sidebar.importSshConfig')}
+                    onClick={() => {
+                      setImportOpen(false)
+                      void runImport()
+                    }}
+                  />
+                  <MenuRow
+                    icon={<NavGlyph id="windows" size={15} />}
+                    label={t('sidebar.importClients')}
+                    onClick={() => {
+                      setImportOpen(false)
+                      openAppModal('client-import')
+                    }}
+                  />
+                  <MenuRow
+                    icon={<NavGlyph id="cloud" size={15} />}
+                    label={t('sidebar.importCloud')}
+                    onClick={() => {
+                      setImportOpen(false)
+                      openAppModal('do-import')
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Ô tìm: icon tuỳ chọn danh sách nằm TRONG ô (tách bằng vạch), như các điều khiển của
+            riêng danh sách — gập/mở tất cả nhóm và bố cục cột. */}
+        <div className="ui-field border-edge bg-input/80 focus-within:border-accent mt-2.5 flex items-center rounded-lg border">
+          <label className="text-subtle flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-2.5">
             <SearchIcon />
             <input
               value={query}
@@ -224,10 +407,9 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
               className="text-content placeholder-subtle w-full min-w-0 flex-1 bg-transparent text-xs outline-none"
             />
           </label>
-          {/* Gập/mở TẤT CẢ nhóm — nằm cạnh ô tìm chứ không chen giữa danh sách: hàng đầu là
-              nơi đặt điều khiển của cả cột, còn khu dưới thuộc về host. Chỉ hiện khi thật sự
-              có nhiều nhóm (dưới 3 thì gập tay nhanh hơn đi tìm nút), và ẩn khi đang tìm kiếm
-              vì lúc đó mọi nhóm mở hết bất chấp trạng thái gập → nút sẽ không có tác dụng thấy được. */}
+          {/* Gập/mở TẤT CẢ nhóm. Chỉ hiện khi thật sự có nhiều nhóm (dưới 3 thì gập tay nhanh hơn
+              đi tìm nút), và ẩn khi đang tìm kiếm vì lúc đó mọi nhóm mở hết bất chấp trạng thái
+              gập → nút sẽ không có tác dụng thấy được. */}
           {!searching && groupsWithHosts.length >= 3 && (
             <button
               className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded px-1 py-1 leading-none"
@@ -238,10 +420,10 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
               <ChevronsIcon collapsed={allCollapsed} />
             </button>
           )}
-          {/* Cấu hình BỐ CỤC cột (khối nào hiện, thứ tự ra sao) — cùng hàng với các điều khiển
-              khác của cả cột, không chen vào khu danh sách bên dưới. */}
+          <span className="bg-edge mx-0.5 h-4 w-px shrink-0" />
+          {/* Cấu hình BỐ CỤC cột (khối nào hiện, thứ tự ra sao) */}
           <button
-            className={`hover:bg-hover shrink-0 rounded px-1 py-1 leading-none ${
+            className={`hover:bg-hover mr-1 shrink-0 rounded px-1 py-1 leading-none ${
               layoutOpen ? 'text-accent' : 'text-subtle hover:text-content'
             }`}
             title={t('sidebar.layoutTitle')}
@@ -249,19 +431,8 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
             aria-expanded={layoutOpen}
             onClick={() => setLayoutOpen((v) => !v)}
           >
-            <GearIcon />
+            <NavGlyph id="sliders" size={15} />
           </button>
-          {/* Trong panel Workbench thì « nằm ở dòng thương hiệu phía trên — không lặp lại ở đây */}
-          {!fluid && (
-            <button
-              className="text-subtle hover:bg-hover hover:text-content shrink-0 rounded px-1 py-1 text-sm leading-none"
-              title={`${t('sidebar.collapse')} (Ctrl+Shift+H)`}
-              aria-label={t('sidebar.collapse')}
-              onClick={toggleSidebar}
-            >
-              «
-            </button>
-          )}
         </div>
         {layoutOpen && <SidebarLayoutPanel onClose={() => setLayoutOpen(false)} />}
         {isQuick && (
@@ -320,17 +491,47 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
       </div>
 
       <div className="border-edge relative flex shrink-0 gap-1.5 border-t p-2" ref={menuRef}>
-        <Button className="flex-1 !py-1 !text-xs" variant="primary" onClick={() => setModal({ kind: 'host', host: null })}>
-          {t('sidebar.addHost')}
-        </Button>
-        <Button className="flex-1 !py-1 !text-xs" onClick={() => openAppModal('keys')}>
-          {t('sidebar.keys')}
-        </Button>
+        {/* "Thêm host" đã lên đầu cột; chỗ này nhường cho Kết nối nhanh — trước chỉ có cách gõ
+            user@host vào ô tìm, một lối không ai đoán ra nếu không đọc hướng dẫn. */}
+        <button
+          ref={quickBtnRef}
+          className={`ui-btn border-edge-strong hover:bg-hover flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded border px-2 py-1 text-xs font-medium ${
+            quickOpen ? 'border-accent text-content' : 'text-muted'
+          }`}
+          aria-expanded={quickOpen}
+          onClick={() => setQuickOpen((v) => !v)}
+        >
+          <span className="text-warning shrink-0">
+            <NavGlyph id="bolt" size={13} />
+          </span>
+          <span className="truncate">{t('sidebar.quickConnect')}</span>
+        </button>
+        <button
+          className="ui-btn border-edge-strong text-muted hover:bg-hover flex min-w-0 shrink-0 items-center justify-center gap-1.5 rounded border px-2 py-1 text-xs font-medium @min-[290px]:flex-1"
+          onClick={() => openAppModal('keys')}
+          title={t('sidebar.keys')}
+        >
+          <NavGlyph id="keys" size={13} />
+          <span className="hidden truncate @min-[290px]:inline">{t('sidebar.keys')}</span>
+        </button>
         {/* Trợ giúp có nút riêng chứ không chỉ nằm trong ⋯: nó là thứ người ta tìm khi đang bí,
-            lúc đó bắt mở thêm một menu để tìm là sai. */}
-        <Button className="!px-2 !py-1 !text-xs" onClick={() => openAppModal('help')} title={t('help.title')}>
-          ⓘ
-        </Button>
+            lúc đó bắt mở thêm một menu để tìm là sai. Theme Workbench đã có ? trên thanh icon. */}
+        {!fluid && (
+          <Button className="!px-2 !py-1 !text-xs" onClick={() => openAppModal('help')} title={t('help.title')}>
+            ⓘ
+          </Button>
+        )}
+        {quickOpen && (
+          <QuickConnectBox
+            boxRef={quickBoxRef}
+            recent={recent.map((r) => ({ id: r.id, target: r.target, hostId: r.hostId ?? null }))}
+            onConnect={(target, hostId) => {
+              setQuickOpen(false)
+              if (hostId) void openSsh(hostId)
+              else void openQuick(target)
+            }}
+          />
+        )}
         <Button className="!px-2 !py-1 !text-xs" onClick={() => setMenuOpen((v) => !v)} title={t('sidebar.moreTools')}>
           ⋯
         </Button>
@@ -357,7 +558,12 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
       </div>
 
       {modal?.kind === 'host' && (
-        <HostEditorModal host={modal.host} duplicate={modal.duplicate} onClose={() => setModal(null)} />
+        <HostEditorModal
+          host={modal.host}
+          duplicate={modal.duplicate}
+          defaultProtocol={modal.protocol}
+          onClose={() => setModal(null)}
+        />
       )}
       {modal?.kind === 'group' && <GroupEditorModal group={modal.group} onClose={() => setModal(null)} />}
       {modal?.kind === 'notes' && (
@@ -401,10 +607,10 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
             {/* ⚠️ Header là <div> chứ KHÔNG phải <button>: nó đã chứa 3 nút con (mở nhóm/sửa/xoá)
                 và <button> lồng <button> là HTML không hợp lệ — trình duyệt tự gỡ lồng, mất nút
                 con. Phần bấm-để-gập là nút riêng chiếm khoảng tên. */}
-            <div className="group/header flex items-center px-1 py-1">
+            <div className="group/header hover:bg-hover/60 flex items-center gap-1 rounded-md px-1 py-1.5">
               {canCollapse ? (
                 <button
-                  className="hover:text-content flex min-w-0 flex-1 items-center gap-1 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                   onClick={() => toggleGroup(section.group!.id)}
                   title={collapsed ? t('sidebar.expandSection') : t('sidebar.collapseSection')}
                   aria-expanded={!collapsed}
@@ -412,25 +618,21 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
                   <Chevron open={!collapsed} />
                   {/* Thư mục tô màu nhận diện group (đặt trong group editor) */}
                   <GroupFolderIcon color={section.group?.color} />
-                  <span className="text-muted min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide uppercase">
+                  <span className="text-content min-w-0 flex-1 truncate text-[11.5px] font-semibold tracking-wide uppercase">
                     {section.group?.name}
                   </span>
-                  {/* Gập rồi thì số host là thứ duy nhất còn nói được "trong đây có gì" */}
-                  {collapsed && (
-                    <span className="border-edge bg-input/80 text-muted shrink-0 rounded-md border px-1.5 text-[10px] leading-4 tabular-nums">
-                      {section.hosts.length}
-                    </span>
-                  )}
+                  <CountBadge n={section.hosts.length} />
                 </button>
               ) : (
-                <>
-                  <span className="mr-1.5">
-                    <GroupFolderIcon color={section.group?.color} />
-                  </span>
-                  <span className="text-muted flex-1 truncate text-[11px] font-semibold tracking-wide uppercase">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  {/* Chỗ của mũi tên gập — mục "Khác" không gập được nhưng vẫn thẳng cột với nhóm */}
+                  <span className="w-[9px] shrink-0" />
+                  <GroupFolderIcon color={section.group?.color} />
+                  <span className="text-content min-w-0 flex-1 truncate text-[11.5px] font-semibold tracking-wide uppercase">
                     {section.group?.name ?? (groups.length > 0 ? t('sidebar.other') : t('sidebar.global'))}
                   </span>
-                </>
+                  <CountBadge n={section.hosts.length} />
+                </div>
               )}
               {/* Ba việc của group (mở cả nhóm / sửa / xoá) gom vào MỘT dấu `⋯`: ba icon hiện
                   lúc hover vừa chen với số host vừa bắt phải nhắm đúng một ô 11px, và cái nút
@@ -450,6 +652,7 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
                   hostCount={section.hosts.length}
                   onEdit={section.group ? () => setModal({ kind: 'group', group: section.group }) : undefined}
                   onDelete={section.group ? () => setDeletingGroup(section.group) : undefined}
+                  alwaysVisible
                 />
               )}
             </div>
@@ -539,7 +742,7 @@ function SidebarBlock({
   return (
     <div className="mb-2">
       <button
-        className={`ui-side-head flex w-full items-center gap-1 rounded-md px-1 py-1 text-left ${
+        className={`ui-side-head flex w-full items-center gap-1.5 rounded-md px-1 py-1.5 text-left ${
           meta.tinted ? 'hover:bg-warning/10' : 'hover:bg-hover'
         }`}
         onClick={onToggle}
@@ -547,16 +750,19 @@ function SidebarBlock({
         aria-expanded={!collapsed}
       >
         <Chevron open={!collapsed} />
+        {meta.tinted && (
+          <span className="text-warning shrink-0">
+            <StarIcon filled />
+          </span>
+        )}
         <span
-          className={`min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide uppercase ${
-            meta.tinted ? 'text-warning' : 'text-muted'
+          className={`min-w-0 flex-1 truncate text-[11.5px] font-semibold tracking-wide uppercase ${
+            meta.tinted ? 'text-warning' : 'text-content'
           }`}
         >
-          {meta.icon} {t(meta.titleKey)}
+          {meta.tinted ? t(meta.titleKey) : `${meta.icon} ${t(meta.titleKey)}`}
         </span>
-        {collapsed && count !== undefined && (
-          <span className={`shrink-0 text-[10px] ${meta.tinted ? 'text-warning/70' : 'text-subtle'}`}>{count}</span>
-        )}
+        {count !== undefined && <CountBadge n={count} tone={meta.tinted ? 'warning' : undefined} />}
       </button>
       {!collapsed && <TreeGuide color={meta.tinted ? 'var(--c-warning)' : null}>{children}</TreeGuide>}
     </div>
@@ -581,6 +787,130 @@ function TreeGuide({ color, children }: { readonly color: string | null; readonl
 
 function openAppModal(kind: AppModal): void {
   useUiStore.getState().setModal(kind)
+}
+
+/** Số mục trong ô viền nhỏ cạnh tên nhóm/khối — luôn hiện, gập hay mở đều đọc được "bao nhiêu". */
+function CountBadge({ n, tone }: { readonly n: number; readonly tone?: 'warning' }) {
+  return (
+    <span
+      className={`shrink-0 rounded-md border px-1.5 text-[10px] leading-4 font-medium tabular-nums ${
+        tone === 'warning' ? 'border-warning/40 bg-warning/10 text-warning' : 'border-edge bg-input/80 text-muted'
+      }`}
+    >
+      {n}
+    </span>
+  )
+}
+
+/** Một ô của hàng Nhập / Xuất / Quét mạng: icon nét + nhãn, viền mảnh. */
+function SideAction({
+  ref,
+  glyph,
+  label,
+  title,
+  active = false,
+  onClick
+}: {
+  readonly ref?: RefObject<HTMLButtonElement | null>
+  readonly glyph: string
+  readonly label: string
+  readonly title: string
+  readonly active?: boolean
+  readonly onClick: () => void
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      title={title}
+      aria-expanded={active || undefined}
+      onClick={onClick}
+      className={`hover:bg-hover hover:text-content flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-0.5 py-1.5 text-[10.5px] font-medium @min-[320px]:flex-row @min-[320px]:gap-1.5 @min-[320px]:px-1.5 @min-[320px]:text-[11px] ${
+        active ? 'border-accent text-content bg-accent/10' : 'border-edge-strong text-muted'
+      }`}
+    >
+      <span className="shrink-0">
+        <NavGlyph id={glyph} size={14} />
+      </span>
+      <span className="max-w-full truncate">{label}</span>
+    </button>
+  )
+}
+
+/**
+ * Hộp "Kết nối nhanh" mở lên trên hàng nút đáy: gõ user@host[:port] rồi Enter, hoặc bấm lại một
+ * đích quick-connect gần đây (chỉ những đích CHƯA lưu thành host — host đã lưu thì có sẵn ở danh
+ * sách). Không lưu gì: muốn giữ lại thì dùng "Thêm máy chủ".
+ */
+function QuickConnectBox({
+  boxRef,
+  recent,
+  onConnect
+}: {
+  readonly boxRef: RefObject<HTMLDivElement | null>
+  readonly recent: readonly { id: string; target: string; hostId: string | null }[]
+  readonly onConnect: (target: string, hostId: string | null) => void
+}) {
+  const t = useT()
+  const [value, setValue] = useState('')
+  const [tried, setTried] = useState(false)
+  const target = value.trim()
+  const valid = QUICK_PATTERN.test(target) || QUICK_PORT_PATTERN.test(target)
+  const submit = (): void => {
+    setTried(true)
+    if (valid) onConnect(target, null)
+  }
+  return (
+    <div
+      ref={boxRef}
+      className="border-edge bg-panel absolute inset-x-2 bottom-full z-40 mb-1.5 rounded-lg border p-2.5 shadow-xl"
+    >
+      <div className="text-content mb-0.5 flex items-center gap-1.5 text-xs font-semibold">
+        <span className="text-warning">
+          <NavGlyph id="bolt" size={13} />
+        </span>
+        {t('sidebar.quickConnect')}
+      </div>
+      <p className="text-subtle mb-2 text-[10.5px] leading-snug">{t('sidebar.quickConnectHint')}</p>
+      <div className="flex gap-1.5">
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submit()
+          }}
+          placeholder={t('sidebar.quickConnectPh')}
+          spellCheck={false}
+          className="ui-field border-edge bg-input/80 focus:border-accent text-content placeholder-subtle min-w-0 flex-1 rounded-md border px-2 py-1.5 font-mono text-[11px] outline-none"
+        />
+        <button
+          type="button"
+          disabled={!target}
+          onClick={submit}
+          className="bg-accent hover:bg-accent-hover shrink-0 rounded-md px-2.5 text-[11px] font-semibold text-white disabled:opacity-40"
+        >
+          {t('sidebar.quickConnectGo')}
+        </button>
+      </div>
+      {tried && target !== '' && !valid && <p className="text-warning mt-1.5 text-[10.5px]">{t('sidebar.quickConnectInvalid')}</p>}
+      {recent.length > 0 && (
+        <div className="border-edge mt-2 border-t pt-1.5">
+          <div className="text-subtle px-1 pb-1 text-[10px] font-semibold tracking-wide uppercase">{t('sidebar.recentUnsaved')}</div>
+          {recent.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => onConnect(r.target.replace(/:22$/, ''), r.hostId)}
+              className="text-muted hover:bg-hover hover:text-content block w-full truncate rounded px-1.5 py-1 text-left font-mono text-[11px]"
+            >
+              {r.target}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** Một dòng host trong sidebar (dùng chung cho mục Yêu thích lẫn các group). */
