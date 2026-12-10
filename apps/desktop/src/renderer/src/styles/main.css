@@ -1583,3 +1583,55 @@ body,
     animation: none;
   }
 }
+
+/* Vòng sáng dưới chân trợ lý ảo (VrmGroundRing). Chỉ transform/opacity → GPU ghép lớp, không vẽ lại. */
+.ui-vrm-ring-spin {
+  animation: ui-vrm-ring-spin 24s linear infinite;
+}
+.ui-vrm-ring-spin-rev {
+  animation: ui-vrm-ring-spin 36s linear infinite reverse;
+}
+.ui-vrm-ring-pulse {
+  opacity: 0;
+  animation: ui-vrm-ring-pulse 3s ease-out infinite;
+}
+.ui-vrm-ring-spark {
+  opacity: 0;
+  animation: ui-vrm-ring-spark 3.6s ease-out infinite;
+}
+@keyframes ui-vrm-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ui-vrm-ring-pulse {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 0;
+  }
+}
+@keyframes ui-vrm-ring-spark {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-46px) scale(1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-vrm-ring-spin,
+  .ui-vrm-ring-spin-rev,
+  .ui-vrm-ring-pulse,
+  .ui-vrm-ring-spark {
+    animation: none;
+  }
+}

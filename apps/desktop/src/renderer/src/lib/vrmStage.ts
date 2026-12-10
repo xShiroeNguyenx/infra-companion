@@ -289,6 +289,16 @@ export interface VrmStage {
    * hai ràng buộc căn khung (dọc hoặc ngang).
    */
   pxPerMeter(): number
+  /**
+   * Vòng tròn nằm trên sàn dưới chân, chiếu ra pixel CSS của canvas (gốc ở góc trên trái).
+   *
+   * `radiusFrac` = bán kính theo tỉ lệ bề ngang khung (`aspect × frameH`, đã gồm lề). Trả về tâm và
+   * hai bán trục của hình elip mà vòng tròn trên sàn hiện ra trên màn hình — tính từ camera thật,
+   * nên đúng độ dẹt ở mọi cỡ. Cho `VrmGroundRing` (DOM) đặt vòng sáng: không vẽ trong cảnh 3D
+   * vì khung chỉ chừa ~4% chiều cao dưới chân (mép trước vòng sẽ bị cắt), và vòng trong cảnh sẽ
+   * lọt vào phép đo bề ngang bằng alpha (`measureDrawn`).
+   */
+  groundEllipse(radiusFrac: number): { cx: number; cy: number; rx: number; ry: number }
   /** Dừng vòng lặp render và giải phóng toàn bộ tài nguyên GPU. */
   dispose(): void
 }
@@ -2131,6 +2141,20 @@ export async function createVrmStage(opts: VrmStageOptions, signal?: AbortSignal
     },
     gaitSpeed() {
       return gait
+    },
+    groundEllipse(radiusFrac) {
+      const w = renderer.domElement.clientWidth
+      const h = renderer.domElement.clientHeight
+      const r = radiusFrac * bbW
+      const px = (x: number, y: number, z: number): { x: number; y: number } => {
+        vHit.set(x, y, z).project(camera)
+        return { x: ((vHit.x + 1) / 2) * w, y: ((1 - vHit.y) / 2) * h }
+      }
+      const c = px(0, 0, 0)
+      const right = px(r, 0, 0)
+      const front = px(0, 0, r)
+      const back = px(0, 0, -r)
+      return { cx: c.x, cy: (front.y + back.y) / 2, rx: Math.abs(right.x - c.x), ry: Math.abs(front.y - back.y) / 2 }
     },
     pxPerMeter() {
       const h = renderer.domElement.clientHeight

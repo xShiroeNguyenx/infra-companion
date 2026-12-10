@@ -260,6 +260,13 @@ export interface VrmSettingsDto {
    * Mặc định tắt: bật lên là mọi thao tác chạm/níu/nhấn giữ đều ngừng — user phải tự chọn đánh đổi.
    */
   clickThrough: boolean
+  /**
+   * Vòng sáng dưới chân khi nhân vật đứng tự do trong app (không vẽ trong bảng cài đặt, chỗ đó đã
+   * có bệ sáng riêng). Vẽ bằng DOM sau canvas, không nằm trong cảnh 3D — xem `VrmGroundRing`.
+   *
+   * Mặc định bật: là thứ làm nhân vật trông "đứng trên nền" thay vì lơ lửng trên chữ của app.
+   */
+  groundRing: boolean
 }
 
 export const DEFAULT_VRM_SETTINGS: VrmSettingsDto = {
@@ -272,7 +279,8 @@ export const DEFAULT_VRM_SETTINGS: VrmSettingsDto = {
   posX: null,
   posY: null,
   desktopOverlay: true,
-  clickThrough: false
+  clickThrough: false,
+  groundRing: true
 }
 
 /** Đọc một toạ độ tỉ lệ đã lưu: phải là số trong [0,1], ngoài ra coi như chưa có. */

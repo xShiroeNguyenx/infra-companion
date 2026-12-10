@@ -2155,6 +2155,7 @@ export const vi = {
 
   // Trung tâm Trợ giúp (F1) — KHÔNG emoji ở help.title vì nơi gọi (tab/menu) đã tự thêm
   'help.title': 'Trợ giúp',
+  'help.subtitle': 'Hướng dẫn, thông tin và hỗ trợ cho Infra Companion',
   'help.tab.about': 'Giới thiệu',
   'help.tab.shortcuts': 'Phím tắt',
   'help.tab.whatsNew': 'Có gì mới',
@@ -5989,6 +5990,7 @@ export const en: Partial<Record<I18nKey, string>> = {
   'dashboard.sc.mouseTip': 'Tip: in the terminal, select then left-click = copy, right-click = paste.',
 
   'help.title': 'Help',
+  'help.subtitle': 'Guides, information and support for Infra Companion',
   'help.tab.about': 'About',
   'help.tab.shortcuts': 'Shortcuts',
   'help.tab.whatsNew': "What's new",
@@ -9799,6 +9801,7 @@ export const ja: Partial<Record<I18nKey, string>> = {
   'dashboard.sc.mouseTip': 'ヒント: ターミナルで選択して左クリック=コピー、右クリック=貼り付け。',
 
   'help.title': 'ヘルプ',
+  'help.subtitle': 'Infra Companion のガイド・情報・サポート',
   'help.tab.about': 'バージョン情報',
   'help.tab.shortcuts': 'ショートカット',
   'help.tab.whatsNew': '新着情報',

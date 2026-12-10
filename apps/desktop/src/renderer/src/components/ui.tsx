@@ -128,7 +128,10 @@ export function ModalOrPanel({
   children,
   onClose,
   headerExtra,
-  closeOnBackdrop = true
+  closeOnBackdrop = true,
+  header,
+  footer,
+  width
 }: {
   embedded?: boolean
   title: string
@@ -136,12 +139,33 @@ export function ModalOrPanel({
   onClose?: () => void
   headerExtra?: ReactNode
   closeOnBackdrop?: boolean
+  /** Như `Modal`. Ở dạng nhúng (tab), header và footer nằm trên/dưới vùng cuộn. */
+  header?: ReactNode
+  footer?: ReactNode
+  width?: string
 }) {
   // `@container`: danh sách bên trong tự xếp 2 cột khi vùng nhúng đủ rộng (`@3xl:grid-cols-2`) —
   // trang Navigator / tab công cụ thì 2 cột, panel phụ Workbench 200–520px thì vẫn 1 cột.
-  if (embedded) return <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
+  if (embedded) {
+    if (!header && !footer) return <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {header && <div className="border-edge relative isolate shrink-0 overflow-hidden border-b px-5 py-3">{header}</div>}
+        <div className="@container min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
+        {footer && <div className="border-edge shrink-0 border-t px-5 py-3">{footer}</div>}
+      </div>
+    )
+  }
   return (
-    <Modal title={title} onClose={onClose} headerExtra={headerExtra} closeOnBackdrop={closeOnBackdrop}>
+    <Modal
+      title={title}
+      onClose={onClose}
+      headerExtra={headerExtra}
+      closeOnBackdrop={closeOnBackdrop}
+      header={header}
+      footer={footer}
+      width={width}
+    >
       {children}
     </Modal>
   )

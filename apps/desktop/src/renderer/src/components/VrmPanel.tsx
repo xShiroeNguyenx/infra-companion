@@ -40,6 +40,7 @@ import {
   type VrmSettingsDto
 } from '@infra/shared'
 import { createVrmStage, type VrmStage } from '../lib/vrmStage'
+import { VrmGroundRing } from './VrmGroundRing'
 import { useDraggablePanel } from '../lib/useDraggablePanel'
 import { useVrmMotion, type VrmMotionApi } from '../lib/useVrmMotion'
 import { useVrmStroll } from '../lib/useVrmStroll'
@@ -95,6 +96,8 @@ import { useT } from '../i18n'
  * Giữ đúng ý ban đầu: nhân vật sát mép phải, chỉ hở vừa đủ để hai cột và khung chat không bị kẹp.
  */
 const CHROMELESS_RIGHT_GAP = 86
+/** Chiều cao thanh trạng thái của app (`StatusBar`, `h-6`) — vòng sáng dưới chân phải nằm trên nó. */
+const STATUSBAR_H = 24
 
 /**
  * Mở panel nhân vật lúc khởi động nếu user đã bật "Hiện lúc mở app".
@@ -524,6 +527,7 @@ export function VrmPanel({ onClose }: { readonly onClose: () => void }) {
       // Đi dạo lúc rảnh luôn bật (0.9.5 bỏ công tắc) — vẫn cần bộ chuyển động đã tải, xem useVrmStroll
       stroll={load.kind === 'ready'}
       clickThrough={settings?.clickThrough === true}
+      groundRing={settings?.groundRing !== false}
       restRotationRef={rotationRef}
       bubble={bubble}
       onSpeak={speak}
@@ -751,6 +755,7 @@ function VrmStageShell({
   motion,
   stroll,
   clickThrough,
+  groundRing,
   restRotationRef,
   bubble,
   onSpeak,
@@ -787,6 +792,8 @@ function VrmStageShell({
   readonly stroll: boolean
   /** Setting "click xuyên qua" user đã bật — còn áp hay không thì xem `clickThroughActive`. */
   readonly clickThrough: boolean
+  /** Setting "vòng sáng dưới chân" — chỉ vẽ khi đứng tự do, không vẽ trong bảng cài đặt (đã có bệ sáng). */
+  readonly groundRing: boolean
   /** Góc xoay user chọn — đi dạo xong thì quay mặt về đây. */
   readonly restRotationRef: React.MutableRefObject<number>
   /** Thông báo đang hiện trên đầu nhân vật; `null` = không có. */
@@ -975,6 +982,9 @@ function VrmStageShell({
   /** Bảng hai bên đang mở: biểu cảm / trang phục / model; `null` = không mở. */
   const [side, setSide] = useState<'expr' | 'models' | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  /** Vòng sáng dưới chân có đang vẽ không, và nó thò dưới đáy khung bao nhiêu px (xem `VrmGroundRing`). */
+  const ringShown = groundRing && chromeless && !showSettings
+  const [ringBelow, setRingBelow] = useState(0)
   /**
    * Lối vào ngoài panel (mục "Trợ lý ảo" ở sidebar, palette…) xin mở khung cài đặt. Chỉ tiêu thụ
    * khi đã `chromeless`: lần mở đầu model còn đang nạp, khung chưa dựng được (khe giữa đo theo
@@ -1337,6 +1347,12 @@ function VrmStageShell({
                    * khỏi bị kẹp mép cửa sổ. Trừ đi thì số ra âm và người thò ra ngoài màn hình.
                    */
                   {
+                    /**
+                     * Có vòng sáng → đứng cao hơn đúng phần vòng thò xuống, cộng thanh trạng thái
+                     * (`h-6`) + 4px: không thì nửa dưới vòng đè lên chữ của thanh trạng thái. Không
+                     * có vòng thì giữ `bottom-3` như cũ.
+                     */
+                    bottom: ringShown && ringBelow > 0 ? STATUSBAR_H + 4 + ringBelow : undefined,
                     right:
                       dockW > 0
                         ? Math.max(0, dockW - sideMargin)
@@ -1613,6 +1629,7 @@ function VrmStageShell({
           {/* `z-10`: canvas do stage chèn thẳng vào DOM nên đứng sau các nút của React trong
               thứ tự anh em — thiếu z-index thì lời báo lỗi/tiến độ bị canvas che mất. */}
           {overlay && <div className="absolute inset-0 z-10 flex items-center justify-center">{overlay}</div>}
+          {ringShown && stage && <VrmGroundRing stage={stage} onBelow={setRingBelow} />}
           {/* Tim bay lên khi clip "Bắn tim" chạy — tự canh theo giây của clip, xem `VrmHeartBurst` */}
           <VrmHeartBurst stage={stage} started={motion.started} />
         </div>
@@ -1918,10 +1935,17 @@ function VrmControls({
         </div>
         <SettingsToggle
           label="Hiện lúc mở app"
-          description="Tự hiện trợ lý ảo mỗi khi mở app"
+          title="Tự hiện trợ lý ảo mỗi khi mở app"
           icon="eye"
           checked={settings.autoShow}
           onChange={(v) => onPatch({ autoShow: v })}
+        />
+        <SettingsToggle
+          label="Vòng sáng dưới chân"
+          title="Vòng phép sáng dưới chân khi trợ lý ảo đứng trong app (không vẽ trong hộp cài đặt này)"
+          icon="ring"
+          checked={settings.groundRing !== false}
+          onChange={(v) => onPatch({ groundRing: v })}
         />
         <label className="flex items-center justify-between gap-2 px-1">
           <span className="text-content text-xs font-medium">FPS</span>

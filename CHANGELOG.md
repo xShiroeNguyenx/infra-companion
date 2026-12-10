@@ -5,6 +5,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.10.1] — 2026-12-10
+
+### Added
+
+- **A glowing ring under the character's feet.** When the character stands in the app, a magic circle lies on the floor under it: a glowing outer ring, a slowly turning ring of marks, a six-pointed star turning the other way, a soft pulse and a few rising sparks, in the theme's accent colour. It follows the character when it walks and when you change its size, and its feet stand on it. With the ring on, the character's default spot is a little higher, just enough for the whole ring to show above the status bar; a spot you dragged it to is kept. It never catches clicks meant for the app behind it, and it is drawn by the browser's compositor, so it costs next to nothing. Turn it off with "Glowing ring under the feet" in the character settings, under Display. It is not drawn inside the settings dialog, which has its own platform, and it stops moving when Windows is set to reduce animations.
+
+### Changed
+
+- **The Help dialog has a new layout.** The header has an icon and a short description, and the four tabs (About, Shortcuts, What's new, Troubleshooting) are buttons with icons. About shows the app name and version up top, with build information and links in two cards; each link is a tile that opens in your browser. The result of "Check for updates" is now a coloured banner (green when you are up to date, amber when the new release is still being built, red when the check fails), and the Check for updates and Copy system information buttons stay at the bottom. Shortcuts shows the app and terminal shortcuts side by side, and Troubleshooting shows the exact system information that will be copied before you paste it into an issue.
+
 ## [0.10.0] — 2026-12-10
 
 ### Added

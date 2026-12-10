@@ -377,6 +377,7 @@ export type SetIconId =
   | 'power'
   | 'bubble'
   | 'eye'
+  | 'ring'
   | 'download'
   | 'trash'
 
@@ -487,6 +488,14 @@ export function SetIcon({ id, size = 16 }: { readonly id: SetIconId; readonly si
         <svg {...p}>
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
           <circle cx="12" cy="12" r="3" />
+        </svg>
+      )
+    case 'ring':
+      return (
+        <svg {...p}>
+          <ellipse cx="12" cy="16" rx="9" ry="3.6" />
+          <ellipse cx="12" cy="16" rx="5" ry="1.8" />
+          <path d="M12 3v7M9.5 6.5 12 3l2.5 3.5" />
         </svg>
       )
     case 'trash':
