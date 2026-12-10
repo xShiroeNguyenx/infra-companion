@@ -645,3 +645,5 @@ export type {
 } from './remote/gateway'
 export { REMOTE_TERM_TRIM_MARK, RemoteTerminalHub, decideRemoteCommand, keepTail } from './remote/terminalHub'
 export type { RemoteCommandDecision, RemoteTermHubDeps, RemoteTermOwner } from './remote/terminalHub'
+export { DB_LOCKS_SQL, analyzeDbLocks, collectDbLocks, extractTables, isMissingObjectError } from './dblocks/dbLocks'
+export type { DbLocksAnalyzeInput, DbLocksProbe } from './dblocks/dbLocks'

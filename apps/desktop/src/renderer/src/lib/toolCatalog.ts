@@ -119,6 +119,8 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'log-tail', menuKey: 'menu.logTail', descKey: 'features.dLogTail', category: 'diagnostics', modal: 'log-tail', common: false },
   { id: 'cron', menuKey: 'menu.cron', descKey: 'features.dCron', category: 'diagnostics', modal: 'cron', common: false },
   { id: 'replication', menuKey: 'menu.replication', descKey: 'features.dReplication', category: 'diagnostics', modal: 'replication', common: false },
+  // Chuỗi chặn + bảng kết nối rộng → TAB ngay từ đầu
+  { id: 'db-locks', menuKey: 'menu.dbLocks', descKey: 'features.dDbLocks', category: 'diagnostics', tab: 'db-locks', common: false },
   { id: 'compare', menuKey: 'menu.compare', descKey: 'features.dCompare', category: 'diagnostics', modal: 'compare', common: false },
   { id: 'net', menuKey: 'menu.net', descKey: 'features.dNet', category: 'diagnostics', modal: 'net', common: false },
   { id: 'hostmap', menuKey: 'menu.hostmap', descKey: 'features.dHostmap', category: 'diagnostics', modal: 'hostmap', common: false },

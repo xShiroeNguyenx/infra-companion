@@ -42,6 +42,7 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   setup: { label: 'MCP Installer', icon: '🛠️' },
   remote: { label: 'Phone remote', icon: '📱' },
   docker: { label: 'Docker', icon: '🐳' },
+  'db-locks': { label: 'DB locks', icon: '🚦' },
   office: { label: 'Infra office', icon: '🏢' },
   bulk: { label: 'Bulk run', icon: '⚡' },
   codex: { label: 'Codex', icon: '🤖' }

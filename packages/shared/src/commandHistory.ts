@@ -114,21 +114,48 @@ const MYSQL_ONLY_PATTERN_COUNT = 2
  * lệnh này KHÔNG chạy lại được nguyên văn (ô tìm sẽ nói rõ thay vì để user dán vào rồi lỗi).
  */
 export function redactCommand(command: string): { text: string; redacted: boolean } {
-  let text = command
-  let redacted = false
-  const isMysql = MYSQL_FAMILY.test(command)
-  for (const [index, pattern] of SECRET_PATTERNS.entries()) {
-    if (index < MYSQL_ONLY_PATTERN_COUNT && !isMysql) continue
-    text = text.replace(new RegExp(pattern.source, pattern.flags), (match, keep: string) => {
-      // Đã che rồi thì để yên. Các mẫu chạy lần lượt và đi theo cặp (bản trong-nháy trước, bản
-      // trần sau), nên không có chốt này thì bản trần sẽ khớp tiếp vào chính chuỗi thay chỗ mà
-      // bản nháy vừa đặt và cho ra `-p__đã_che__đã_che__`.
-      if (match.includes(REDACTED)) return match
-      redacted = true
-      return `${keep}${REDACTED}`
-    })
+  return withSecretPlaceholdersKept(command, (input) => {
+    let text = input
+    let redacted = false
+    const isMysql = MYSQL_FAMILY.test(input)
+    for (const [index, pattern] of SECRET_PATTERNS.entries()) {
+      if (index < MYSQL_ONLY_PATTERN_COUNT && !isMysql) continue
+      text = text.replace(new RegExp(pattern.source, pattern.flags), (match, keep: string) => {
+        // Đã che rồi thì để yên. Các mẫu chạy lần lượt và đi theo cặp (bản trong-nháy trước, bản
+        // trần sau), nên không có chốt này thì bản trần sẽ khớp tiếp vào chính chuỗi thay chỗ mà
+        // bản nháy vừa đặt và cho ra `-p__đã_che__đã_che__`.
+        if (match.includes(REDACTED) || match.includes(PLACEHOLDER_MARK)) return match
+        redacted = true
+        return `${keep}${REDACTED}`
+      })
+    }
+    return { text, redacted }
+  })
+}
+
+/** Ký tự đánh dấu chỗ giữ đang được bọc lại (xem `withSecretPlaceholdersKept`). */
+export const PLACEHOLDER_MARK = '\u0001'
+const SECRET_PLACEHOLDER_TEXT = /\{\{secret:[A-Za-z][A-Za-z0-9_]{0,39}\}\}/g
+
+/**
+ * Chạy bộ che trên văn bản mà GIỮ NGUYÊN chỗ giữ bí mật của MCP Installer (`{{secret:db}}`). Chỗ giữ
+ * không phải bí mật — che đi thì người duyệt không biết lệnh dùng bí mật nào — nhưng nó trông giống:
+ * `-p'{{secret:db}}'` khớp mẫu `-p`, `{{secret:db}}` khớp mẫu YAML `secret: …`. Nên bọc mỗi chỗ giữ
+ * thành một mã có ký tự đánh dấu (mẫu nào khớp trúng mã thì bỏ qua), che xong mới trả lại.
+ * Văn bản vốn đã có ký tự đánh dấu thì không bọc gì (để không ai chèn ký tự đó mà né được bộ che).
+ */
+export function withSecretPlaceholdersKept(
+  text: string,
+  redact: (input: string) => { text: string; redacted: boolean }
+): { text: string; redacted: boolean } {
+  if (!text.includes('{{secret:') || text.includes(PLACEHOLDER_MARK)) return redact(text)
+  const kept: string[] = []
+  const wrapped = text.replace(SECRET_PLACEHOLDER_TEXT, (match) => `${PLACEHOLDER_MARK}${kept.push(match) - 1}${PLACEHOLDER_MARK}`)
+  const result = redact(wrapped)
+  return {
+    text: result.text.replace(new RegExp(`${PLACEHOLDER_MARK}(\\d+)${PLACEHOLDER_MARK}`, 'g'), (_m, i: string) => kept[Number(i)] ?? ''),
+    redacted: result.redacted
   }
-  return { text, redacted }
 }
 
 export interface RecordDecision {

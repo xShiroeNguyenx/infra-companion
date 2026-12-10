@@ -30,6 +30,7 @@ import { registerSecurityIpc } from './ipc/security'
 import { registerFolderSyncIpc } from './ipc/folderSync'
 import { registerWatcherIpc } from './ipc/watcher'
 import { registerHostToolsIpc } from './ipc/hostTools'
+import { registerDbLocksIpc } from './ipc/dbLocks'
 import { registerDockerIpc } from './ipc/docker'
 import { registerReplicationIpc } from './ipc/replication'
 import { registerNetToolsIpc } from './ipc/nettools'
@@ -370,6 +371,7 @@ const terminal = registerTerminalIpc()
 const disposeRemote = registerRemoteIpc(() => mainWin, terminal.bridge)
 const disposeWatcher = registerWatcherIpc()
 registerHostToolsIpc()
+registerDbLocksIpc()
 registerDockerIpc()
 const disposeReplication = registerReplicationIpc()
 const disposeSftp = registerSftpIpc()

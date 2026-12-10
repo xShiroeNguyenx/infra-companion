@@ -27,7 +27,9 @@ export function wrapAsRoot(command: string, mode: SetupRootMode, sudoPassword: s
   if (mode === 'sudo-nopasswd') return { command: `sudo -H -n ${inner}`, passwords: [] }
   if (!sudoPassword) throw new Error('No sudo password is stored for this host.')
   return {
-    command: `sudo -H -S -p ${shq(SETUP_SUDO_PROMPT)} ${inner}`,
+    // -k: bỏ qua phiên sudo còn nhớ, để LẦN NÀO cũng có dấu nhắc. Không có dấu nhắc thì app không bao
+    // giờ biết lúc nào nạp xong mật khẩu — dữ liệu stdin (nội dung file, script có bí mật) kẹt lại.
+    command: `sudo -k -H -S -p ${shq(SETUP_SUDO_PROMPT)} ${inner}`,
     passwords: [{ prompt: SETUP_SUDO_PROMPT, password: sudoPassword }]
   }
 }

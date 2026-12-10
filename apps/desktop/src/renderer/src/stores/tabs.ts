@@ -88,6 +88,8 @@ export const TOOL_TAB_KINDS = [
   'remote',
   /** Docker — bảng container theo host + lưới cả fleet, cần bề ngang của tab. */
   'docker',
+  /** DB đang kẹt ở đâu — chuỗi chặn/chờ + bảng kết nối, cần bề ngang của tab. */
+  'db-locks',
   /** Văn phòng hạ tầng — ai đang làm gì trên máy nào, vẽ thành người ngồi ở bàn. */
   'office',
   /** Bulk Execution — lưới ô server của cả fleet + lệnh chạy tới 120s/host: popup thì khoá app. */

@@ -1,4 +1,5 @@
 import type { ServiceWatchConfig } from './serviceWatch'
+import type { DbLockReportDto, DbLocksScanInput } from './dbLocks'
 import type { DockerActionDto, DockerDiskResultDto, DockerListResultDto } from './docker'
 import type { AiListModelsInput, AiModelOptionDto } from './aiModels'
 import type { AiChatAssistantMessageDto, AiChatDetailDto, AiChatEventDto, AiChatRecordDto, AiChatSaveInput, AiChatSendInput } from './aiChat'
@@ -2667,6 +2668,13 @@ export interface InfraApi {
     readFile(hostId: string, path: string): Promise<HostExecResultDto>
   }
   /**
+   * "DB đang kẹt ở đâu": chụp processlist + transaction + lock wait của MySQL/MariaDB trên một
+   * host rồi chỉ ra ai chặn ai. Chỉ ĐỌC; lệnh KILL chỉ được gợi ý để user tự chép.
+   */
+  dbLocks: {
+    scan(input: DbLocksScanInput): Promise<DbLockReportDto>
+  }
+  /**
    * F06 — container Docker trên một host, qua kênh exec riêng. `sudo` = chạy `sudo -n docker`
    * (không bao giờ hỏi mật khẩu). Tham số container được main kiểm lại trước khi vào lệnh shell.
    */
@@ -3047,6 +3055,10 @@ export interface InfraApi {
     clear(): Promise<void>
     /** Đổi mã phiên: agent cũ mất quyền điều khiển, lệnh nó gửi mà chưa chạy bị rút. */
     rotateKey(): Promise<import('./setup').SetupSessionDto | null>
+    /** Đặt giá trị một bí mật giữ chỗ; `value` = null thì app sinh ngẫu nhiên. Giá trị đi một chiều, không bao giờ quay lại renderer. */
+    setSecret(name: string, value: string | null): Promise<import('./setup').SetupSecretResult>
+    /** Main tự chép giá trị vào clipboard (giá trị không đi qua renderer), tự xoá sau ít lâu. */
+    copySecret(name: string): Promise<boolean>
     watch(watching: boolean): Promise<void>
     reports(): Promise<import('./setup').SetupReportEntryDto[]>
     openReport(path: string): Promise<void>

@@ -1,7 +1,14 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import {
+  checkSetupSecretValue,
   classifySetupCommand,
+  findSetupSecrets,
+  SETUP_MAX_FILE_BYTES,
+  SETUP_SECRET_NAME,
+  type SetupFileChangeDto,
+  type SetupSecretDto,
+  type SetupSecretResult,
   diffSetupSnapshots,
   isSetupJobFinal,
   isSetupSessionEnded,
@@ -37,7 +44,19 @@ import {
 } from '@infra/shared'
 import type { McpToolResult } from '../mcp/protocol'
 import { scrubAddresses } from '../mcp/tools'
+import {
+  checkSetupPath,
+  diffSetupText,
+  isTextContent,
+  normalizeSetupMode,
+  parseSetupFileProbe,
+  setupFileHazards,
+  setupFileProbeCommand,
+  setupStdinCommandScript,
+  setupWriteFileScript
+} from './fileWrite'
 import { setupJobScript, setupKillCommand, setupPgidPath } from './rootExec'
+import { fillSetupSecrets, generateSetupSecret, maskSetupSecrets } from './secrets'
 import { SETUP_DEFAULT_WAIT_S, SETUP_MAX_RESULT_CHARS, SETUP_MAX_WAIT_S } from './tools'
 
 /**
@@ -77,8 +96,11 @@ export interface SetupBackend {
   prepare(hostId: string): Promise<{ rootMode: SetupRootMode }>
   /** Chạy một lệnh ngắn bằng root (chụp hiện trạng, tìm file đã sửa). */
   run(hostId: string, command: string, timeoutMs: number): Promise<SetupExecResult>
-  /** Chạy một lệnh dài bằng root, đẩy output ra theo dòng. */
-  stream(hostId: string, command: string, handlers: SetupStreamHandlers): { stop(): void }
+  /**
+   * Chạy một lệnh dài bằng root, đẩy output ra theo dòng. `stdin` (nội dung file, script có bí mật)
+   * được ghi vào stdin của lệnh sau khi đã nạp xong mật khẩu sudo, rồi đóng lại.
+   */
+  stream(hostId: string, command: string, handlers: SetupStreamHandlers, stdin?: Buffer): { stop(): void }
   /** Bỏ thông tin root đã chuẩn bị cho host (phiên kết thúc). */
   release(hostId: string): void
   /** Địa chỉ của mọi host — để xoá khỏi chuỗi trả cho agent. */
@@ -171,6 +193,26 @@ interface Job {
   pgidFile: string
   /** Đang gửi tín hiệu dừng (TERM → KILL → đóng kênh). */
   killing: Promise<void> | null
+  /** Bí mật giữ chỗ mà lệnh / file dùng (theo lệnh đã sửa nếu người dùng sửa). */
+  secrets: string[]
+  /** Ghi file (`setup_write_file`) thay vì chạy lệnh. */
+  file: FileJob | null
+}
+
+interface FileJob {
+  path: string
+  /** Nội dung agent gửi, NGUYÊN VĂN (còn chỗ giữ bí mật). */
+  content: string
+  mode: string | null
+  /** Hiện trạng lúc đọc để so: lúc ghi mà khác đi thì không ghi. */
+  expect: { kind: 'new' } | { kind: 'same'; sha256: string }
+  tmpPath: string
+  backupPath: string
+}
+
+interface SecretValue {
+  value: string
+  source: 'user' | 'generated'
 }
 
 interface Session {
@@ -204,6 +246,12 @@ interface Session {
   marker: string
   log: SetupLogLineDto[]
   expiryTimer: ReturnType<typeof setTimeout> | null
+  /** Giá trị bí mật giữ chỗ — chỉ trong bộ nhớ, không vào DTO, nhật ký hay biên bản. */
+  secrets: Map<string, SecretValue>
+  /** Bí mật đã được một lệnh dùng để chạy: đổi giá trị lúc này là lệch với thứ đã cài. */
+  lockedSecrets: Set<string>
+  /** File tạm trên máy đích (script có bí mật, file ghi dở) — dọn khi phiên kết thúc nếu còn sót. */
+  strayFiles: string[]
 }
 
 function json(value: unknown): McpToolResult {
@@ -217,6 +265,16 @@ function fail(text: string): McpToolResult {
 function int(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : undefined
 }
+
+/** Có `{{secret:` mà không đúng dạng `{{secret:tên}}` — agent viết sai, chạy ra sẽ là chữ trơn. */
+function badPlaceholder(text: string): boolean {
+  const opened = text.split('{{secret:').length - 1
+  return opened !== [...text.matchAll(/\{\{secret:[A-Za-z][A-Za-z0-9_]{0,39}\}\}/g)].length
+}
+
+const PLACEHOLDER_HELP =
+  'Write secret placeholders as {{secret:name}}: name starts with a letter, then letters, digits or _ (max 40). ' +
+  'Put a placeholder inside single quotes in a command, e.g. -p\'{{secret:db_root_password}}\'.'
 
 const ACTIVE_JOB = (job: Job): boolean => job.dto.status === 'awaiting' || job.dto.status === 'queued' || job.dto.status === 'running'
 
@@ -243,10 +301,38 @@ export class SetupManager {
     return { session: s ? this.toDto(s) : null, log: s ? [...s.log] : [] }
   }
 
-  private jobDto(job: Job): SetupJobDto {
+  private jobDto(s: Session, job: Job): SetupJobDto {
     const dto: SetupJobDto = { ...job.dto, hazards: [...job.dto.hazards], lines: job.dropped + job.out.length }
-    if (job.dto.status === 'awaiting') dto.pendingCommand = job.raw
+    if (job.dto.file) dto.file = { ...job.dto.file, diff: [...job.dto.file.diff] }
+    if (job.dto.status === 'awaiting' && !job.file) dto.pendingCommand = job.raw
+    if (job.secrets.length > 0) {
+      dto.secrets = [...job.secrets]
+      const missing = job.secrets.filter((name) => !s.secrets.has(name))
+      if (missing.length > 0 && job.dto.status === 'awaiting') dto.missingSecrets = missing
+    }
     return dto
+  }
+
+  /** Mọi bí mật phiên biết tới: đã có giá trị, hoặc được một lệnh / kế hoạch nhắc tới. */
+  private secretDtos(s: Session): SetupSecretDto[] {
+    const names: string[] = [...s.secrets.keys()]
+    const add = (name: string): void => {
+      if (!names.includes(name)) names.push(name)
+    }
+    for (const step of s.plan) for (const command of step.commands) findSetupSecrets(command).forEach(add)
+    for (const job of s.jobs) job.secrets.forEach(add)
+    return names.map((name) => {
+      const entry = s.secrets.get(name)
+      return { name, set: !!entry, source: entry?.source, locked: s.lockedSecrets.has(name) }
+    })
+  }
+
+  private secretValues(s: Session | null): Map<string, string> {
+    return new Map(s ? [...s.secrets].map(([name, entry]) => [name, entry.value]) : [])
+  }
+
+  private missingSecrets(s: Session, job: Job): string[] {
+    return job.secrets.filter((name) => !s.secrets.has(name))
   }
 
   private toDto(s: Session): SetupSessionDto {
@@ -269,7 +355,7 @@ export class SetupManager {
         steps: s.plan.map(redactStep),
         pending: s.planStatus === 'awaiting' ? s.plan.map((step) => ({ title: step.title, commands: [...step.commands] })) : undefined
       },
-      jobs: s.jobs.map((job) => this.jobDto(job)),
+      jobs: s.jobs.map((job) => this.jobDto(s, job)),
       changedFiles: [...s.changedFiles],
       watching: s.watching,
       // Phiên đã xong thì mã hết tác dụng — đừng để nó đi tiếp ra renderer, biên bản hay nhật ký
@@ -279,7 +365,8 @@ export class SetupManager {
       lastAgentCallAt: s.lastAgentCallAt,
       agentSummary: s.agentSummary,
       error: s.error,
-      reportPath: s.reportPath
+      reportPath: s.reportPath,
+      secrets: this.secretDtos(s)
     }
   }
 
@@ -335,8 +422,9 @@ export class SetupManager {
     }
   }
 
+  /** Xoá địa chỉ máy và che giá trị bí mật — mọi chuỗi đi ra agent / nhật ký / biên bản qua đây. */
   private scrub(text: string): string {
-    return scrubAddresses(text, this.hostnames())
+    return maskSetupSecrets(scrubAddresses(text, this.hostnames()), this.secretValues(this.session))
   }
 
   // ── Vòng đời phiên ────────────────────────────────────────────────────────
@@ -366,7 +454,10 @@ export class SetupManager {
       baseline: null,
       marker: setupMarkerPath(id),
       log: [],
-      expiryTimer: null
+      expiryTimer: null,
+      secrets: new Map(),
+      lockedSecrets: new Set(),
+      strayFiles: []
     }
     this.session = s
     this.armExpiry(s)
@@ -467,7 +558,21 @@ export class SetupManager {
   /** Vault khoá / app thoát: thu quyền root ngay. `writeReport=false` khi không kịp đợi ghi file. */
   shutdown(reason: string, writeReport: boolean): Promise<void> {
     const s = this.session
-    if (!s || isSetupSessionEnded(s.status)) return Promise.resolve()
+    if (!s) return Promise.resolve()
+    // Vault khoá / app thoát = người dùng rời máy: giá trị bí mật (kể cả mật khẩu app vừa sinh) không
+    // được nằm lại trong bộ nhớ chờ ai đó mở màn hình ra chép
+    const forget = (): void => {
+      s.secrets.clear()
+      this.emit()
+    }
+    if (isSetupSessionEnded(s.status)) {
+      forget()
+      return Promise.resolve()
+    }
+    return this.shutdownLive(s, reason, writeReport).then(forget)
+  }
+
+  private shutdownLive(s: Session, reason: string, writeReport: boolean): Promise<void> {
     if (!writeReport) {
       // Trạng thái trước, huỷ lệnh sau: lệnh vừa dừng không được kéo lệnh kế tiếp lên chạy
       s.status = 'stopped'
@@ -493,6 +598,7 @@ export class SetupManager {
   /** Bỏ phiên đã kết thúc khỏi màn hình. */
   clear(): void {
     if (this.session && isSetupSessionEnded(this.session.status)) {
+      this.session.secrets.clear()
       this.session = null
       this.emit()
     }
@@ -522,8 +628,10 @@ export class SetupManager {
         const after = await this.backend.run(s.hostId, SETUP_SNAPSHOT_COMMAND, SNAPSHOT_TIMEOUT_MS)
         if (after.ok) diff = diffSetupSnapshots(s.baseline, parseSetupSnapshot(after.stdout))
         await this.refreshChangedFiles(s)
-        // Tệp mốc + tệp pgid còn sót (lệnh bị KILL thì trap không kịp dọn)
-        await this.backend.run(s.hostId, `rm -f ${s.marker} ${s.marker.replace(/\.mark$/, '')}-*.pgid`, FIND_TIMEOUT_MS)
+        // Tệp mốc + tệp pgid + script có bí mật + file ghi dở còn sót (lệnh bị KILL thì trap không kịp dọn)
+        const prefix = s.marker.replace(/\.mark$/, '')
+        const stray = s.strayFiles.map((path) => `'${path}'`).join(' ')
+        await this.backend.run(s.hostId, `rm -f ${s.marker} ${prefix}-*.pgid ${prefix}-*.sh ${stray}`.trim(), FIND_TIMEOUT_MS)
       } catch {
         /* máy không trả lời — biên bản nói rõ là không so sánh được */
       }
@@ -566,26 +674,72 @@ export class SetupManager {
     if (next) this.startJob(s, next)
   }
 
+  /**
+   * Dựng thứ thật sự gửi xuống máy. Có bí mật hoặc là ghi file thì phần quan trọng đi qua stdin,
+   * không nằm trong lệnh (`ps` của máy đích không thấy mật khẩu, file dài không đụng trần dòng lệnh).
+   */
+  private buildRemote(s: Session, job: Job): { script: string; stdin?: Buffer } {
+    const values = this.secretValues(s)
+    if (job.file) {
+      const body = Buffer.from(fillSetupSecrets(job.file.content, values), 'utf8')
+      s.strayFiles.push(job.file.tmpPath)
+      return {
+        script: setupWriteFileScript({
+          path: job.file.path,
+          tmpPath: job.file.tmpPath,
+          backupPath: job.file.backupPath,
+          size: body.length,
+          sha256: createHash('sha256').update(body).digest('hex'),
+          expect: job.file.expect,
+          mode: job.file.mode,
+          pgidFile: job.pgidFile
+        }),
+        stdin: body
+      }
+    }
+    const command = job.edited ?? job.raw
+    if (job.secrets.length === 0) return { script: setupJobScript(command, job.pgidFile) }
+    const body = Buffer.from(fillSetupSecrets(command, values), 'utf8')
+    const scriptFile = job.pgidFile.replace(/\.pgid$/, `-${randomBytes(6).toString('hex')}.sh`)
+    s.strayFiles.push(scriptFile)
+    return { script: setupStdinCommandScript(job.pgidFile, scriptFile, body.length), stdin: body }
+  }
+
   private startJob(s: Session, job: Job): void {
     const command = job.edited ?? job.raw
     job.dto.status = 'running'
     job.dto.startedAt = this.backend.now()
     s.status = 'running'
-    this.sysLog(s, job.dto.id, 'command', redactCommand(command).text)
+    this.sysLog(s, job.dto.id, 'command', job.file ? job.dto.command : redactCommand(command).text)
     job.timer = setTimeout(() => this.stopRunning(job, 'timeout'), job.dto.timeoutMinutes * 60_000)
+    // Từ đây giá trị đã nằm trên máy (mật khẩu DB đã đặt…): đổi giá trị sau này là lệch
+    for (const name of job.secrets) s.lockedSecrets.add(name)
     this.emit()
     try {
-      job.handle = this.backend.stream(s.hostId, setupJobScript(command, job.pgidFile), {
-        onLines: (lines, source) => this.appendOutput(s, job, lines, source),
-        onClose: (info) => this.jobClosed(s, job, info.code, info.error)
-      })
+      const remote = this.buildRemote(s, job)
+      job.handle = this.backend.stream(
+        s.hostId,
+        remote.script,
+        {
+          onLines: (lines, source) => this.appendOutput(s, job, lines, source),
+          onClose: (info) => this.jobClosed(s, job, info.code, info.error)
+        },
+        remote.stdin
+      )
     } catch (error) {
       this.jobClosed(s, job, null, error instanceof Error ? error.message : String(error))
     }
   }
 
-  private appendOutput(s: Session, job: Job, lines: string[], source: 'stdout' | 'stderr'): void {
+  private appendOutput(s: Session, job: Job, rawLines: string[], source: 'stdout' | 'stderr'): void {
     const ts = this.backend.now()
+    // Che giá trị bí mật NGAY khi nhận: từ đây trở đi (giao diện, agent, biên bản) không nơi nào thấy nó
+    const values = this.secretValues(s)
+    const lines = values.size > 0 ? rawLines.map((line) => maskSetupSecrets(line, values)) : rawLines
+    if (job.file && job.dto.file) {
+      const backup = lines.find((line) => line.startsWith('backup: '))
+      if (backup) job.dto.file.backupPath = backup.slice('backup: '.length).trim()
+    }
     for (const text of lines) {
       job.out.push({ ts, text, source })
       this.pushLog(s, { jobId: job.dto.id, ts, text, source })
@@ -684,14 +838,21 @@ export class SetupManager {
     const s = this.session
     const job = s?.jobs.find((candidate) => candidate.dto.id === jobId)
     if (!s || !job || job.dto.status !== 'awaiting') return { ok: false, error: 'not-awaiting' }
-    if (approve && command !== undefined && normalizeSetupCommand(command) !== normalizeSetupCommand(job.raw)) {
+    // File thì không sửa được ở đây (người dùng duyệt phần khác nhau, không phải một dòng lệnh)
+    if (approve && !job.file && command !== undefined && normalizeSetupCommand(command) !== normalizeSetupCommand(job.raw)) {
       const edited = command.trim()
       if (!edited || edited.length > SETUP_MAX_COMMAND_LENGTH) return { ok: false, error: 'invalid' }
       const verdict = classifySetupCommand(edited)
       if (verdict.blocked) return { ok: false, error: 'blocked' }
+      if (badPlaceholder(edited)) return { ok: false, error: 'invalid' }
       job.edited = edited
       job.dto.editedCommand = redactCommand(edited).text
       job.dto.hazards = verdict.hazards
+      job.secrets = findSetupSecrets(edited)
+    }
+    if (approve && this.missingSecrets(s, job).length > 0) {
+      this.emit()
+      return { ok: false, error: 'missing-secret' }
     }
     job.dto.waitingPlan = undefined
     if (approve) {
@@ -718,7 +879,7 @@ export class SetupManager {
     for (const job of s.jobs) {
       if (job.dto.status !== 'awaiting' || !job.dto.waitingPlan) continue
       job.dto.waitingPlan = undefined
-      if (approve && !job.dto.hazards.some((hazard) => SETUP_ALWAYS_ASK.includes(hazard))) {
+      if (approve && !job.dto.hazards.some((hazard) => SETUP_ALWAYS_ASK.includes(hazard)) && this.missingSecrets(s, job).length === 0) {
         job.dto.status = 'queued'
         job.dto.approvedBy = 'plan'
         this.sysLog(s, job.dto.id, 'approved-plan')
@@ -750,6 +911,38 @@ export class SetupManager {
     this.emit()
     this.pump()
     return this.toDto(s)
+  }
+
+  /**
+   * Người dùng đặt giá trị cho một bí mật giữ chỗ (`value` = null: app sinh ngẫu nhiên). Giá trị chỉ
+   * nằm trong bộ nhớ của phiên; đã có lệnh dùng nó chạy rồi thì khoá, vì máy đã mang giá trị cũ.
+   */
+  setSecret(rawName: unknown, value: unknown): SetupSecretResult {
+    const s = this.session
+    if (!s || isSetupSessionEnded(s.status)) return { ok: false, error: 'no-session' }
+    const name = typeof rawName === 'string' ? rawName.trim().toLowerCase() : ''
+    if (!SETUP_SECRET_NAME.test(name)) return { ok: false, error: 'invalid-name' }
+    if (s.lockedSecrets.has(name)) return { ok: false, error: 'locked' }
+    let entry: SecretValue
+    if (value === null) entry = { value: generateSetupSecret(), source: 'generated' }
+    else {
+      const text = typeof value === 'string' ? value : ''
+      const check = checkSetupSecretValue(text)
+      if (check !== 'ok') return { ok: false, error: check }
+      entry = { value: text, source: 'user' }
+    }
+    s.secrets.set(name, entry)
+    this.sysLog(s, null, 'secret', name)
+    this.flushLog()
+    this.emit()
+    return { ok: true }
+  }
+
+  /** Giá trị một bí mật — CHỈ cho main chép vào clipboard theo yêu cầu của người dùng, không đi qua IPC. */
+  secretValue(rawName: unknown): string | null {
+    const s = this.session
+    const name = typeof rawName === 'string' ? rawName.trim().toLowerCase() : ''
+    return s?.secrets.get(name)?.value ?? null
   }
 
   /** Ghi lại (một lần cho mỗi tên) một client gọi vào phiên mà thiếu / sai mã. */
@@ -809,7 +1002,12 @@ export class SetupManager {
     }
     const status = job.dto.status === 'awaiting' ? 'waiting_for_approval' : job.dto.status
     const notes: string[] = []
-    if (job.dto.status === 'awaiting') {
+    const missing = job.dto.status === 'awaiting' ? this.missingSecrets(s, job) : []
+    if (missing.length > 0) {
+      notes.push(
+        `Waiting for the user to enter a value for ${missing.map((name) => `{{secret:${name}}}`).join(', ')} in Infra Companion and approve. You never see the value; it is filled in on the host when the command runs.`
+      )
+    } else if (job.dto.status === 'awaiting') {
       notes.push(
         job.dto.waitingPlan
           ? 'This command is in your plan, which the user has not approved yet. Tell the user the plan is waiting in Infra Companion, then call setup_status with this job_id.'
@@ -839,6 +1037,125 @@ export class SetupManager {
       '--- output ---',
       output
     ].join('\n')
+  }
+
+  /**
+   * `setup_write_file`: đọc file đang có trên máy, dựng phần khác nhau, rồi đứng chờ người dùng duyệt
+   * như một lệnh — nhưng LUÔN hỏi riêng, kể cả khi cả danh sách đã được duyệt: thứ cần nhìn là nội
+   * dung, mà danh sách lệnh không có nội dung đó.
+   */
+  private async writeFileTool(
+    live: Session | null,
+    args: Record<string, unknown>,
+    done: (result: McpToolResult, log?: Partial<McpActivityDto>) => SetupToolOutcome
+  ): Promise<SetupToolOutcome> {
+    const s = live && typeof args.host_id === 'string' && live.hostId === args.host_id ? live : null
+    const path = typeof args.path === 'string' ? args.path.trim() : ''
+    if (!s) return done(fail(NO_SESSION))
+    const base = { hostId: s.hostId, hostLabel: s.hostLabel, command: `write ${path}`.slice(0, 600) }
+    if (s.status === 'checking') return done(fail('The session is still checking root access. Call setup_get_task again in a few seconds.'), base)
+    if (s.status === 'finishing') return done(fail('The session is ending.'), base)
+    const pathError = checkSetupPath(path)
+    if (pathError) return done(fail(pathError), { ...base, outcome: 'blocked' })
+    if (typeof args.content !== 'string') return done(fail('The "content" argument is required (the whole new file).'), base)
+    const content = args.content
+    if (Buffer.byteLength(content, 'utf8') > SETUP_MAX_FILE_BYTES) return done(fail(`The file is too large (max ${SETUP_MAX_FILE_BYTES} bytes).`), { ...base, outcome: 'blocked' })
+    if (content.includes('\u0000')) return done(fail('Only text files can be written.'), { ...base, outcome: 'blocked' })
+    if (badPlaceholder(content)) return done(fail(`Malformed secret placeholder. ${PLACEHOLDER_HELP}`), base)
+    const mode = args.mode === undefined || args.mode === null || args.mode === '' ? null : normalizeSetupMode(args.mode)
+    if (args.mode !== undefined && args.mode !== null && args.mode !== '' && !mode) return done(fail('"mode" must be octal like "0644" or "0600" (no setuid bits).'), base)
+    if (s.jobs.filter((job) => job.dto.status === 'awaiting').length >= MAX_AWAITING) {
+      return done(fail(`Too many commands are waiting for approval (max ${MAX_AWAITING}). Wait for the user to answer them.`), base)
+    }
+
+    // Đọc hiện trạng TRƯỚC khi hỏi: người dùng duyệt phần khác nhau so với file thật, không phải so với rỗng
+    const probe = await this.backend.run(s.hostId, setupFileProbeCommand(path), FIND_TIMEOUT_MS).catch(
+      (error: unknown) => ({ ok: false, stdout: '', stderr: '', code: null, error: error instanceof Error ? error.message : String(error) }) as SetupExecResult
+    )
+    if (this.session !== s || isSetupSessionEnded(s.status)) return done(fail(NO_SESSION))
+    if (!probe.ok) return done(fail(`Could not read the current file on the host: ${this.scrub(probe.error ?? (probe.stderr.trim() || `exit ${probe.code ?? '?'}`))}`), base)
+    const found = parseSetupFileProbe(probe.stdout)
+    if (!found) return done(fail('Could not read the current file on the host (it may be changing). Try again.'), base)
+    if (found.state === 'no-dir') return done(fail(`The directory ${path.slice(0, path.lastIndexOf('/')) || '/'} does not exist. Create it with setup_run first (mkdir -p).`), base)
+    if (found.state === 'not-regular') return done(fail(`${path} is a ${found.kind}, not a regular file. Write the real file instead.`), { ...base, outcome: 'blocked' })
+    if (found.state === 'too-large') return done(fail(`The current file is too large to review (${found.size} bytes, max ${SETUP_MAX_FILE_BYTES}). Edit it with a command instead.`), base)
+    if (found.state === 'file' && !isTextContent(found.content)) return done(fail('The current file is not a text file, so it cannot be reviewed. Edit it with a command instead.'), base)
+
+    const before = found.state === 'file' ? found.content.toString('utf8') : ''
+    if (found.state === 'file' && before === content && (mode === null || mode === found.mode)) {
+      return done({ text: `${path} already has exactly this content. Nothing was written.` }, { ...base, detail: 'unchanged' })
+    }
+
+    const diff = diffSetupText(before, content)
+    // Phần khác nhau đi ra giao diện + biên bản: che mật khẩu trông thấy được (của file cũ lẫn mới)
+    const values = this.secretValues(s)
+    const shown = diff.lines.map((line) => (line.kind === '@' ? line : { kind: line.kind, text: maskSetupSecrets(redactOutput(line.text).text, values) }))
+    const stamp = new Date(this.backend.now()).toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-')
+    const token = randomBytes(4).toString('hex')
+    const fileDto: SetupFileChangeDto = {
+      path,
+      newFile: found.state === 'new',
+      mode,
+      sizeBytes: Buffer.byteLength(content, 'utf8'),
+      added: diff.added,
+      removed: diff.removed,
+      diff: shown,
+      diffTruncated: diff.truncated
+    }
+    const hazards = setupFileHazards(path)
+    if (redactOutput(content).redacted) hazards.push('secret')
+    const now = this.backend.now()
+    s.seq += 1
+    const job: Job = {
+      dto: {
+        id: randomUUID(),
+        kind: 'file',
+        file: fileDto,
+        seq: s.seq,
+        step: null,
+        planIndex: null,
+        command: `write ${path} (+${diff.added} -${diff.removed})`,
+        hazards,
+        status: 'awaiting',
+        approvedBy: null,
+        requestedAt: now,
+        lines: 0,
+        timeoutMinutes: Math.min(5, s.jobTimeoutMinutes)
+      },
+      raw: `write ${path}`,
+      edited: null,
+      out: [],
+      dropped: 0,
+      handle: null,
+      timer: null,
+      stopReason: null,
+      pgidFile: setupPgidPath(s.marker, String(s.seq)),
+      killing: null,
+      secrets: findSetupSecrets(content),
+      file: {
+        path,
+        content,
+        mode,
+        expect: found.state === 'file' ? { kind: 'same', sha256: createHash('sha256').update(found.content).digest('hex') } : { kind: 'new' },
+        tmpPath: `${path}.infra-tmp-${token}`,
+        backupPath: `${path}.infra-bak-${stamp}`
+      }
+    }
+    const step = int(args.step)
+    if (step !== undefined && step >= 1 && step <= s.plan.length) job.dto.step = step - 1
+    s.jobs.push(job)
+    this.backend.attention()
+    this.refreshStatus(s)
+    this.emit()
+    this.pump()
+
+    await this.waitUntil(() => isSetupJobFinal(job.dto.status), this.waitMs(args.wait_seconds))
+    const outcome = job.dto.status === 'awaiting' ? 'pending' : job.dto.status === 'denied' ? 'denied' : job.dto.status === 'failed' || job.dto.status === 'timeout' ? 'error' : 'ok'
+    const header = `file: ${path} (${fileDto.newFile ? 'new file' : 'changes'}: +${diff.added} -${diff.removed} lines)`
+    return done(
+      { text: `${header}\n${this.jobReport(s, job, 0)}`, isError: outcome === 'error' || outcome === 'denied' ? true : undefined },
+      { ...base, outcome, detail: `#${job.dto.seq} ${job.dto.status}` }
+    )
   }
 
   async callTool(name: string, args: Record<string, unknown>, client: string): Promise<SetupToolOutcome> {
@@ -878,6 +1195,7 @@ export class SetupManager {
             request: s.request,
             plan: { status: s.planStatus, steps: s.plan.map((step, index) => ({ step: index + 1, title: step.title, commands: step.commands.length })) },
             monitoring_screen_open: s.watching,
+            secrets: this.secretDtos(s).map((secret) => ({ placeholder: `{{secret:${secret.name}}}`, has_value: secret.set })),
             expires_in_minutes: Math.max(0, Math.round((s.expiresAt - this.backend.now()) / 60_000)),
             default_timeout_minutes: s.jobTimeoutMinutes,
             commands: s.jobs.slice(-30).map((job) => ({
@@ -929,6 +1247,7 @@ export class SetupManager {
         if (s.jobs.filter((job) => job.dto.status === 'awaiting').length >= MAX_AWAITING) {
           return done(fail(`Too many commands are waiting for approval (max ${MAX_AWAITING}). Wait for the user to answer them.`), base)
         }
+        if (badPlaceholder(command)) return done(fail(`Malformed secret placeholder. ${PLACEHOLDER_HELP}`), base)
 
         const verdict = classifySetupCommand(command)
         const stepArg = int(args.step)
@@ -959,7 +1278,9 @@ export class SetupManager {
           timer: null,
           stopReason: null,
           pgidFile: setupPgidPath(s.marker, String(s.seq)),
-          killing: null
+          killing: null,
+          secrets: findSetupSecrets(command),
+          file: null
         }
         s.jobs.push(job)
 
@@ -973,7 +1294,8 @@ export class SetupManager {
           return done(fail(`Refused: ${verdict.blocked}. MCP Installer never runs this command.`), { ...base, outcome: 'blocked', detail: verdict.blocked })
         }
 
-        const risky = verdict.hazards.some((hazard) => SETUP_ALWAYS_ASK.includes(hazard))
+        // Bí mật chưa có giá trị thì người dùng phải điền rồi bấm duyệt — kế hoạch đã duyệt cũng không đủ
+        const risky = verdict.hazards.some((hazard) => SETUP_ALWAYS_ASK.includes(hazard)) || this.missingSecrets(s, job).length > 0
         if (s.approvalMode === 'plan' && match && !risky && s.planStatus === 'approved') {
           job.dto.status = 'queued'
           job.dto.approvedBy = 'plan'
@@ -994,6 +1316,9 @@ export class SetupManager {
           detail: `#${job.dto.seq} ${job.dto.status}${job.dto.exitCode !== undefined ? ` · exit ${job.dto.exitCode ?? '?'}` : ''}`
         })
       }
+
+      case 'setup_write_file':
+        return this.writeFileTool(live, args, done)
 
       case 'setup_status': {
         const found = this.findJob(args.job_id)

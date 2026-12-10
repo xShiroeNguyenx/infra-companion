@@ -321,6 +321,9 @@ const api: InfraApi = {
     serviceLogs: (hostId, unit) => ipcRenderer.invoke(IPC.HTOOLS_SERVICE_LOGS, hostId, unit),
     readFile: (hostId, path) => ipcRenderer.invoke(IPC.HTOOLS_READ_FILE, hostId, path)
   },
+  dbLocks: {
+    scan: (input) => ipcRenderer.invoke(IPC.DBLOCKS_SCAN, input)
+  },
   docker: {
     list: (hostId, sudo) => ipcRenderer.invoke(IPC.DOCKER_LIST, hostId, sudo),
     action: (hostId, ref, action, sudo) => ipcRenderer.invoke(IPC.DOCKER_ACTION, hostId, ref, action, sudo),
@@ -515,6 +518,8 @@ const api: InfraApi = {
     start: (input) => ipcRenderer.invoke(IPC.SETUP_START, input),
     decide: (decision) => ipcRenderer.invoke(IPC.SETUP_DECIDE, decision),
     decidePlan: (approve) => ipcRenderer.invoke(IPC.SETUP_DECIDE_PLAN, approve),
+    setSecret: (name, value) => ipcRenderer.invoke(IPC.SETUP_SET_SECRET, name, value),
+    copySecret: (name) => ipcRenderer.invoke(IPC.SETUP_COPY_SECRET, name),
     stopJob: (jobId) => ipcRenderer.invoke(IPC.SETUP_STOP_JOB, jobId),
     pause: () => ipcRenderer.invoke(IPC.SETUP_PAUSE),
     resume: () => ipcRenderer.invoke(IPC.SETUP_RESUME),

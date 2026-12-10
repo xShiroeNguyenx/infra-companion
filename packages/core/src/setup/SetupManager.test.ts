@@ -11,6 +11,8 @@ interface FakeStream {
   script: string
   handlers: SetupStreamHandlers
   stopped: boolean
+  /** Dữ liệu gửi qua stdin (nội dung file, script có bí mật). */
+  stdin?: Buffer
 }
 
 class FakeBackend implements SetupBackend {
@@ -29,6 +31,8 @@ class FakeBackend implements SetupBackend {
   /** Tiến trình trên "máy" chết khi nhận tín hiệu này; null = lờ mọi tín hiệu. */
   diesOn: 'TERM' | 'KILL' | null = 'TERM'
   signals: string[] = []
+  /** Kết quả đọc file (`setup_write_file`) theo đường dẫn; không có = file chưa tồn tại. */
+  files: Record<string, string> = {}
 
   async prepare(): Promise<{ rootMode: SetupRootMode }> {
     if (this.prepareError) throw this.prepareError
@@ -40,6 +44,8 @@ class FakeBackend implements SetupBackend {
     const ok = (stdout: string): SetupExecResult => ({ ok: true, stdout, stderr: '', code: 0 })
     if (command.includes('echo @@OS')) return ok(command.startsWith('touch ') ? SNAP_BEFORE : SNAP_AFTER)
     if (command.startsWith('find ')) return ok(this.changed)
+    const probe = /^if ! test -d '[^']*'; then echo INFRA_NO_DIR; elif test -e '([^']+)'/.exec(command)
+    if (probe) return ok(this.files[probe[1]] ?? 'INFRA_NEW_FILE\n')
     const kill = /^grep -xE '\[0-9\]\{2,\}' (\S+) .*xargs -r kill -(TERM|KILL) --/.exec(command)
     if (kill) {
       this.signals.push(kill[2])
@@ -49,8 +55,8 @@ class FakeBackend implements SetupBackend {
     return ok('')
   }
 
-  stream(_hostId: string, command: string, handlers: SetupStreamHandlers): { stop(): void } {
-    const entry: FakeStream = { command: command.split('\n').slice(2).join('\n'), script: command, handlers, stopped: false }
+  stream(_hostId: string, command: string, handlers: SetupStreamHandlers, stdin?: Buffer): { stop(): void } {
+    const entry: FakeStream = { command: command.split('\n').slice(2).join('\n'), script: command, handlers, stopped: false, stdin }
     this.streams.push(entry)
     return {
       stop: () => {
@@ -640,5 +646,149 @@ describe('SetupManager — finishing', () => {
     expect(backend.released).toEqual(['h1'])
     expect(backend.reports).toHaveLength(0)
     expect(session(manager)).toMatchObject({ status: 'stopped', error: 'vault locked' })
+  })
+})
+
+describe('SetupManager — setup_write_file', () => {
+  const OLD = 'server {\n  listen 80;\n  root /var/www/html;\n}\n'
+  const probeOf = (content: string, mode = '644'): string => `${Buffer.byteLength(content)} ${mode} root:root regular file\n${Buffer.from(content).toString('base64')}\n`
+
+  async function writeFile(manager: SetupManager, args: Record<string, unknown>): Promise<{ text: string; jobId: string; isError?: boolean }> {
+    const out = await call(manager, 'setup_write_file', { host_id: 'h1', wait_seconds: 0, ...args })
+    return { text: out.result.text, jobId: /job_id: (\S+)/.exec(out.result.text)?.[1] ?? '', isError: out.result.isError }
+  }
+
+  it('reads the current file, shows the diff, and writes through stdin only after approval', async () => {
+    const backend = new FakeBackend()
+    backend.files['/etc/nginx/conf.d/app.conf'] = probeOf(OLD)
+    const { manager } = await ready(backend)
+    manager.setWatching(true)
+    const next = OLD.replace('listen 80;', 'listen 443 ssl;')
+    const out = await writeFile(manager, { path: '/etc/nginx/conf.d/app.conf', content: next })
+    expect(out.text).toContain('status: waiting_for_approval')
+    const job = session(manager).jobs[0]
+    expect(job).toMatchObject({ kind: 'file', status: 'awaiting', file: { path: '/etc/nginx/conf.d/app.conf', newFile: false, added: 1, removed: 1 } })
+    expect(job.file?.diff.map((l) => `${l.kind}${l.text}`)).toContain('+  listen 443 ssl;')
+    expect(job.pendingCommand).toBeUndefined()
+    expect(backend.streams).toHaveLength(0)
+
+    manager.decide(out.jobId, true)
+    expect(backend.streams).toHaveLength(1)
+    const stream = backend.streams[0]
+    expect(stream.stdin?.toString('utf8')).toBe(next)
+    // Nội dung KHÔNG nằm trong lệnh, và chỉ ghi khi file vẫn y như lúc duyệt
+    expect(stream.script).not.toContain('listen 443')
+    expect(stream.script).toMatch(/grep -qx [0-9a-f]{64}/)
+    expect(stream.script).toContain("cp -p -- '/etc/nginx/conf.d/app.conf' '/etc/nginx/conf.d/app.conf.infra-bak-")
+    stream.handlers.onLines(['backup: /etc/nginx/conf.d/app.conf.infra-bak-20261210-090000'], 'stdout')
+    stream.handlers.onClose({ code: 0 })
+    expect(session(manager).jobs[0]).toMatchObject({ status: 'done', file: { backupPath: '/etc/nginx/conf.d/app.conf.infra-bak-20261210-090000' } })
+  })
+
+  it('always asks, even when the plan was approved', async () => {
+    const { manager } = await ready(new FakeBackend(), { approvalMode: 'plan' })
+    await call(manager, 'setup_submit_plan', { host_id: 'h1', steps: [{ title: 'Config', commands: ['write /etc/app.conf'] }], wait_seconds: 0 })
+    manager.decidePlan(true)
+    const out = await writeFile(manager, { path: '/etc/app.conf', content: 'a=1\n' })
+    expect(out.text).toContain('status: waiting_for_approval')
+    expect(session(manager).jobs[0].file?.newFile).toBe(true)
+  })
+
+  it('refuses bad paths, missing directories, symlinks and binary files before asking anyone', async () => {
+    const backend = new FakeBackend()
+    backend.files['/etc/link.conf'] = '0 777 root:root symbolic link\n'
+    backend.files['/opt/bin.dat'] = probeOf('\u0000ELF')
+    backend.files['/srv/x/a.conf'] = 'INFRA_NO_DIR\n'
+    const { manager } = await ready(backend)
+    expect((await writeFile(manager, { path: 'etc/x', content: 'a' })).text).toMatch(/absolute/)
+    expect((await writeFile(manager, { path: '/etc/link.conf', content: 'a' })).text).toMatch(/symbolic link/)
+    expect((await writeFile(manager, { path: '/opt/bin.dat', content: 'a' })).text).toMatch(/not a text file/)
+    expect((await writeFile(manager, { path: '/srv/x/a.conf', content: 'a' })).text).toMatch(/does not exist/)
+    expect((await writeFile(manager, { path: '/etc/a.conf', content: 'a', mode: 'rwx' })).text).toMatch(/octal/)
+    expect(session(manager).jobs).toHaveLength(0)
+    expect(backend.attentions).toBe(0)
+  })
+
+  it('does nothing when the file already has this content', async () => {
+    const backend = new FakeBackend()
+    backend.files['/etc/app.conf'] = probeOf(OLD)
+    const { manager } = await ready(backend)
+    const out = await writeFile(manager, { path: '/etc/app.conf', content: OLD })
+    expect(out.text).toMatch(/already has exactly this content/)
+    expect(session(manager).jobs).toHaveLength(0)
+  })
+
+  it('marks SSH and sudo files as able to lock you out', async () => {
+    const { manager } = await ready()
+    await writeFile(manager, { path: '/etc/ssh/sshd_config.d/10-app.conf', content: 'PasswordAuthentication no\n' })
+    expect(session(manager).jobs[0].hazards).toContain('lockout')
+  })
+})
+
+describe('SetupManager — secret placeholders', () => {
+  it('waits for the value, fills it in through stdin and masks it everywhere after', async () => {
+    const { backend, manager } = await ready()
+    manager.setWatching(true)
+    const out = await run(manager, "mysql -uroot -e \"ALTER USER root@localhost IDENTIFIED BY '{{secret:db_root}}'\"")
+    expect(out.text).toMatch(/Waiting for the user to enter a value for \{\{secret:db_root\}\}/)
+    expect(session(manager).jobs[0].missingSecrets).toEqual(['db_root'])
+    expect(session(manager).secrets).toEqual([{ name: 'db_root', set: false, source: undefined, locked: false }])
+
+    // Chưa có giá trị thì không duyệt được
+    expect(manager.decide(out.jobId, true)).toEqual({ ok: false, error: 'missing-secret' })
+    expect(manager.setSecret('db_root', 'short')).toEqual({ ok: false, error: 'too-short' })
+    expect(manager.setSecret('db_root', "has'quote99")).toEqual({ ok: false, error: 'bad-chars' })
+    expect(manager.setSecret('db_root', 'Corr3ctHorseBattery')).toEqual({ ok: true })
+    expect(manager.decide(out.jobId, true)).toEqual({ ok: true })
+
+    const stream = backend.streams[0]
+    expect(stream.script).not.toContain('Corr3ctHorseBattery')
+    expect(stream.script).not.toContain('{{secret:')
+    expect(stream.stdin?.toString('utf8')).toContain("IDENTIFIED BY 'Corr3ctHorseBattery'")
+
+    stream.handlers.onLines(['set password to Corr3ctHorseBattery'], 'stdout')
+    stream.handlers.onClose({ code: 0 })
+    const status = await call(manager, 'setup_status', { job_id: out.jobId, wait_seconds: 0 })
+    expect(status.result.text).not.toContain('Corr3ctHorseBattery')
+    expect(status.result.text).toContain('{{secret:db_root}}')
+    expect(backend.logs.some((line) => line.text.includes('Corr3ctHorseBattery'))).toBe(false)
+    expect(JSON.stringify(manager.getState())).not.toContain('Corr3ctHorseBattery')
+
+    // Đã dùng để chạy → khoá, không đổi được nữa
+    expect(manager.setSecret('db_root', 'An0therValue1234')).toEqual({ ok: false, error: 'locked' })
+    expect(manager.secretValue('db_root')).toBe('Corr3ctHorseBattery')
+  })
+
+  it('generates a value on request, and the plan cannot skip a missing secret', async () => {
+    const { backend, manager } = await ready(new FakeBackend(), { approvalMode: 'plan' })
+    manager.setWatching(true)
+    const cmd = "useradd app && echo 'app:{{secret:app_pw}}' | chpasswd"
+    await call(manager, 'setup_submit_plan', { host_id: 'h1', steps: [{ title: 'User', commands: [cmd] }], wait_seconds: 0 })
+    manager.decidePlan(true)
+    const out = await run(manager, cmd, { step: 1 })
+    expect(session(manager).jobs[0].status).toBe('awaiting')
+    expect(manager.setSecret('app_pw', null)).toEqual({ ok: true })
+    expect(session(manager).secrets[0]).toMatchObject({ name: 'app_pw', set: true, source: 'generated' })
+    expect(manager.secretValue('app_pw')).toMatch(/^[A-Za-z0-9]{24}$/)
+    manager.decide(out.jobId, true)
+    expect(backend.streams).toHaveLength(1)
+  })
+
+  it('rejects malformed placeholders and forgets values when the vault locks', async () => {
+    const { manager } = await ready()
+    const bad = await run(manager, "mysql -p'{{secret:my-pw}}'")
+    expect(bad.isError).toBe(true)
+    expect(bad.text).toMatch(/Malformed secret placeholder/)
+    manager.setSecret('keep_me', 'ValueValue123')
+    await manager.shutdown('vault locked', false)
+    expect(manager.secretValue('keep_me')).toBeNull()
+  })
+
+  it('placeholders are shown as they are, not masked as passwords', async () => {
+    const { manager } = await ready()
+    await run(manager, "mysql -uroot -p'{{secret:db_root}}' -e 'SELECT 1'")
+    const job = session(manager).jobs[0]
+    expect(job.command).toContain("-p'{{secret:db_root}}'")
+    expect(job.hazards).not.toContain('secret')
   })
 })

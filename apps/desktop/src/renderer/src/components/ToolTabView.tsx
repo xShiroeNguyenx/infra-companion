@@ -23,6 +23,7 @@ import { McpPanel } from './McpPanel'
 import { SetupView } from './setup/SetupView'
 import { RemotePanel } from './RemotePanel'
 import { DockerPanel } from './DockerPanel'
+import { DbLocksPanel } from './DbLocksPanel'
 import { OfficePanel } from './OfficePanel'
 import { BulkRunPanel } from './BulkRunPanel'
 import { SnippetsView } from './SnippetsView'
@@ -64,6 +65,7 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   setup: { icon: '🛠️', titleKey: 'setup.title', render: (active) => <SetupView active={active} /> },
   remote: { icon: '📱', titleKey: 'remote.title', render: () => <RemotePanel /> },
   docker: { icon: '🐳', titleKey: 'docker.title', render: () => <DockerPanel /> },
+  'db-locks': { icon: '🚦', titleKey: 'dbl.title', render: () => <DbLocksPanel /> },
   office: { icon: '🏢', titleKey: 'office.title', render: () => <OfficePanel /> },
   bulk: { icon: '⚡', titleKey: 'bulk.title', render: () => <BulkRunPanel /> },
   codex: { icon: '🤖', titleKey: 'codex.title', render: () => <CodexPanel embedded /> }

@@ -1,4 +1,4 @@
-import { redactCommand, REDACTED } from './commandHistory'
+import { PLACEHOLDER_MARK, redactCommand, REDACTED, withSecretPlaceholdersKept } from './commandHistory'
 import type { McpApprovalReason } from './mcpReason'
 
 /**
@@ -182,7 +182,11 @@ const CONFIG_SECRET =
  * Là lớp chắn cuối, best-effort: nó không biết mọi định dạng bí mật. Lớp chắn chính là không
  * tự chạy lệnh đọc file nhạy cảm (xem `classifyMcpCommand`).
  */
-export function redactOutput(text: string): { text: string; redacted: boolean } {
+export function redactOutput(input: string): { text: string; redacted: boolean } {
+  return withSecretPlaceholdersKept(input, redactOutputInner)
+}
+
+function redactOutputInner(text: string): { text: string; redacted: boolean } {
   let redacted = false
   const withoutKeys = text.replace(PEM_BLOCK, () => {
     redacted = true
@@ -194,7 +198,7 @@ export function redactOutput(text: string): { text: string; redacted: boolean } 
     // File cấu hình viết bí mật theo kiểu mà dòng lệnh không có: `password: x` (YAML),
     // `'DB_PASSWORD' => 'x'` (PHP), `"token": "x"` (JSON)
     return result.text.replace(CONFIG_SECRET, (match, keep: string) => {
-      if (match.includes(REDACTED)) return match
+      if (match.includes(REDACTED) || match.includes(PLACEHOLDER_MARK)) return match
       redacted = true
       return `${keep}${REDACTED}`
     })

@@ -1,4 +1,4 @@
-import { SETUP_MAX_COMMAND_LENGTH, SETUP_MAX_JOB_TIMEOUT_MIN, SETUP_MAX_PLAN_COMMANDS, SETUP_MAX_PLAN_STEPS } from '@infra/shared'
+import { SETUP_MAX_FILE_BYTES, SETUP_MAX_COMMAND_LENGTH, SETUP_MAX_JOB_TIMEOUT_MIN, SETUP_MAX_PLAN_COMMANDS, SETUP_MAX_PLAN_STEPS } from '@infra/shared'
 import type { McpToolDef } from '../mcp/protocol'
 
 /** Giữ lời gọi tối đa bấy lâu để chờ lệnh xong / chờ duyệt — client MCP bỏ cuộc sau khoảng một phút. */
@@ -13,6 +13,12 @@ const sessionKey = {
 }
 const hostId = { type: 'string', description: 'Host id of the setup session (from setup_get_task).' }
 const jobId = { type: 'string', description: 'Job id returned by setup_run.' }
+const SECRETS_NOTE =
+  'Never put a real password, token or key in a command or file. Write a placeholder {{secret:name}} instead (name: a letter, then letters, ' +
+  'digits or _; e.g. {{secret:db_root_password}}). The user enters or generates the value in Infra Companion; it is filled in on the host ' +
+  'only when the command runs, passed through stdin (not the command line), and masked back to the placeholder in every output you see. ' +
+  'Use the same name everywhere the same secret is needed. In commands, put the placeholder inside single quotes.'
+
 const waitSeconds = {
   type: 'integer',
   description: `Wait up to this many seconds for the command to finish before returning (default ${SETUP_DEFAULT_WAIT_S}, max ${SETUP_MAX_WAIT_S}).`
@@ -71,7 +77,8 @@ export const SETUP_TOOLS: readonly McpToolDef[] = [
       'have the monitoring screen open for it to start. Returns a job id, its status and the output so far; if it is still waiting for approval ' +
       'or still running, call setup_status with the job id (and next_line) until it finishes. Commands run non-interactively with no terminal: ' +
       'always pass -y / --noconfirm, never open editors or pagers, and do one thing per command so the user can follow. ' +
-      `Max ${SETUP_MAX_COMMAND_LENGTH} characters.`,
+      `Max ${SETUP_MAX_COMMAND_LENGTH} characters. To create or replace a configuration file use setup_write_file instead of echo/tee/sed. ` +
+      SECRETS_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -86,6 +93,33 @@ export const SETUP_TOOLS: readonly McpToolDef[] = [
       additionalProperties: false
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+  },
+  {
+    name: 'setup_write_file',
+    title: 'Create or replace a file as root',
+    description:
+      'Create or replace ONE text file on the setup host (a configuration file, a systemd unit, an .env file…) with the full content you give. ' +
+      'Infra Companion reads the current file, shows the user exactly what changes (a diff) and writes only after the user approves; ' +
+      'file writes always ask, even when the plan was approved. The old file is kept as a backup next to it, owner and permissions are ' +
+      'kept (a new file gets root and 0644 unless you pass mode), and nothing is written if the file changed after the user reviewed it. ' +
+      'The parent directory must exist (create it with setup_run). Returns a job id like setup_run; follow it with setup_status. ' +
+      `Max ${SETUP_MAX_FILE_BYTES} bytes, text only. ` +
+      SECRETS_NOTE,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_key: sessionKey,
+        host_id: hostId,
+        path: { type: 'string', description: 'Absolute path of the file, e.g. /etc/nginx/conf.d/app.conf.' },
+        content: { type: 'string', description: 'The whole new content of the file (not a patch). End it with a newline.' },
+        mode: { type: 'string', description: 'Optional permissions in octal, e.g. "0640". Omit to keep the current ones.' },
+        step: { type: 'integer', description: 'Plan step number (1-based) this file belongs to, if you submitted a plan.' },
+        wait_seconds: waitSeconds
+      },
+      required: ['session_key', 'host_id', 'path', 'content'],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }
   },
   {
     name: 'setup_status',
@@ -140,7 +174,8 @@ export const SETUP_INSTRUCTIONS =
   'The message in which the user hands you the setup gives a session key: pass it as session_key on every setup_* call. ' +
   'When the user starts a setup session in Infra Companion (MCP Installer), call setup_get_task to read their request, ' +
   'send your plan with setup_submit_plan, run each command as root with setup_run (the user approves it in the app and watches the output), ' +
-  'follow long commands with setup_status, and end with setup_finish and a summary. Hosts reached through a login script do not support ' +
-  '$(...), $? or heredocs in commands — write files with printf or tee instead.'
+  'write configuration files with setup_write_file (the user reviews the diff), follow long commands with setup_status, and end with ' +
+  'setup_finish and a summary. Never put a real password or key in a command or file: write {{secret:name}} and the user supplies the ' +
+  'value in the app. Hosts reached through a login script do not support $(...), $? or heredocs in commands.'
 
 export const SETUP_TOOL_NAMES = new Set(SETUP_TOOLS.map((tool) => tool.name))

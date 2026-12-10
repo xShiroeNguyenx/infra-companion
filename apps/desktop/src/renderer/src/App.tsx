@@ -498,6 +498,7 @@ export default function App() {
     { id: 'open-remote', label: t('menu.remote'), hint: 'phone QR cloudflare', run: () => useTabsStore.getState().openToolTab('remote') },
     { id: 'open-docker', label: t('menu.docker'), run: () => useTabsStore.getState().openToolTab('docker') },
     { id: 'open-office', label: t('menu.office'), run: () => useTabsStore.getState().openToolTab('office') },
+    { id: 'open-db-locks', label: t('menu.dbLocks'), run: () => useTabsStore.getState().openToolTab('db-locks') },
     { id: 'open-security', label: t('menu.security'), run: () => setModal('security') },
     { id: 'open-folder-sync', label: t('menu.folderSync'), run: () => useTabsStore.getState().openToolTab('folder-sync') },
     { id: 'open-monitor-tab', label: `📊 ${t('monitor.openInTab')}`, run: () => useTabsStore.getState().openMonitorTab() },

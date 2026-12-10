@@ -48,6 +48,11 @@ export interface ExecStreamOptions {
    * nhập) nhận EOF và thoát, thay vì treo im lặng tới hết giờ. Không đặt = để stdin mở (`tail -F`).
    */
   closeStdin?: boolean
+  /**
+   * Dữ liệu cho lệnh đọc từ stdin (nội dung file, script có bí mật): ghi SAU khi đã nạp hết mật
+   * khẩu su/sudo, rồi đóng stdin. Nhờ vậy dữ liệu không bao giờ nằm trong dòng lệnh.
+   */
+  stdinData?: string | Buffer
 }
 
 export interface StreamHandle {
@@ -135,7 +140,13 @@ export function execStream(
           finish({ code })
         })
         // Mật khẩu su/sudo nạp qua stdin khi thấy dấu nhắc — không nằm trong lệnh
-        void feedLoginPasswords(stream, passwords, { endStdin: true }).then(() => {
+        const data = opts.stdinData
+        void feedLoginPasswords(stream, passwords, { endStdin: data === undefined }).then(() => {
+          if (data !== undefined) {
+            // Kênh đã đóng (lệnh chết sớm) thì thôi — không ghi vào kênh chết
+            if (stream.writable) stream.end(data)
+            return
+          }
           if (opts.closeStdin && stream.writable) stream.end()
         })
       })

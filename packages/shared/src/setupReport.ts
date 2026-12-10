@@ -55,6 +55,10 @@ interface Labels {
   approvedBy: Record<'user' | 'plan', string>
   exit: string
   edited: string
+  backup: string
+  diffCut: string
+  secrets: string
+  secretsNote: string
   failedTails: string
   lastLines: (n: number) => string
   stepStatus: Record<SetupStepStatus, string>
@@ -117,6 +121,10 @@ const LABELS: Record<SetupReportLang, Labels> = {
     approvedBy: { user: 'bạn duyệt', plan: 'nằm trong danh sách đã duyệt' },
     exit: 'mã thoát',
     edited: 'Bạn đã sửa lệnh trước khi duyệt. Lệnh agent gửi:',
+    backup: 'Bản sao file cũ',
+    diffCut: 'Phần khác nhau dài, chỉ ghi phần đầu.',
+    secrets: 'Bí mật giữ chỗ',
+    secretsNote: 'Agent chỉ thấy tên. Giá trị do bạn nhập hoặc app sinh, được thay vào lúc chạy trên máy, không ghi vào biên bản này.',
     failedTails: 'Output của lệnh lỗi',
     lastLines: (n) => `${n} dòng cuối`,
     stepStatus: { pending: 'chưa làm', running: 'đang làm', done: 'xong', failed: 'lỗi', skipped: 'bỏ qua' },
@@ -167,6 +175,10 @@ const LABELS: Record<SetupReportLang, Labels> = {
     approvedBy: { user: 'approved by you', plan: 'in the approved list' },
     exit: 'exit code',
     edited: 'You edited this command before approving it. The agent sent:',
+    backup: 'Backup of the old file',
+    diffCut: 'The diff is long; only the beginning is shown.',
+    secrets: 'Secret placeholders',
+    secretsNote: 'The agent only saw the names. You entered or generated the values in the app; they were filled in on the host when the commands ran and are not in this report.',
     failedTails: 'Output of failed commands',
     lastLines: (n) => `last ${n} lines`,
     stepStatus: { pending: 'not started', running: 'in progress', done: 'done', failed: 'failed', skipped: 'skipped' },
@@ -217,6 +229,10 @@ const LABELS: Record<SetupReportLang, Labels> = {
     approvedBy: { user: 'あなたが承認', plan: '承認済みの一覧に含まれる' },
     exit: '終了コード',
     edited: '承認前にあなたがコマンドを編集しました。エージェントが送ったコマンド:',
+    backup: '元のファイルのバックアップ',
+    diffCut: '差分が長いため、先頭のみ記載しています。',
+    secrets: 'シークレットのプレースホルダー',
+    secretsNote: 'エージェントが見たのは名前だけです。値はあなたがアプリで入力または生成し、実行時にホスト上で埋め込まれました。このレポートには記載していません。',
     failedTails: '失敗したコマンドの出力',
     lastLines: (n) => `最後の ${n} 行`,
     stepStatus: { pending: '未着手', running: '実行中', done: '完了', failed: '失敗', skipped: 'スキップ' },
@@ -270,6 +286,9 @@ export interface SetupReportInput {
   /** Đổi được để test; mặc định giờ địa phương. */
   formatTime?: (ms: number) => string
 }
+
+/** Số dòng phần khác nhau tối đa của mỗi file ghi vào biên bản. */
+const REPORT_DIFF_LINES = 200
 
 export function renderSetupReport(input: SetupReportInput): string {
   const t = LABELS[input.lang]
@@ -362,8 +381,20 @@ export function renderSetupReport(input: SetupReportInput): string {
     ].filter((bit): bit is string => bit !== null)
     out.push(`**#${job.seq}** ${STATUS_ICON[job.status]} ${bits.join(' · ')}`, '')
     out.push(fence(job.editedCommand ?? job.command, 'bash'), '')
+    if (job.file && job.file.diff.length > 0) {
+      // Phần khác nhau đã che bí mật từ lúc dựng; biên bản giữ tối đa chừng này dòng
+      const shown = job.file.diff.slice(0, REPORT_DIFF_LINES)
+      out.push(fence(shown.map((line) => (line.kind === '@' ? `@@ ${line.text} @@` : `${line.kind}${line.text}`)).join('\n'), 'diff'), '')
+      if (job.file.diffTruncated || job.file.diff.length > REPORT_DIFF_LINES) out.push(`_${t.diffCut}_`, '')
+    }
+    if (job.file?.backupPath) out.push(`- ${t.backup}: \`${job.file.backupPath}\``, '')
     if (job.editedCommand !== undefined) out.push(`_${t.edited}_`, '', fence(job.command, 'bash'), '')
     if (job.detail && job.status !== 'done') out.push(`> ${cell(job.detail)}`, '')
+  }
+
+  const secrets = session.secrets ?? []
+  if (secrets.length > 0) {
+    out.push(`## ${t.secrets}`, '', t.secretsNote, '', ...secrets.map((secret) => `- \`{{secret:${secret.name}}}\``), '')
   }
 
   const tails = session.jobs.filter((job) => (input.failedTails[job.id]?.length ?? 0) > 0)

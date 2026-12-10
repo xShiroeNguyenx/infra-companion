@@ -5,6 +5,29 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.10.2] — 2026-12-10
+
+### Added
+
+- **Where the DB is stuck.** A new page under Diagnostics (also in Ctrl+K) for a MySQL or MariaDB server that has stopped answering. When the database sits behind an SSH server, pick one of your saved tunnels: the app starts the tunnel if it is not running and connects from your computer, so nothing has to be installed on the SSH server. When MySQL runs on the SSH host itself, pick the host instead, and the app runs the mysql client there over the host's usual SSH path, including jump hosts and login scripts. Either way it reads the processlist, the open transactions and the lock waits, then shows:
+  - **Who is blocking whom.** Each blocking chain starts with the connection holding the lock, followed by every connection waiting behind it, with user, client address, database, how long it has run and its query. Row locks are marked Confirmed, because InnoDB records who waits for whom. Table locks (MyISAM) and metadata locks are marked Suspected: no table records who holds them, so the app infers it from both queries naming the same table and the holder running since before the others started waiting.
+  - **What else needs a look.** Connections that sleep while still holding a transaction (the usual cause of a stuck ALTER TABLE), long transactions, long queries, and connections waiting for a lock whose holder could not be found. You choose what counts as long: 10 seconds to 5 minutes.
+  - **The KILL command to end it, for you to copy.** KILL QUERY when stopping the query is enough, KILL when the connection holds a transaction, because its locks stay until the transaction ends. The app never runs it. Copying asks first and says what the command will do, for example that KILL rolls back every uncommitted change.
+  - **Every connection that is doing something**, in a table you can filter, and the tables currently in use.
+
+  Through a tunnel it logs in with a MySQL user and password you type, kept only while the page is open and never saved. On a host it can also use the credentials already on the server (~/.my.cnf or socket login); a typed password then goes through a private temporary file on the server, never on the command line. A replication cluster's saved credentials work too. If a tunnel is running but cannot reach MySQL, the page says so and shows where the tunnel points. Everything it runs is a read-only SELECT. If the MySQL user cannot see other users' connections, the page says so, so an empty result is not mistaken for a healthy server. It can scan again every 10 seconds.
+
+- **MCP Installer: the agent writes configuration files, and you review what changes.** A new tool, `setup_write_file`, lets the agent create or replace one text file on the host, such as an Nginx site, a systemd unit or an `.env` file.
+  - **You see the diff before anything is written.** The app reads the file that is on the host now and shows the lines that would be added and removed. A new file shows all its lines as added.
+  - **Every file asks you, even after you approved the whole list.** The list holds commands, not file contents, so approving it cannot cover a file.
+  - **Nothing is lost or half-written.** The old file is kept as a backup next to it, and its owner and permissions stay. The new content arrives in a temporary file first and replaces the old one in one step. If the file changed after you reviewed it, nothing is written. On AlmaLinux and other SELinux systems the file gets the right security label.
+  - **Files that could lock you out are marked.** Writing SSH, sudo, login, network or firewall settings shows the same warning as a risky command.
+  - **The report shows each file's diff** and where the backup is.
+- **MCP Installer: passwords stay out of the agent's reach.** The agent writes `{{secret:name}}` where a password belongs, for example the MariaDB root password. When a command or file needs a value, its approval card asks for it. You type one or press Generate for a random 24-character password. A new Secrets tab lists every secret of the session; Copy puts a value on the clipboard, which clears itself after a minute.
+  - **The value is filled in on the host only when the command runs.** It goes through the command's input, not the command line, so other users on the host cannot see it in the process list.
+  - **Every output masks the value back to `{{secret:name}}`:** what the agent reads, the log on screen and the report. The report lists the names only.
+  - **Once a command has used a secret, its value cannot change**, because the host already has it. Values live only in memory: locking the vault or quitting the app forgets them, so copy a generated password before you leave.
+
 ## [0.10.1] — 2026-12-10
 
 ### Added

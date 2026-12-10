@@ -39,8 +39,38 @@ export type SetupJobStatus = 'awaiting' | 'queued' | 'running' | 'done' | 'faile
 
 export const SETUP_JOB_FINAL: readonly SetupJobStatus[] = ['done', 'failed', 'denied', 'stopped', 'timeout', 'blocked']
 
+/** Một dòng của phần khác nhau: ' ' giữ nguyên, '+' thêm, '-' bỏ, '@' đầu một đoạn (`-a,b +c,d`). */
+export interface SetupDiffLineDto {
+  kind: ' ' | '+' | '-' | '@'
+  text: string
+}
+
+/** File agent muốn ghi (`setup_write_file`). Nội dung đã che bí mật; chỗ giữ `{{secret:…}}` để nguyên. */
+export interface SetupFileChangeDto {
+  path: string
+  /** File chưa có trên máy. */
+  newFile: boolean
+  /** Quyền agent xin (`0644`…); null = giữ quyền file cũ, file mới thì 0644. */
+  mode: string | null
+  sizeBytes: number
+  added: number
+  removed: number
+  diff: SetupDiffLineDto[]
+  /** Phần khác nhau dài quá nên chỉ giữ phần đầu. */
+  diffTruncated: boolean
+  /** Bản sao file cũ trên máy, sau khi ghi. */
+  backupPath?: string
+}
+
 export interface SetupJobDto {
   id: string
+  /** `file` = ghi một file cấu hình (`setup_write_file`); không có = lệnh shell. */
+  kind?: 'command' | 'file'
+  file?: SetupFileChangeDto
+  /** Tên các bí mật giữ chỗ (`{{secret:tên}}`) mà lệnh / file dùng. */
+  secrets?: string[]
+  /** Bí mật còn thiếu giá trị: người dùng phải điền trước khi duyệt. */
+  missingSecrets?: string[]
   /** Thứ tự trong phiên, đếm từ 1 — dùng để hiện "#12". */
   seq: number
   /** Bước của kế hoạch (đếm từ 0) mà lệnh thuộc về; null = không có kế hoạch / không xếp được. */
@@ -148,7 +178,22 @@ export interface SetupSessionDto {
   error?: string
   /** Biên bản đã ghi. */
   reportPath?: string
+  /** Bí mật giữ chỗ của phiên — chỉ tên và trạng thái, KHÔNG bao giờ có giá trị. */
+  secrets: SetupSecretDto[]
 }
+
+export interface SetupSecretDto {
+  name: string
+  set: boolean
+  /** Người dùng gõ, hay app sinh ngẫu nhiên. */
+  source?: 'user' | 'generated'
+  /** Đã có lệnh dùng nó bắt đầu chạy — từ đó không đổi giá trị được nữa. */
+  locked: boolean
+}
+
+export type SetupSecretResult =
+  | { ok: true }
+  | { ok: false; error: 'invalid-name' | 'too-short' | 'too-long' | 'bad-chars' | 'locked' | 'no-session' }
 
 /** Một dòng output (hoặc dòng hệ thống: "bắt đầu", "đã duyệt"…) của phiên. */
 export interface SetupLogLineDto {
@@ -181,6 +226,7 @@ export type SetupLogEvent =
   | 'finished'
   | 'rejected'
   | 'rekeyed'
+  | 'secret'
 
 export interface SetupStartInput {
   hostId: string
@@ -228,6 +274,41 @@ export const SETUP_DEFAULT_JOB_TIMEOUT_MIN = 30
 export const SETUP_MAX_JOB_TIMEOUT_MIN = 60
 export const SETUP_MAX_PLAN_STEPS = 50
 export const SETUP_MAX_PLAN_COMMANDS = 300
+/** File cấu hình lớn nhất agent được ghi / app đọc để so (byte). */
+export const SETUP_MAX_FILE_BYTES = 256 * 1024
+/** Số dòng khác nhau tối đa giữ để hiện. */
+export const SETUP_MAX_DIFF_LINES = 600
+
+/**
+ * Bí mật giữ chỗ: agent viết `{{secret:db_password}}` thay cho mật khẩu thật. App chỉ thay giá
+ * trị vào lúc chạy, trên máy đích, nên agent không bao giờ thấy nó.
+ */
+export const SETUP_SECRET_PLACEHOLDER = /\{\{secret:([A-Za-z][A-Za-z0-9_]{0,39})\}\}/g
+export const SETUP_SECRET_NAME = /^[a-z][a-z0-9_]{0,39}$/
+export const SETUP_SECRET_MIN = 8
+export const SETUP_SECRET_MAX = 200
+
+/** Tên bí mật (chữ thường) mà một đoạn văn bản dùng, không trùng, theo thứ tự xuất hiện. */
+export function findSetupSecrets(text: string): string[] {
+  const names: string[] = []
+  for (const match of text.matchAll(SETUP_SECRET_PLACEHOLDER)) {
+    const name = match[1].toLowerCase()
+    if (!names.includes(name)) names.push(name)
+  }
+  return names
+}
+
+/**
+ * Giá trị bí mật người dùng gõ có dùng được không. Giá trị được chèn NGUYÊN VĂN vào lệnh / file,
+ * nên cấm ký tự đổi nghĩa trong shell (nháy, backslash, dấu đô-la, backtick), khoảng trắng và ký
+ * tự điều khiển — giá trị nằm trong nháy đơn hay nháy kép đều an toàn.
+ */
+export function checkSetupSecretValue(value: string): 'ok' | 'too-short' | 'too-long' | 'bad-chars' {
+  if (value.length < SETUP_SECRET_MIN) return 'too-short'
+  if (value.length > SETUP_SECRET_MAX) return 'too-long'
+  if (/[\s'"\\$`\u0000-\u001f\u007f]/.test(value)) return 'bad-chars'
+  return 'ok'
+}
 
 /** Gộp khoảng trắng — so lệnh agent gửi với lệnh trong kế hoạch đã duyệt. */
 export function normalizeSetupCommand(command: string): string {

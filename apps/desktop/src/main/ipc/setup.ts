@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { app, BrowserWindow, ipcMain, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, shell, type WebContents } from 'electron'
 import {
   SETUP_INSTRUCTIONS,
   SETUP_TOOLS,
@@ -65,6 +65,8 @@ interface RootContext {
 const RUN_MAX_OUTPUT_BYTES = 20_000_000
 const PROBE_TIMEOUT_MS = 45_000
 const MAX_REPORTS = 200
+/** Bí mật chép ra clipboard tự xoá sau chừng này (nếu người dùng chưa chép gì khác đè lên). */
+const SECRET_CLIPBOARD_MS = 60_000
 
 export interface SetupMcpExtension {
   tools: readonly McpToolDef[]
@@ -210,12 +212,13 @@ export function registerSetupIpc(mainWindow: () => BrowserWindow | null): { mcp:
       return { ok: res.status === 'done', stdout: res.stdout, stderr: res.stderr, code: res.code, error: res.error }
     },
 
-    stream(hostId, command, handlers) {
+    stream(hostId, command, handlers, stdin) {
       const ctx = contextFor(hostId)
       const plan = rootPlan(ctx, command)
       return execStream(ctx.chain, plan.command, ctx.verifier, {
         passwords: plan.passwords,
         closeStdin: true,
+        stdinData: stdin,
         onLines: handlers.onLines,
         onClose: handlers.onClose
       })
@@ -327,6 +330,17 @@ export function registerSetupIpc(mainWindow: () => BrowserWindow | null): { mcp:
   ipcMain.handle(IPC.SETUP_FINISH, () => manager.finish())
   ipcMain.handle(IPC.SETUP_CLEAR, () => manager.clear())
   ipcMain.handle(IPC.SETUP_ROTATE_KEY, () => manager.rotateKey())
+  ipcMain.handle(IPC.SETUP_SET_SECRET, (_e, name: unknown, value: unknown) => manager.setSecret(name, value === null ? null : typeof value === 'string' ? value : ''))
+  ipcMain.handle(IPC.SETUP_COPY_SECRET, (_e, name: unknown): boolean => {
+    // Giá trị đi thẳng main → clipboard, không qua renderer; tự xoá sau ít lâu nếu clipboard vẫn còn nó
+    const value = manager.secretValue(name)
+    if (value === null) return false
+    clipboard.writeText(value)
+    setTimeout(() => {
+      if (clipboard.readText() === value) clipboard.clear()
+    }, SECRET_CLIPBOARD_MS)
+    return true
+  })
   ipcMain.handle(IPC.SETUP_WATCH, (_e, watching: unknown) => {
     rendererWatching = watching === true
     trackWindow()

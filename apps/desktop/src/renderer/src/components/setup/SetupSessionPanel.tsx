@@ -14,6 +14,7 @@ import { useToastsStore } from '../../stores/toasts'
 import { ipcErrorText } from '../../lib/mcpView'
 import { MonGlyph } from '../MonitorGlyphs'
 import { Button, TextArea } from '../ui'
+import { DiffView, FileSummary, SecretRow, SecretsTab } from './SetupSecrets'
 import { HAZARD_LABEL, JOB_STATUS_LABEL, JobStatusChip, ROOT_MODE_LABEL, SESSION_TITLE, formatClock, formatElapsed, useNow } from './setupUi'
 
 /**
@@ -22,7 +23,7 @@ import { HAZARD_LABEL, JOB_STATUS_LABEL, JobStatusChip, ROOT_MODE_LABEL, SESSION
  * File đã sửa / Tài nguyên, và thanh tiến trình tổng ở đáy.
  */
 
-type Tab = 'progress' | 'log' | 'commands' | 'files' | 'resources'
+type Tab = 'progress' | 'log' | 'commands' | 'files' | 'secrets' | 'resources'
 
 const LOG_RENDER_MAX = 1500
 
@@ -47,6 +48,7 @@ export function SetupSessionPanel({ session, log }: { session: SetupSessionDto |
     { id: 'log', label: t('setup.tab.log') },
     { id: 'commands', label: t('setup.tab.commands', { count: ranCount }) },
     { id: 'files', label: t('setup.tab.files', { count: session.changedFiles.length }) },
+    { id: 'secrets', label: t('setup.tab.secrets', { count: session.secrets.length }) },
     { id: 'resources', label: t('setup.tab.resources') }
   ]
 
@@ -93,6 +95,7 @@ export function SetupSessionPanel({ session, log }: { session: SetupSessionDto |
         {tab === 'log' && <LogConsole lines={log} jobs={session.jobs} className="min-h-0 flex-1" />}
         {tab === 'commands' && <CommandsTab session={session} now={now} />}
         {tab === 'files' && <FilesTab files={session.changedFiles} />}
+        {tab === 'secrets' && <SecretsTab session={session} />}
         {tab === 'resources' && <ResourcesTab session={session} />}
       </div>
 
@@ -234,13 +237,16 @@ function ApprovalCard({ job, session }: { job: SetupJobDto; session: SetupSessio
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const step = job.step !== null ? session.plan.steps[job.step] : undefined
+  const missing = job.missingSecrets ?? []
+  const missingRows = session.secrets.filter((secret) => missing.includes(secret.name))
+  const file = job.kind === 'file' ? job.file : undefined
 
   const decide = async (approve: boolean): Promise<void> => {
     setSending(true)
     setError(null)
     try {
       const res = await window.infra.setup.decide({ jobId: job.id, approve, command: approve && editing && text !== raw ? text : undefined })
-      if (!res.ok) setError(res.error === 'blocked' ? t('setup.editBlocked') : t('setup.editInvalid'))
+      if (!res.ok) setError(res.error === 'blocked' ? t('setup.editBlocked') : res.error === 'missing-secret' ? t('setup.missingSecret') : t('setup.editInvalid'))
     } catch (err) {
       setError(ipcErrorText(err))
     } finally {
@@ -252,7 +258,7 @@ function ApprovalCard({ job, session }: { job: SetupJobDto; session: SetupSessio
     <div className="border-warning/40 bg-warning/5 border-b px-4 py-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <MonGlyph id="lock" size={14} className="text-warning" />
-        <span className="text-content font-semibold">{t('setup.approveTitle', { seq: job.seq })}</span>
+        <span className="text-content font-semibold">{file ? t('setup.file.title', { seq: job.seq }) : t('setup.approveTitle', { seq: job.seq })}</span>
         {step && <span className="text-muted">· {t('setup.inStep', { step: (job.step ?? 0) + 1, title: step.title })}</span>}
         {job.hazards.map((hazard) => (
           <span key={hazard} className="border-danger/50 bg-danger/10 text-danger rounded-full border px-2 py-0.5 text-[10px] font-semibold">
@@ -261,19 +267,41 @@ function ApprovalCard({ job, session }: { job: SetupJobDto; session: SetupSessio
         ))}
         <span className="text-subtle ml-auto text-[10px]">{t('setup.timeoutIs', { minutes: job.timeoutMinutes })}</span>
       </div>
-      {editing ? (
+      {file ? (
+        <div className="mt-2 space-y-1.5">
+          <FileSummary file={file} />
+          <DiffView file={file} className="max-h-72" />
+          <div className="text-subtle text-[10px]">{t('setup.file.note')}</div>
+        </div>
+      ) : editing ? (
         <TextArea className="mt-2 !font-mono !text-xs" rows={Math.min(8, Math.max(2, text.split('\n').length))} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
       ) : (
         <pre className="border-edge bg-app text-content mt-2 max-h-40 overflow-auto rounded-md border px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">{raw}</pre>
       )}
+      {missingRows.length > 0 && (
+        <div className="border-warning/40 bg-warning/5 mt-2 rounded-md border px-3 py-1.5">
+          <div className="text-warning text-[11px] font-semibold">{t('setup.secretsNeeded')}</div>
+          {missingRows.map((secret) => (
+            <SecretRow key={secret.name} secret={secret} compact />
+          ))}
+        </div>
+      )}
       {error && <div className="text-danger mt-1.5 text-xs">{error}</div>}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Button type="button" variant="primary" className="!py-1 !text-xs" disabled={sending || (editing && !text.trim())} onClick={() => void decide(true)}>
+        <Button
+          type="button"
+          variant="primary"
+          className="!py-1 !text-xs"
+          disabled={sending || (editing && !text.trim()) || missing.length > 0}
+          title={missing.length > 0 ? t('setup.missingSecret') : undefined}
+          onClick={() => void decide(true)}
+        >
           {editing && text !== raw ? t('setup.approveEdited') : t('setup.approve')}
         </Button>
         <Button type="button" className="!py-1 !text-xs" disabled={sending} onClick={() => void decide(false)}>
           {t('setup.deny')}
         </Button>
+        {!file && (
         <Button
           type="button"
           className="!py-1 !text-xs"
@@ -286,6 +314,7 @@ function ApprovalCard({ job, session }: { job: SetupJobDto; session: SetupSessio
         >
           {editing ? t('setup.cancelEdit') : t('setup.edit')}
         </Button>
+        )}
         <span className="text-subtle text-[10px]">{t('setup.runsAsRoot')}</span>
       </div>
     </div>
@@ -429,6 +458,8 @@ function systemText(line: SetupLogLineDto, t: ReturnType<typeof useT>): string {
       return t('setup.ev.rejected', { name: line.text })
     case 'rekeyed':
       return t('setup.ev.rekeyed')
+    case 'secret':
+      return t('setup.ev.secret', { name: line.text })
     default:
       return line.text
   }
@@ -515,6 +546,13 @@ function CommandsTab({ session, now }: { session: SetupSessionDto; now: number }
                   {job.editedCommand ?? job.command}
                   {job.editedCommand && <span className="text-subtle block font-sans text-[10px]">{t('setup.editedFrom', { command: job.command })}</span>}
                   {job.detail && job.status !== 'done' && <span className="text-subtle block font-sans text-[10px]">{job.detail}</span>}
+                  {job.file && (
+                    <details className="mt-1 font-sans">
+                      <summary className="text-accent cursor-pointer text-[10px]">{t('setup.file.showDiff')}</summary>
+                      <DiffView file={job.file} className="mt-1 max-h-64" />
+                      {job.file.backupPath && <div className="text-subtle mt-1 text-[10px]">{t('setup.file.backup', { path: job.file.backupPath })}</div>}
+                    </details>
+                  )}
                 </td>
                 <td className="text-muted px-2 py-1.5 whitespace-nowrap">{job.approvedBy === 'plan' ? t('setup.byPlan') : job.approvedBy === 'user' ? t('setup.byUser') : '—'}</td>
                 <td className="text-muted px-2 py-1.5 text-right whitespace-nowrap tabular-nums">{duration > 0 ? formatElapsed(duration) : ''}</td>

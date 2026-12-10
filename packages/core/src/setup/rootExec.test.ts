@@ -21,7 +21,7 @@ describe('wrapAsRoot', () => {
   it('feeds the sudo password through stdin, never on the command line', () => {
     const out = wrapAsRoot('dnf install -y nginx', 'sudo-password', PASS)
     expect(out.command).not.toContain(PASS)
-    expect(out.command).toContain(`sudo -H -S -p '${SETUP_SUDO_PROMPT}'`)
+    expect(out.command).toContain(`sudo -k -H -S -p '${SETUP_SUDO_PROMPT}'`)
     expect(out.passwords).toEqual([{ prompt: SETUP_SUDO_PROMPT, password: PASS }])
   })
 

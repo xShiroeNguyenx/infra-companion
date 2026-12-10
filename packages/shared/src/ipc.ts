@@ -147,6 +147,7 @@ export const IPC = {
 
   // F33/F34 — công cụ host qua kênh exec riêng (process viewer + systemd manager)
   HTOOLS_PROCS: 'htools:procs',
+  DBLOCKS_SCAN: 'dblocks:scan',
   HTOOLS_KILL: 'htools:kill',
   HTOOLS_SERVICES: 'htools:services',
   HTOOLS_SERVICE_ACTION: 'htools:service-action',
@@ -591,6 +592,8 @@ export const IPC = {
   SETUP_FINISH: 'setup:finish',
   SETUP_CLEAR: 'setup:clear',
   SETUP_ROTATE_KEY: 'setup:rotate-key',
+  SETUP_SET_SECRET: 'setup:set-secret',
+  SETUP_COPY_SECRET: 'setup:copy-secret',
   /** Renderer báo màn hình giám sát đang mở (true) / đã rời (false). Đóng thì lệnh mới đứng chờ. */
   SETUP_WATCH: 'setup:watch',
   SETUP_REPORTS: 'setup:reports',

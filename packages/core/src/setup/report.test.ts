@@ -76,6 +76,7 @@ function session(partial: Partial<SetupSessionDto> = {}): SetupSessionDto {
     changedFiles: ['/etc/nginx/nginx.conf'],
     watching: true,
     rejectedClients: [],
+    secrets: [],
     agentClient: 'claude-code',
     agentSummary: 'Đã cài **Nginx**.',
     ...partial

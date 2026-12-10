@@ -401,6 +401,16 @@ describe('hàm thuần dùng chung (shared/mcp)', () => {
     expect(redactOutput('load average: 0.10')).toEqual({ text: 'load average: 0.10', redacted: false })
   })
 
+  it('chỗ giữ bí mật {{secret:…}} của MCP Installer giữ nguyên, bí mật thật bên cạnh vẫn bị che', () => {
+    const line = "mysql -uroot -p'{{secret:db_root}}' -e x; db_password: {{secret:app_db}}; api_key: s3cretvalue"
+    const { text } = redactOutput(line)
+    expect(text).toContain("-p'{{secret:db_root}}'")
+    expect(text).toContain('db_password: {{secret:app_db}}')
+    expect(text).not.toContain('s3cretvalue')
+    // Ai đó chèn sẵn ký tự đánh dấu để né bộ che: không bọc gì, bí mật vẫn bị che
+    expect(redactOutput('\u0001 password=hunter2xyz {{secret:a}}').text).not.toContain('hunter2xyz')
+  })
+
   it('capOutputForMcp giữ đầu + đuôi và nói đã cắt bao nhiêu', () => {
     expect(capOutputForMcp('short', 100)).toBe('short')
     const capped = capOutputForMcp('a'.repeat(60) + 'b'.repeat(60), 100)
