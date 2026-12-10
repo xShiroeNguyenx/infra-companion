@@ -7,8 +7,8 @@ import {
   SESSION_CLOSED_MESSAGE,
   SftpService,
   TransferQueue,
-  deriveExecAsLoginUser,
-  deriveSftpExecFromLoginSteps,
+  planExecAsLoginUser,
+  planSftpExecFromLoginSteps,
   type PlannedTransfer
 } from '@infra/core'
 import {
@@ -78,8 +78,8 @@ export function registerSftpIpc(): () => void {
   /** Chạy một kế hoạch nén/giải nén trên server; lỗi thì ném câu nói được nguyên nhân. */
   async function runArchivePlan(sessionId: string, plan: ArchivePlan, tool: 'tar' | 'unzip'): Promise<string> {
     const steps = sessionLoginSteps.get(sessionId) ?? []
-    const command = deriveExecAsLoginUser(steps, plan.command) ?? plan.command
-    const result = await service.exec(sessionId, command, ARCHIVE_TIMEOUT_MS)
+    const exec = planExecAsLoginUser(steps, plan.command) ?? { command: plan.command, passwords: [] }
+    const result = await service.exec(sessionId, exec, ARCHIVE_TIMEOUT_MS)
     // Mã thoát là thứ DUY NHẤT nói lệnh có thành công không — kênh exec đóng êm cả khi tar lỗi
     if (result.code !== 0) throw new Error(archiveFailureMessage(tool, result.code, result.stderr))
     return plan.output
@@ -105,11 +105,11 @@ export function registerSftpIpc(): () => void {
     if (!host) throw new Error('Host không tồn tại')
     const prepared = await prepareConnection(event.sender, hostId)
     // Host dùng login script kiểu "ssh <đích>" → SFTP đi qua exec `ssh -s sftp` trên gate
-    const viaExecCommand = deriveSftpExecFromLoginSteps(prepared.loginSteps) ?? undefined
+    const viaExec = planSftpExecFromLoginSteps(prepared.loginSteps) ?? undefined
     const { sessionId, home } = await service.open(
       prepared.chain,
       makeHostKeyVerifier(event.sender),
-      viaExecCommand
+      viaExec
     )
     sessionLoginSteps.set(sessionId, prepared.loginSteps)
     return { sessionId, title: `SFTP — ${prepared.title}`, home }

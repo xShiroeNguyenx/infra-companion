@@ -1,6 +1,6 @@
 {
   "name": "@infra/desktop",
-  "version": "0.9.5",
+  "version": "0.10.0",
   "private": true,
   "description": "Infra Companion — modern SSH client desktop app",
   "author": "NguyenKhanh",

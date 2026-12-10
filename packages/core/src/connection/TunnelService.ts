@@ -6,10 +6,11 @@ import type { Client } from 'ssh2'
 import type { TunnelRuleDto, TunnelStateDto, TunnelStatus } from '@infra/shared'
 import { establishChain, type ChainEndpoint } from './establish'
 import {
-  deriveStreamExecFromLoginSteps,
   loginScriptEntersAnotherHost,
+  planExecFromLoginSteps,
   type LoginStepLike
 } from './loginScript'
+import { feedLoginPasswords } from './passwordFeed'
 import type { HostKeyVerifier } from './types'
 
 /** Đích chỉ được nhúng vào lệnh shell (`nc`) khi là hostname/IP đơn giản — chặn shell injection. */
@@ -257,9 +258,10 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
     // đứng TRƯỚC marker → client cắt bỏ tới hết marker rồi mới coi phần sau là luồng binary sạch.
     const marker = `ICTUN${randomBytes(9).toString('hex')}`
     const inner = `printf %s ${marker}; exec nc ${rule.destHost} ${rule.destPort}`
-    // deriveStreamExecFromLoginSteps: GIỮ stdin (`… | cat | …`) qua bước su/sudo — tunnel 2 chiều
-    // cần byte client gửi lên vẫn tới nc (feedOneShot của Bulk/Monitor sẽ cắt stdin → gãy auth).
-    const execCmd = deriveStreamExecFromLoginSteps(tunnel.loginSteps ?? [], inner) ?? inner
+    // Mật khẩu su/sudo nạp qua stdin khi thấy dấu nhắc, và stdin KHÔNG đóng sau đó: tunnel 2 chiều
+    // cần byte client gửi lên vẫn tới nc. Byte của client chỉ được nối vào sau khi nạp xong.
+    const plan = planExecFromLoginSteps(tunnel.loginSteps ?? [], inner) ?? { command: inner, passwords: [] }
+    const execCmd = plan.command
     const markerBuf = Buffer.from(marker)
     const dest = `${rule.destHost}:${rule.destPort}`
     client.exec(execCmd, (error, stream) => {
@@ -311,7 +313,11 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
         this.setState(tunnel, tunnel.status, `Tunnel login-script lỗi: ${why}`)
         socket.destroy()
       }
-      relay.attach(stream) // client → nc stdin (raw, có giữ bản sao để phát lại)
+      // client → nc stdin (raw, có giữ bản sao để phát lại) — sau khi su/sudo đã nhận mật khẩu,
+      // nếu không byte đầu của client sẽ bị su đọc nhầm làm mật khẩu
+      void feedLoginPasswords(stream, plan.passwords, { endStdin: false }).then(() => {
+        if (!settled && !stream.destroyed) relay.attach(stream)
+      })
       stripper.on('data', (chunk: Buffer) => {
         delivered += chunk.length
         relay.confirm() // đích đã nói → đường sống, thôi giữ bản sao

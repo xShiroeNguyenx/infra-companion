@@ -6,6 +6,8 @@ import * as path from 'node:path'
 import type { Client, SFTPWrapper } from 'ssh2'
 import type { FileEntryDto, TransferEvent } from '@infra/shared'
 import { establishChain, type ChainEndpoint } from '../connection/establish'
+import type { LoginExecPlan } from '../connection/loginScript'
+import { feedLoginPasswords } from '../connection/passwordFeed'
 import type { HostKeyVerifier } from '../connection/types'
 import { openSftpOverExec } from './sftpOverExec'
 import { SESSION_CLOSED_CODE } from './transferQueue'
@@ -42,20 +44,20 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
   private readonly sessions = new Map<string, SftpSession>()
 
   /**
-   * @param viaExecCommand nếu có: mở SFTP của máy nội bộ bằng cách exec lệnh này (build bởi
-   *   deriveSftpExecFromLoginSteps, vd `ssh <opts> <đích> -s sftp`) trên máy cuối của chain
+   * @param viaExec nếu có: mở SFTP của máy nội bộ bằng cách exec lệnh này (build bởi
+   *   planSftpExecFromLoginSteps, vd `ssh <opts> <đích> -s sftp`) trên máy cuối của chain
    *   (gate) — dùng cho host chỉ vào được khi đứng trên gate.
    */
   async open(
     chain: ChainEndpoint[],
     verifyHostKey: HostKeyVerifier,
-    viaExecCommand?: string
+    viaExec?: LoginExecPlan
   ): Promise<{ sessionId: string; home: string }> {
     const { client, closeAll } = await establishChain(chain, verifyHostKey)
     const id = randomUUID()
     try {
-      const sftp = viaExecCommand
-        ? await openSftpOverExec(client, viaExecCommand)
+      const sftp = viaExec
+        ? await openSftpOverExec(client, viaExec)
         : await new Promise<SFTPWrapper>((resolve, reject) => {
             client.sftp((error, wrapper) => (error ? reject(error) : resolve(wrapper)))
           })
@@ -65,7 +67,7 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
         if (this.sessions.delete(id)) this.emit('closed', id)
       }
       client.on('close', cleanup)
-      // kênh SFTP chết riêng (viaExecCommand: ssh nội bộ đứt nhưng gate còn sống) → vẫn phải dọn session
+      // kênh SFTP chết riêng (viaExec: ssh nội bộ đứt nhưng gate còn sống) → vẫn phải dọn session
       sftp.on('close', cleanup)
       const home = await this.realpath(id, '.')
       return { sessionId: id, home }
@@ -276,20 +278,21 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
   /**
    * Chạy MỘT lệnh trên kết nối SSH của phiên (không mở kết nối mới, không hỏi lại mật khẩu) và
    * thu stdout/stderr/mã thoát. Với host vào bằng login script, kết nối này dừng ở gate — nơi
-   * gọi phải bọc lệnh bằng `deriveExecAsLoginUser` trước.
+   * gọi phải bọc lệnh bằng `planExecAsLoginUser` trước (mật khẩu su/sudo đi kèm plan, nạp qua stdin).
    *
    * Quá `timeoutMs` thì đóng kênh và reject; lệnh trên server CÓ THỂ còn chạy tiếp (sshd không
    * luôn giết tiến trình con khi kênh đóng) — thông báo lỗi nói rõ điều đó.
    */
   exec(
     sessionId: string,
-    command: string,
+    plan: LoginExecPlan,
     timeoutMs: number
   ): Promise<{ code: number | null; stdout: string; stderr: string }> {
     const { client } = this.require(sessionId)
     return new Promise((resolve, reject) => {
-      client.exec(command, (error, stream) => {
+      client.exec(plan.command, (error, stream) => {
         if (error) return reject(error)
+        void feedLoginPasswords(stream, plan.passwords, { endStdin: true })
         let stdout = ''
         let stderr = ''
         let code: number | null = null

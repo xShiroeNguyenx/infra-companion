@@ -17,6 +17,30 @@ let clipboardTimer: NodeJS.Timeout | null = null
  */
 let clipboardValue: string | null = null
 
+export type Reauth = { ok: true } | { ok: false; code: 'locked-out' | 'vault-locked' | 'bad-password'; retryAfterMs?: number; remaining?: number }
+
+/**
+ * Xác thực lại bằng master password cho một việc nhạy cảm (xem bí mật, bật quyền root cho agent).
+ * Dùng CHUNG bộ đếm sai: không có chuyện đoán 5 lần ở chỗ này rồi 5 lần nữa ở chỗ kia.
+ * `verifyMasterPassword` không đổi trạng thái vault — gõ sai không khoá/mở gì cả.
+ */
+export function reauthorize(masterPassword: string | undefined): Reauth {
+  const now = Date.now()
+  if (now < blockedUntil) return { ok: false, code: 'locked-out', retryAfterMs: blockedUntil - now }
+  if (getVault().state() !== 'unlocked') return { ok: false, code: 'vault-locked' }
+  if (!masterPassword || !getVault().verifyMasterPassword(masterPassword)) {
+    failures += 1
+    if (failures >= MAX_FAILURES) {
+      blockedUntil = Date.now() + COOLDOWN_MS
+      failures = 0
+      return { ok: false, code: 'locked-out', retryAfterMs: COOLDOWN_MS }
+    }
+    return { ok: false, code: 'bad-password', remaining: MAX_FAILURES - failures }
+  }
+  failures = 0
+  return { ok: true }
+}
+
 /** Xoá clipboard nếu nó vẫn đang giữ đúng bí mật vừa chép. */
 function clearIfStillOurs(): void {
   if (clipboardValue !== null && clipboard.readText() === clipboardValue) clipboard.clear()
@@ -49,24 +73,16 @@ export function registerRevealIpc(): void {
   const denied = (result: RevealResult): Authorized => ({ granted: false, result })
 
   const authorize = (request: RevealRequest): Authorized => {
-    const now = Date.now()
-    if (now < blockedUntil) {
-      return denied({ ok: false, cooldownSec: Math.ceil((blockedUntil - now) / 1000), error: 'Sai quá nhiều lần' })
+    // Trống thì nhắc nhập, không tính là một lần sai
+    if (Date.now() >= blockedUntil && getVault().state() === 'unlocked' && !request.masterPassword) {
+      return denied({ ok: false, error: 'Nhập master password để xem' })
     }
-    if (getVault().state() !== 'unlocked') return denied({ ok: false, error: 'Vault đang khoá — mở khoá trước đã' })
-    if (!request.masterPassword) return denied({ ok: false, error: 'Nhập master password để xem' })
-
-    // verifyMasterPassword KHÔNG đổi trạng thái vault: gõ sai ở đây không được khoá/mở gì cả
-    if (!getVault().verifyMasterPassword(request.masterPassword)) {
-      failures += 1
-      if (failures >= MAX_FAILURES) {
-        blockedUntil = Date.now() + COOLDOWN_MS
-        failures = 0
-        return denied({ ok: false, cooldownSec: Math.ceil(COOLDOWN_MS / 1000), error: 'Sai quá nhiều lần' })
-      }
-      return denied({ ok: false, error: `Sai master password (còn ${MAX_FAILURES - failures} lần)` })
+    const auth = reauthorize(request.masterPassword)
+    if (!auth.ok) {
+      if (auth.code === 'locked-out') return denied({ ok: false, cooldownSec: Math.ceil((auth.retryAfterMs ?? COOLDOWN_MS) / 1000), error: 'Sai quá nhiều lần' })
+      if (auth.code === 'vault-locked') return denied({ ok: false, error: 'Vault đang khoá — mở khoá trước đã' })
+      return denied({ ok: false, error: `Sai master password (còn ${auth.remaining ?? 0} lần)` })
     }
-    failures = 0
 
     const value =
       request.kind === 'host-password'

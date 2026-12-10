@@ -29,6 +29,7 @@ import { getEventStore } from './events'
 import { latestInventory } from './inventory'
 import { getLatestSample } from './monitor'
 import { askRenderer } from './prompts'
+import type { SetupMcpExtension } from './setup'
 import { getVault } from './vault'
 
 /**
@@ -148,7 +149,10 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
-export function registerMcpIpc(mainWindow: () => BrowserWindow | null): () => void {
+/** Công cụ MCP Installer chỉ ghi vào nhật ký Hoạt động AI khi có việc thật, không ghi các lần hỏi vòng. */
+const SETUP_LOGGED_TOOLS = new Set(['setup_submit_plan', 'setup_run', 'setup_stop', 'setup_finish'])
+
+export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: SetupMcpExtension): () => void {
   getMainWindow = mainWindow
   let settings = readSettings()
   let status: McpStatusDto = { running: false, url: mcpUrl(settings.port) }
@@ -219,11 +223,18 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null): () => vo
   }
   baseBackend = backend
 
+  const runTool = createMcpToolRunner(backend)
   const server = new McpHttpServer({
     serverInfo: { name: 'infra-companion', title: 'Infra Companion', version: app.getVersion() },
-    instructions: MCP_INSTRUCTIONS,
-    tools: MCP_TOOLS,
-    callTool: createMcpToolRunner(backend),
+    instructions: setup ? `${MCP_INSTRUCTIONS}\n\n${setup.instructions}` : MCP_INSTRUCTIONS,
+    tools: setup ? [...MCP_TOOLS, ...setup.tools] : MCP_TOOLS,
+    callTool: async (name, args, ctx) => {
+      if (!setup?.handles(name)) return runTool(name, args, ctx)
+      if (!backend.vaultUnlocked()) return { text: 'Infra Companion is locked. Ask the user to unlock it.', isError: true }
+      const { result, log } = await setup.call(name, args, ctx.client)
+      if (SETUP_LOGGED_TOOLS.has(name)) backend.log({ ts: Date.now(), client: ctx.client, tool: name, outcome: 'ok', ...log })
+      return result
+    },
     // Đọc `settings` mỗi lần: tạo token mới là token cũ chết ngay, không cần khởi động lại cổng.
     // Token của phiên Codex nhúng là khoá thứ hai, sống theo lần chạy app.
     verifyToken: (token) => verifyMcpToken(token, settings.tokenHash) || verifyMcpToken(token, appTokenHash)

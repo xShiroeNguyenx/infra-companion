@@ -5,6 +5,24 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.10.0] — 2026-12-10
+
+### Added
+
+- **MCP Installer: an AI agent sets up a new server as root while you watch.** Open it from All features or Ctrl+K. Pick an SSH host, write what you want installed (for example "Nginx + PHP 8.3 + MariaDB, open ports 80/443, a site for example.com") and click "Send the request to the agent". You confirm with your master password, and the app checks how it can become root on that host: logged in as root, sudo without a password, or sudo with the password stored for the host. The request then goes to Codex in the app, or you copy a ready-made message for another agent such as Claude Code. The agent reads the request through the MCP server, sends its plan, and runs its commands one by one.
+  - **You approve every command.** Each one appears on the screen with Run, Decline and Edit, so you can fix a command before it runs. With "Approve the list", the agent sends its whole list of commands first and you approve it once. Commands that could lock you out of SSH, wipe a disk, delete data, run a script downloaded from the internet or hide characters still ask on their own. A few commands are always refused, such as deleting the whole filesystem or a fork bomb.
+  - **Only the agent you hand the task to can use the session.** The message for the agent carries a session key that it must pass on every call. Other agents connected to the same MCP server are refused, cannot see the output and cannot end the session, and the screen names them. "Change agent" makes a new key for another agent and withdraws the commands the previous one sent that have not run yet.
+  - **Nothing runs while you are not watching.** An approved command only starts while the MCP Installer screen is open and the window is not minimized. Leave the screen and the next command waits for you. You can pause the session, stop one command, or stop everything; stopping really ends the command on the server, not only the connection.
+  - **You see what happens as it happens.** The screen shows the steps of the plan with their progress, the live output of every command, the commands that ran with who approved them, the configuration files that changed, and the host's CPU, memory and disk when Monitoring is on.
+  - **Root access ends on its own.** It lasts 2 hours by default (1 to 4 hours in Advanced options, and +1h extends it), and each command stops after 30 minutes by default (10 or 60 minutes in Advanced options). It also ends when the agent says it is done, when you click Stop or Finish, when the vault locks and when the app quits.
+  - **A report is saved at the end.** A Markdown file in Documents/Infra Companion/Setup/<host> lists the request, the agent's summary, the packages installed or upgraded, the services enabled, the new listening ports and users, the changed files, and every command with its result. The app measures the host before and after the session to fill it in. The last saved reports are listed on the screen.
+
+### Security
+
+- **Passwords of su and sudo steps in login scripts no longer appear in the server's process list.** Before, commands sent through a host with a login script (Bulk run, Monitoring, SFTP, tunnels, MCP) carried the su or sudo password on the command line, so other users on that server could read it with `ps` while the command ran. The app now waits for the password prompt and types the password, the same way you would. Password prompts no longer show up in the output of log tails either. Passwords for ssh hops through a gate are still handed to sshpass, which hides them from its own process entry.
+
+---
+
 ## [0.9.5] — 2026-12-09
 
 ### Added

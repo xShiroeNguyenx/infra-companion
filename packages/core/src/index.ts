@@ -10,8 +10,9 @@ export { startForward } from './connection/forward'
 export type { ForwardHandle } from './connection/forward'
 export { SftpService, SESSION_CLOSED_MESSAGE, type PlannedTransfer } from './sftp/SftpService'
 export { TransferQueue, type QueueJob, type QueueJobInput } from './sftp/transferQueue'
-export { deriveSftpExecFromLoginSteps, deriveExecFromLoginSteps, deriveStreamExecFromLoginSteps, deriveExecAsLoginUser } from './connection/loginScript'
-export type { LoginStepLike } from './connection/loginScript'
+export { planSftpExecFromLoginSteps, planExecFromLoginSteps, planExecAsLoginUser, loginTargetPassword } from './connection/loginScript'
+export type { LoginExecPlan, LoginPassword, LoginStepLike } from './connection/loginScript'
+export { feedLoginPasswords } from './connection/passwordFeed'
 export { listSerialPorts } from './connection/SerialSession'
 export { BulkService } from './bulk/BulkService'
 export type { BulkTarget, BulkResult } from './bulk/BulkService'
@@ -606,6 +607,11 @@ export { MCP_INSTRUCTIONS, MCP_NOT_SHARED, MCP_TOOLS, createMcpToolRunner, scrub
 export type { McpBackend, McpExecResult, McpHostInfo } from './mcp/tools'
 export { McpHttpServer, generateMcpToken, hashMcpToken, verifyMcpToken } from './mcp/httpServer'
 export type { McpHttpServerOptions } from './mcp/httpServer'
+export { SetupManager } from './setup/SetupManager'
+export type { SetupBackend, SetupExecResult, SetupStartOptions, SetupStreamHandlers, SetupToolOutcome } from './setup/SetupManager'
+export { SETUP_INSTRUCTIONS, SETUP_TOOLS, SETUP_TOOL_NAMES } from './setup/tools'
+export { SETUP_SUDO_PROMPT, wrapAsRoot } from './setup/rootExec'
+export type { RootCommand } from './setup/rootExec'
 export {
   CLOUDFLARED_VERSION,
   cloudflaredAsset,

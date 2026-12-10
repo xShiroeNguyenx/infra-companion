@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import { establishChain, type ChainEndpoint } from './establish'
-import { deriveExecFromLoginSteps, type LoginStepLike } from './loginScript'
+import { planExecFromLoginSteps, stripPasswordPrompts, type LoginPassword, type LoginStepLike } from './loginScript'
+import { feedLoginPasswords } from './passwordFeed'
 import type { HostKeyVerifier } from './types'
 
 /**
@@ -38,8 +39,15 @@ export interface ExecStreamOptions {
   loginSteps?: LoginStepLike[]
   /** Dòng stdout/stderr mới. `stderr` để UI tô khác — `tail` báo "file truncated" qua đó. */
   onLines: (lines: string[], source: 'stdout' | 'stderr') => void
+  /** Lệnh đã bọc sẵn (không đưa `loginSteps`) cần nạp các mật khẩu này qua stdin, theo thứ tự máy hỏi. */
+  passwords?: readonly LoginPassword[]
   /** Kết thúc: lệnh tự thoát, lỗi, hoặc do `stop()`. Gọi ĐÚNG MỘT LẦN. */
   onClose: (info: { code: number | null; error?: string }) => void
+  /**
+   * Đóng stdin ngay khi không còn mật khẩu nào phải nạp: lệnh nào lỡ đọc stdin (hỏi y/n, chờ
+   * nhập) nhận EOF và thoát, thay vì treo im lặng tới hết giờ. Không đặt = để stdin mở (`tail -F`).
+   */
+  closeStdin?: boolean
 }
 
 export interface StreamHandle {
@@ -80,8 +88,15 @@ export function execStream(
     finish({ code: null })
   }
 
-  const effectiveCommand =
-    (opts.loginSteps?.length ? deriveExecFromLoginSteps(opts.loginSteps, command) : null) ?? command
+  const plan = opts.loginSteps?.length ? planExecFromLoginSteps(opts.loginSteps, command) : null
+  const effectiveCommand = plan?.command ?? command
+  const passwords = plan?.passwords ?? opts.passwords ?? []
+  /** Dấu nhắc su/sudo không xuống dòng → dính vào đầu dòng stderr kế tiếp; bóc ra, dòng chỉ có dấu nhắc thì bỏ. */
+  const cleanStderr = (lines: string[]): string[] =>
+    passwords.length === 0 ? lines : lines.flatMap((line) => {
+      const rest = stripPasswordPrompts(line)
+      return rest === '' && line !== '' ? [] : [rest]
+    })
 
   establishChain(chain, verifyHostKey)
     .then(({ client, closeAll }) => {
@@ -105,7 +120,7 @@ export function execStream(
           if (lines.length > 0) opts.onLines(lines, 'stdout')
         })
         stream.stderr.on('data', (chunk: Buffer) => {
-          const lines = errBuf.push(errDecoder.write(chunk))
+          const lines = cleanStderr(errBuf.push(errDecoder.write(chunk)))
           if (lines.length > 0) opts.onLines(lines, 'stderr')
         })
         stream.on('exit', (c: number | null) => {
@@ -115,9 +130,13 @@ export function execStream(
           // Dòng cuối thường không kết thúc bằng \n — bỏ qua là nuốt mất chính nó
           const tailOut = outBuf.flush()
           if (tailOut.length > 0) opts.onLines(tailOut, 'stdout')
-          const tailErr = errBuf.flush()
+          const tailErr = cleanStderr(errBuf.flush())
           if (tailErr.length > 0) opts.onLines(tailErr, 'stderr')
           finish({ code })
+        })
+        // Mật khẩu su/sudo nạp qua stdin khi thấy dấu nhắc — không nằm trong lệnh
+        void feedLoginPasswords(stream, passwords, { endStdin: true }).then(() => {
+          if (opts.closeStdin && stream.writable) stream.end()
         })
       })
     })

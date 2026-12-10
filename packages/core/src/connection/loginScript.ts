@@ -2,6 +2,12 @@
  * Chuyển "login script" (các bước gõ sau khi vào gate: ssh / su / sudo + secret) thành
  * MỘT lệnh exec không tương tác chạy trên gate, để các tính năng không có tty
  * (SFTP, Bulk exec, Monitoring) tái hiện được đường đi tới máy đích bên trong.
+ *
+ * Mật khẩu su/sudo KHÔNG BAO GIỜ nằm trong lệnh: lệnh là tham số dòng lệnh của shell trên gate /
+ * máy đích (và của `ssh` ở mỗi hop), nên user nào trên máy đó gõ `ps aux` cũng đọc được suốt lúc
+ * lệnh chạy. Thay vào đó mỗi hàm `plan…` trả kèm danh sách mật khẩu theo đúng thứ tự máy sẽ hỏi;
+ * tầng kết nối (`feedLoginPasswords`) chờ thấy dấu nhắc trên stderr rồi mới ghi mật khẩu vào stdin
+ * của kênh — đúng như người gõ tay.
  */
 
 // Shell escape: kết thúc single-quote, emit literal ', mở lại single-quote
@@ -33,13 +39,26 @@ const EXEC_SSH_OPTS_PASSWORD =
 
 export type LoginStepLike = { send: string; secret?: boolean }
 
+/** Một mật khẩu su/sudo phải nạp qua stdin, theo đúng thứ tự máy hỏi. */
+export interface LoginPassword {
+  /**
+   * Dấu nhắc riêng app đặt cho bước sudo (`sudo -p`) — nhận ra chính xác bước nào đang hỏi.
+   * `null` = bước su: su không cho đặt dấu nhắc, nhận dấu nhắc chung kiểu "Password:".
+   */
+  prompt: string | null
+  password: string
+}
+
+/** Lệnh exec đã bọc qua login script + các mật khẩu cần nạp qua stdin (có thể rỗng). */
+export interface LoginExecPlan {
+  command: string
+  passwords: LoginPassword[]
+}
+
 type LoginAction =
   | { kind: 'ssh'; target: string; password: string | null }
   | { kind: 'su'; user: string; password: string | null }
   | { kind: 'sudo'; user: string | null; password: string | null }
-
-/** Cách nạp password cho su/sudo — khác nhau giữa phiên SFTP (cần giữ stdin) và exec một phát. */
-type PasswordFeed = (password: string, cmd: string) => string
 
 /** Lấy tên user từ phần args của lệnh su (bỏ flags như -l, -). */
 function parseSuUser(args: string): string {
@@ -91,6 +110,51 @@ function parseLoginActions(steps: LoginStepLike[]): LoginAction[] {
 }
 
 /**
+ * Dấu nhắc app đặt cho bước sudo thứ `order` (đếm từ 1 trong các bước có mật khẩu). Bắt đầu bằng
+ * `[sudo]` để `stripPasswordPrompts` bóc được như dấu nhắc sudo thường; không có `%` vì sudo coi
+ * `%` là ký tự thay thế.
+ */
+function sudoPrompt(order: number): string {
+  return `[sudo] password ${order}: `
+}
+
+/**
+ * Bộ dựng lệnh cho MỘT lần plan: gom mật khẩu su/sudo theo thứ tự thực thi.
+ *
+ * Thứ tự thực thi = thứ tự trong login script: action đầu là lớp bọc NGOÀI cùng nên chạy (và
+ * hỏi mật khẩu) trước. Các hàm dựng lệnh đi từ trong ra ngoài, nên thứ tự được đánh trước theo
+ * vị trí action rồi mới dựng.
+ */
+class PlanBuilder {
+  private readonly order = new Map<LoginAction, number>()
+  readonly passwords: LoginPassword[] = []
+
+  constructor(actions: LoginAction[]) {
+    for (const action of actions) {
+      if (action.kind === 'ssh' || !action.password) continue
+      const order = this.passwords.length + 1
+      this.order.set(action, order)
+      this.passwords.push({ prompt: action.kind === 'sudo' ? sudoPrompt(order) : null, password: action.password })
+    }
+  }
+
+  /** Bọc lệnh bằng một action su/sudo/ssh. */
+  wrap(action: LoginAction, inner: string): string {
+    if (action.kind === 'ssh') return buildSshHopCmd(action.target, action.password, inner)
+    if (action.kind === 'su') return `su ${action.user} -c ${shq(inner)}`
+    const userFlag = action.user ? `-u ${action.user} ` : ''
+    const order = this.order.get(action)
+    // -S: đọc mật khẩu từ stdin (app ghi vào khi thấy đúng dấu nhắc này)
+    if (order !== undefined) return `sudo -S -p ${shq(sudoPrompt(order))} ${userFlag}bash -c ${shq(inner)}`
+    return `sudo ${userFlag}bash -c ${shq(inner)}`
+  }
+
+  plan(command: string): LoginExecPlan {
+    return { command, passwords: this.passwords }
+  }
+}
+
+/**
  * Tiền tố sshpass cho SSH hop cần password.
  *
  * Chỉ dùng cho `ssh` — ssh đọc password từ /dev/tty (controlling terminal), nên sshpass
@@ -100,38 +164,12 @@ function parseLoginActions(steps: LoginStepLike[]): LoginAction[] {
  *
  * `env LC_ALL=C`: ép prompt ssh client thành tiếng Anh ("...password:") để sshpass match
  * chuỗi mặc định "assword"; prompt tiếng Nhật "パスワード:" sẽ không match.
+ *
+ * Còn lại một chỗ mật khẩu nằm trên dòng lệnh: `sshpass -p`. sshpass tự xoá mật khẩu khỏi argv
+ * của nó ngay khi chạy, nhưng hop ssh lồng ở hop sau vẫn nằm trong tham số của `ssh` ở hop trước.
  */
 function sshpassPrefix(password: string): string {
   return `env LC_ALL=C sshpass -p ${shq(password)} `
-}
-
-/**
- * Nạp password vào ĐẦU stdin rồi nối tiếp luồng dữ liệu gốc: `{ echo PASS; cat; } | cmd`.
- *
- * Dùng cho su/sudo (đọc password từ stdin theo dòng): chúng nuốt dòng đầu làm password,
- * còn `cat` tiếp tục đẩy phần còn lại của stdin — chính là luồng dữ liệu SFTP — xuống cho
- * lệnh con. Tránh được lỗi `echo PASS | cmd` làm cạn stdin khiến SFTP chết ngay khi mở.
- */
-const feedKeepStdin: PasswordFeed = (password, cmd) => `{ echo ${shq(password)}; cat; } | ${cmd}`
-
-/**
- * Nạp password qua stdin cho lệnh một phát (Bulk/Monitoring — lệnh không cần stdin):
- * `echo PASS | cmd`. KHÔNG dùng `cat` như bản SFTP — caller không bao giờ đóng stdin của
- * kênh exec, `cat` sẽ chờ EOF vô hạn khiến kênh không bao giờ close.
- */
-const feedOneShot: PasswordFeed = (password, cmd) => `echo ${shq(password)} | ${cmd}`
-
-/** Bọc inner command với su USER -c (password nạp qua stdin theo feed). */
-function wrapSu(user: string, password: string | null, inner: string, feed: PasswordFeed): string {
-  const cmd = `su ${user} -c ${shq(inner)}`
-  return password ? feed(password, cmd) : cmd
-}
-
-/** Bọc inner command với sudo (-S đọc password từ stdin, nạp theo feed). */
-function wrapSudo(user: string | null, password: string | null, inner: string, feed: PasswordFeed): string {
-  const userFlag = user ? `-u ${user} ` : ''
-  if (password) return feed(password, `sudo -S ${userFlag}bash -c ${shq(inner)}`)
-  return `sudo ${userFlag}bash -c ${shq(inner)}`
 }
 
 /** Bọc innerCmd bởi một SSH hop trung gian (dùng sshpass khi hop có password). */
@@ -140,42 +178,11 @@ function buildSshHopCmd(target: string, password: string | null, innerCmd: strin
   return `ssh ${EXEC_SSH_OPTS} ${target} ${shq(innerCmd)}`
 }
 
-/**
- * Lõi chung: tìm ssh action cuối (máy đích), xây lệnh trong cùng bằng `innermost`,
- * rồi bọc dần ra ngoài bằng các action đứng trước (su/sudo/ssh hop).
- * Trả về null nếu không có hop ssh nào (chạy trực tiếp trên endpoint cuối chain).
- */
-function deriveNestedCommand(
-  steps: LoginStepLike[],
-  innermost: (target: string, password: string | null) => string,
-  feed: PasswordFeed
-): string | null {
-  if (steps.length === 0) return null
-
-  const actions = parseLoginActions(steps)
-
-  let lastSshIdx = -1
+function lastSshIndex(actions: LoginAction[]): number {
   for (let i = actions.length - 1; i >= 0; i--) {
-    if (actions[i].kind === 'ssh') { lastSshIdx = i; break }
+    if (actions[i].kind === 'ssh') return i
   }
-  if (lastSshIdx === -1) return null
-
-  const lastSsh = actions[lastSshIdx] as { kind: 'ssh'; target: string; password: string | null }
-  let cmd = innermost(lastSsh.target, lastSsh.password)
-
-  // Xây dựng từ trong ra ngoài: bọc cmd bằng các action trước đó theo thứ tự ngược
-  for (let i = lastSshIdx - 1; i >= 0; i--) {
-    const action = actions[i]
-    if (action.kind === 'su') {
-      cmd = wrapSu(action.user, action.password, cmd, feed)
-    } else if (action.kind === 'sudo') {
-      cmd = wrapSudo(action.user, action.password, cmd, feed)
-    } else if (action.kind === 'ssh') {
-      cmd = buildSshHopCmd(action.target, action.password, cmd)
-    }
-  }
-
-  return cmd
+  return -1
 }
 
 /**
@@ -194,14 +201,13 @@ const SFTP_SERVER_PROBE =
   'else echo sftp-server-not-found 1>&2; exit 127; fi'
 
 /**
- * Xây dựng lệnh exec đầy đủ từ login script để truyền vào openSftpOverExec.
+ * Xây dựng lệnh exec mở SFTP từ login script để truyền vào openSftpOverExec.
  *
  * Xử lý các tình huống theo đúng thứ tự lồng nhau. Ví dụ:
  *   steps = [ssh web-02, su admin+pass, ssh web-03+pass]
  *   → exec trên gate:
- *     ssh OPTS web-02 '{ echo PASS_SU; cat; } | su admin -c
- *       '\''env LC_ALL=C sshpass -p PASS_WEB3 ssh OPTS_PASSWORD web-03 -s sftp'\'''
- *   su nuốt PASS_SU ở đầu stdin, cat đẩy tiếp dữ liệu SFTP cho ssh trong cùng;
+ *     ssh OPTS web-02 'su admin -c '\''env LC_ALL=C sshpass -p PASS_WEB3 ssh OPTS_PASSWORD web-03 -s sftp'\'''
+ *   su hỏi mật khẩu trên stderr, app ghi PASS_SU vào stdin rồi mới bắt đầu nói giao thức SFTP;
  *   ssh dùng sshpass (pty riêng) để trả password, stdin/stdout giữ sạch cho dữ liệu.
  *   Yêu cầu: máy chạy ssh-có-password (vd web-02) phải cài sẵn sshpass.
  *
@@ -209,21 +215,19 @@ const SFTP_SERVER_PROBE =
  * su/sudo — thì không dùng subsystem được (nó chạy dưới user ssh, mất quyền của user su
  * → sửa file bị Permission denied): thay bằng chạy thẳng binary sftp-server dưới user
  * đích qua su/sudo (SFTP_SERVER_PROBE). Ví dụ:
- *   [ssh web-02, su admin+pass] → ssh OPTS web-02 '{ echo PASS; cat; } | su admin -c PROBE'
+ *   [ssh web-02, su admin+pass] → ssh OPTS web-02 'su admin -c PROBE'
  *   [sudo -i]                   → sudo bash -c PROBE   (exec ngay trên endpoint cuối chain)
  *
  * Trả về null nếu không có hop ssh lẫn su/sudo (mở SFTP subsystem trực tiếp trên
  * endpoint cuối chain).
  */
-export function deriveSftpExecFromLoginSteps(steps: LoginStepLike[]): string | null {
+export function planSftpExecFromLoginSteps(steps: LoginStepLike[]): LoginExecPlan | null {
   if (steps.length === 0) return null
   const actions = parseLoginActions(steps)
   if (actions.length === 0) return null
+  const builder = new PlanBuilder(actions)
 
-  let lastSshIdx = -1
-  for (let i = actions.length - 1; i >= 0; i--) {
-    if (actions[i].kind === 'ssh') { lastSshIdx = i; break }
-  }
+  const lastSshIdx = lastSshIndex(actions)
   // Sau hop ssh cuối chỉ có thể là su/sudo (ssh cuối đã là lastSshIdx)
   const trailing = actions.slice(lastSshIdx + 1)
 
@@ -236,25 +240,13 @@ export function deriveSftpExecFromLoginSteps(steps: LoginStepLike[]): string | n
       : `ssh ${EXEC_SSH_OPTS} ${lastSsh.target} -s sftp`
   } else {
     cmd = SFTP_SERVER_PROBE
-    for (let i = trailing.length - 1; i >= 0; i--) {
-      const action = trailing[i]
-      if (action.kind === 'su') cmd = wrapSu(action.user, action.password, cmd, feedKeepStdin)
-      else if (action.kind === 'sudo') cmd = wrapSudo(action.user, action.password, cmd, feedKeepStdin)
-    }
-    if (lastSshIdx >= 0) {
-      const lastSsh = actions[lastSshIdx] as { kind: 'ssh'; target: string; password: string | null }
-      cmd = buildSshHopCmd(lastSsh.target, lastSsh.password, cmd)
-    }
+    for (let i = trailing.length - 1; i >= 0; i--) cmd = builder.wrap(trailing[i], cmd)
+    if (lastSshIdx >= 0) cmd = builder.wrap(actions[lastSshIdx], cmd)
   }
 
-  // Bọc tiếp bằng các action đứng TRƯỚC hop ssh cuối (như deriveNestedCommand)
-  for (let i = lastSshIdx - 1; i >= 0; i--) {
-    const action = actions[i]
-    if (action.kind === 'su') cmd = wrapSu(action.user, action.password, cmd, feedKeepStdin)
-    else if (action.kind === 'sudo') cmd = wrapSudo(action.user, action.password, cmd, feedKeepStdin)
-    else cmd = buildSshHopCmd(action.target, action.password, cmd)
-  }
-  return cmd
+  // Bọc tiếp bằng các action đứng TRƯỚC hop ssh cuối
+  for (let i = lastSshIdx - 1; i >= 0; i--) cmd = builder.wrap(actions[i], cmd)
+  return builder.plan(cmd)
 }
 
 const PASSWORD_PROMPT =
@@ -280,74 +272,119 @@ export function stripPasswordPrompts(stderr: string, maxPrompts = 6): string {
 }
 
 /**
- * Xây dựng lệnh exec chạy `command` trên máy đích của login script (Bulk exec / Monitoring).
- * Ví dụ steps = [ssh web-01] + command = "uptime" →
+ * Dấu nhắc mật khẩu chung (su, sudo không đặt `-p`) nằm ở CUỐI phần stderr vừa nhận: dấu nhắc
+ * không xuống dòng, chương trình đứng chờ ngay sau nó.
+ */
+const PROMPT_AT_END =
+  /(?:password|passphrase|パスワード|mật khẩu|密码|密碼|contraseña|mot de passe|passwort|пароль|암호)[^\n:：]{0,40}[:：][ \t]*$/i
+
+/** Giữ bấy nhiêu ký tự stderr gần nhất để dò dấu nhắc — dấu nhắc ngắn, không cần nhiều hơn. */
+const PROMPT_WINDOW = 2_000
+
+/**
+ * Trả lời dấu nhắc mật khẩu của login script: nhận stderr, trả về những gì phải ghi vào stdin.
+ *
+ * Chỉ trả lời khi THẤY dấu nhắc, không ghi sẵn từ đầu:
+ *  · bước không hỏi (sudo NOPASSWD) thì mật khẩu không rơi vào stdin của lệnh bên trong;
+ *  · su đọc stdin bằng một lần `read()` — ghi sẵn nhiều dòng thì nó nuốt luôn dòng sau (mật khẩu
+ *    của bước sau, hay gói SFTP đầu tiên) rồi vứt đi.
+ *
+ * Bước sudo có dấu nhắc riêng nên nhận ra được kể cả khi một bước trước nó không hỏi; bước su
+ * dùng dấu nhắc chung nên chỉ được trả lời khi nó là bước đang chờ.
+ *
+ * Lớp thuần, không IO → test được.
+ */
+export class PasswordResponder {
+  private next = 0
+  private window = ''
+
+  constructor(private readonly passwords: readonly LoginPassword[]) {}
+
+  /** Đã nạp xong (hoặc không có mật khẩu nào để nạp). */
+  get done(): boolean {
+    return this.next >= this.passwords.length
+  }
+
+  push(text: string): string[] {
+    const answers: string[] = []
+    if (this.done) return answers
+    this.window = (this.window + text).slice(-PROMPT_WINDOW)
+    while (!this.done) {
+      const index = this.findPrompt()
+      if (index < 0) break
+      answers.push(`${this.passwords[index].password}\n`)
+      this.next = index + 1
+      this.window = ''
+    }
+    return answers
+  }
+
+  private findPrompt(): number {
+    for (let i = this.next; i < this.passwords.length; i++) {
+      const prompt = this.passwords[i].prompt
+      if (prompt !== null && this.window.includes(prompt.trimEnd())) return i
+    }
+    return this.passwords[this.next].prompt === null && PROMPT_AT_END.test(this.window) ? this.next : -1
+  }
+}
+
+/**
+ * Mật khẩu của user mà lệnh sẽ chạy dưới quyền trên máy đích — dùng làm mật khẩu sudo khi cần
+ * lên root (MCP Installer). Là mật khẩu của bước su/sudo CUỐI nếu login script kết thúc bằng nó
+ * (`su - admin` + mật khẩu → user là admin), nếu không thì của hop ssh cuối. `undefined` = login
+ * script không đổi user (dùng mật khẩu của endpoint SSH); `null` = có đổi user nhưng không có mật khẩu.
+ */
+export function loginTargetPassword(steps: LoginStepLike[]): string | null | undefined {
+  const actions = parseLoginActions(steps)
+  const last = actions.at(-1)
+  if (!last) return undefined
+  if (last.kind === 'sudo') {
+    // sudo -i: đã là root, không cần. sudo -u admin: mật khẩu đi kèm là của NGƯỜI GỌI sudo, không phải
+    // của admin → không dùng được làm mật khẩu sudo của admin.
+    return last.user === null ? undefined : null
+  }
+  return last.password
+}
+
+/**
+ * Xây dựng lệnh exec chạy `command` trên máy đích của login script (Bulk exec / Monitoring / MCP /
+ * tunnel). Ví dụ steps = [ssh web-01] + command = "uptime" →
  *   `ssh -o StrictHostKeyChecking=no … web-01 'uptime'`
+ *
+ * su/sudo đứng SAU hop ssh cuối bị bỏ qua: lệnh chạy dưới user ssh của máy đích (dùng
+ * `planExecAsLoginUser` nếu cần chạy dưới user đã su).
  *
  * Trả về null nếu không có hop ssh nào (chạy command trực tiếp trên endpoint cuối chain).
  */
-export function deriveExecFromLoginSteps(steps: LoginStepLike[], command: string): string | null {
-  return deriveNestedCommand(
-    steps,
-    (target, password) => {
-      if (password) return `${sshpassPrefix(password)}ssh ${EXEC_SSH_OPTS_PASSWORD} ${target} ${shq(command)}`
-      return `ssh ${EXEC_SSH_OPTS} ${target} ${shq(command)}`
-    },
-    feedOneShot
-  )
+export function planExecFromLoginSteps(steps: LoginStepLike[], command: string): LoginExecPlan | null {
+  if (steps.length === 0) return null
+  const actions = parseLoginActions(steps)
+  const lastSshIdx = lastSshIndex(actions)
+  if (lastSshIdx === -1) return null
+  const used = actions.slice(0, lastSshIdx + 1)
+  const builder = new PlanBuilder(used)
+  let cmd = command
+  for (let i = lastSshIdx; i >= 0; i--) cmd = builder.wrap(used[i], cmd)
+  return builder.plan(cmd)
 }
 
 /**
  * Chạy `command` ở ĐÚNG chỗ và dưới ĐÚNG user mà phiên SFTP của host này đang đứng — tức cùng
- * cấu trúc với `deriveSftpExecFromLoginSteps`, chỉ thay "mở sftp" bằng lệnh.
+ * cấu trúc với `planSftpExecFromLoginSteps`, chỉ thay "mở sftp" bằng lệnh.
  *
- * Khác `deriveExecFromLoginSteps` ở su/sudo đứng SAU hop ssh cuối (hoặc login script chỉ có
+ * Khác `planExecFromLoginSteps` ở su/sudo đứng SAU hop ssh cuối (hoặc login script chỉ có
  * su/sudo): hàm kia bỏ qua chúng và chạy dưới user ssh; ở đây chúng được giữ. Cần cho thao tác
  * file (nén/giải nén): thứ tạo ra phải thuộc về đúng user mà pane Remote đang duyệt, nếu không
  * user thấy file trong SFTP mà không sửa/xoá được nó.
  *
  * Trả về null khi login script không có ssh/su/sudo nào → chạy `command` thẳng trên endpoint.
  */
-export function deriveExecAsLoginUser(steps: LoginStepLike[], command: string): string | null {
+export function planExecAsLoginUser(steps: LoginStepLike[], command: string): LoginExecPlan | null {
   if (steps.length === 0) return null
   const actions = parseLoginActions(steps)
   if (actions.length === 0) return null
-
-  let lastSshIdx = -1
-  for (let i = actions.length - 1; i >= 0; i--) {
-    if (actions[i].kind === 'ssh') { lastSshIdx = i; break }
-  }
-
-  // Trong cùng: lệnh, bọc bởi su/sudo đứng sau hop ssh cuối (theo thứ tự ngược)
+  const builder = new PlanBuilder(actions)
   let cmd = command
-  for (let i = actions.length - 1; i > lastSshIdx; i--) {
-    const action = actions[i]
-    if (action.kind === 'su') cmd = wrapSu(action.user, action.password, cmd, feedOneShot)
-    else if (action.kind === 'sudo') cmd = wrapSudo(action.user, action.password, cmd, feedOneShot)
-  }
-  // Rồi hop ssh cuối và mọi thứ đứng trước nó
-  for (let i = lastSshIdx; i >= 0; i--) {
-    const action = actions[i]
-    if (action.kind === 'su') cmd = wrapSu(action.user, action.password, cmd, feedOneShot)
-    else if (action.kind === 'sudo') cmd = wrapSudo(action.user, action.password, cmd, feedOneShot)
-    else cmd = buildSshHopCmd(action.target, action.password, cmd)
-  }
-  return cmd
-}
-
-/**
- * Như deriveExecFromLoginSteps nhưng dùng feedKeepStdin (`{ echo PASS; cat; } | …`) — GIỮ luồng
- * stdin chảy tiếp sau khi nạp password su/sudo. BẮT BUỘC cho tunnel/luồng 2 CHIỀU (vd `nc` bắc
- * cầu DB): feedOneShot (`echo PASS |`) cắt stdin sau mật khẩu → byte client gửi lên không tới
- * được lệnh trong cùng. (Giống hệt cách deriveSftpExecFromLoginSteps giữ stdin cho SFTP.)
- */
-export function deriveStreamExecFromLoginSteps(steps: LoginStepLike[], command: string): string | null {
-  return deriveNestedCommand(
-    steps,
-    (target, password) => {
-      if (password) return `${sshpassPrefix(password)}ssh ${EXEC_SSH_OPTS_PASSWORD} ${target} ${shq(command)}`
-      return `ssh ${EXEC_SSH_OPTS} ${target} ${shq(command)}`
-    },
-    feedKeepStdin
-  )
+  for (let i = actions.length - 1; i >= 0; i--) cmd = builder.wrap(actions[i], cmd)
+  return builder.plan(cmd)
 }

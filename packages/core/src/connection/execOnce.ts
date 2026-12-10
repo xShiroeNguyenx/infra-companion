@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import { establishChain, type ChainEndpoint } from './establish'
-import { deriveExecFromLoginSteps, stripPasswordPrompts, type LoginStepLike } from './loginScript'
+import { planExecFromLoginSteps, stripPasswordPrompts, type LoginPassword, type LoginStepLike } from './loginScript'
+import { feedLoginPasswords } from './passwordFeed'
 import type { HostKeyVerifier } from './types'
 
 export interface ExecOnceOptions {
@@ -15,6 +16,11 @@ export interface ExecOnceOptions {
    * dồn hàng trăm MB vào bộ nhớ main process.
    */
   maxOutputBytes?: number
+  /**
+   * Lệnh đã bọc sẵn (không đưa `loginSteps`) cần nạp các mật khẩu này qua stdin — ví dụ lệnh lên
+   * root bằng `sudo -S` của MCP Installer. Theo đúng thứ tự máy hỏi.
+   */
+  passwords?: readonly LoginPassword[]
 }
 
 export interface ExecOnceResult {
@@ -63,10 +69,11 @@ export function execOnce(
     opts.signal?.addEventListener('abort', onAbort)
 
     // Host vào bằng login-script → bọc lệnh để chạy trên máy đích bên trong (exec trên gate)
-    const wrappedCommand = opts.loginSteps?.length ? deriveExecFromLoginSteps(opts.loginSteps, command) : null
-    const effectiveCommand = wrappedCommand ?? command
+    const plan = opts.loginSteps?.length ? planExecFromLoginSteps(opts.loginSteps, command) : null
+    const effectiveCommand = plan?.command ?? command
     // Lệnh bọc qua login script: su/sudo in dấu nhắc mật khẩu ra stderr — đó không phải output của lệnh
-    const cleanStderr = (text: string): string => (wrappedCommand === null ? text : stripPasswordPrompts(text))
+    const passwords = plan?.passwords ?? opts.passwords ?? []
+    const cleanStderr = (text: string): string => (plan === null && passwords.length === 0 ? text : stripPasswordPrompts(text))
     establishChain(chain, verifyHostKey)
       .then(({ client, closeAll }) => {
         if (settled) {
@@ -107,6 +114,8 @@ export function execOnce(
           stream.on('close', () => {
             done({ status: 'done', stdout: stdout + stdoutDecoder.end(), stderr: cleanStderr(stderr + stderrDecoder.end()), code })
           })
+          // Mật khẩu su/sudo nạp qua stdin khi thấy dấu nhắc — không nằm trong lệnh
+          void feedLoginPasswords(stream, passwords, { endStdin: true })
         })
       })
       .catch((error: unknown) => {

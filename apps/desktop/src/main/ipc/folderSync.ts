@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, watch as fsWatch, type FSWatcher } from 'n
 import * as fsp from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
-import { SftpService, deriveSftpExecFromLoginSteps } from '@infra/core'
+import { SftpService, planSftpExecFromLoginSteps } from '@infra/core'
 import {
   DEFAULT_IGNORES,
   FOLDER_SCAN_MAX_FILES,
@@ -195,8 +195,8 @@ async function ensureSession(sender: WebContents, pair: FolderPairDto): Promise<
   if (existing) return existing
   if (!getVault().getHost(pair.hostId)) throw new Error('Host của cặp thư mục không còn tồn tại')
   const prepared = await prepareConnection(sender, pair.hostId)
-  const viaExecCommand = deriveSftpExecFromLoginSteps(prepared.loginSteps) ?? undefined
-  const { sessionId } = await service.open(prepared.chain, makeHostKeyVerifier(sender), viaExecCommand)
+  const viaExec = planSftpExecFromLoginSteps(prepared.loginSteps) ?? undefined
+  const { sessionId } = await service.open(prepared.chain, makeHostKeyVerifier(sender), viaExec)
   sessions.set(pair.id, sessionId)
   return sessionId
 }

@@ -493,6 +493,7 @@ export default function App() {
     { id: 'open-runbooks', label: t('menu.runbooks'), run: () => setModal('runbooks') },
     { id: 'open-jobs', label: t('menu.jobs'), run: () => setModal('jobs') },
     { id: 'open-mcp', label: t('menu.mcp'), run: () => useTabsStore.getState().openToolTab('mcp') },
+    { id: 'open-setup', label: t('menu.setup'), run: () => useTabsStore.getState().openToolTab('setup') },
     // "điện thoại" / "phone" / "QR" để gõ tìm được dù không nhớ tên tính năng
     { id: 'open-remote', label: t('menu.remote'), hint: 'phone QR cloudflare', run: () => useTabsStore.getState().openToolTab('remote') },
     { id: 'open-docker', label: t('menu.docker'), run: () => useTabsStore.getState().openToolTab('docker') },

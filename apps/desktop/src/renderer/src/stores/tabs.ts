@@ -82,6 +82,8 @@ export const TOOL_TAB_KINDS = [
   'snippets',
   /** MCP server — sơ đồ AI ↔ máy này ↔ host cần bề ngang, và là thứ để mở cạnh lúc AI đang gọi. */
   'mcp',
+  /** MCP Installer — agent cài server bằng root; màn hình giám sát phải đang hiện thì lệnh mới chạy. */
+  'setup',
   /** Điều khiển từ điện thoại — trạng thái đường hầm, QR ghép, thiết bị, quyền theo host. */
   'remote',
   /** Docker — bảng container theo host + lưới cả fleet, cần bề ngang của tab. */

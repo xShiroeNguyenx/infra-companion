@@ -3032,6 +3032,28 @@ export interface InfraApi {
     onState(cb: (state: import('./mcp').McpStateDto) => void): () => void
     onActivity(cb: (entry: import('./mcp').McpActivityDto) => void): () => void
   }
+  /** MCP Installer: phiên agent cài server bằng root, người dùng duyệt + giám sát. */
+  setup: {
+    get(): Promise<import('./setup').SetupStateDto>
+    start(input: import('./setup').SetupStartInput): Promise<import('./setup').SetupStartResult>
+    decide(decision: import('./setup').SetupDecision): Promise<{ ok: true } | { ok: false; error: string }>
+    decidePlan(approve: boolean): Promise<void>
+    stopJob(jobId: string): Promise<void>
+    pause(): Promise<void>
+    resume(): Promise<void>
+    extend(minutes: number): Promise<void>
+    stop(): Promise<void>
+    finish(): Promise<void>
+    clear(): Promise<void>
+    /** Đổi mã phiên: agent cũ mất quyền điều khiển, lệnh nó gửi mà chưa chạy bị rút. */
+    rotateKey(): Promise<import('./setup').SetupSessionDto | null>
+    watch(watching: boolean): Promise<void>
+    reports(): Promise<import('./setup').SetupReportEntryDto[]>
+    openReport(path: string): Promise<void>
+    revealReport(path: string): Promise<void>
+    onState(cb: (session: import('./setup').SetupSessionDto | null) => void): () => void
+    onLog(cb: (lines: import('./setup').SetupLogLineDto[]) => void): () => void
+  }
   /** Điều khiển từ điện thoại (docs/PLAN-PHONE-REMOTE.md). */
   remote: {
     status(): Promise<import('./remote').RemoteStatusDto>

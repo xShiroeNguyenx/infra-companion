@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { StringDecoder } from 'node:string_decoder'
 import type { Client } from 'ssh2'
 import { establishChain, type ChainEndpoint } from '../connection/establish'
-import { deriveExecFromLoginSteps, type LoginStepLike } from '../connection/loginScript'
+import { planExecFromLoginSteps, type LoginExecPlan, type LoginStepLike } from '../connection/loginScript'
+import { feedLoginPasswords } from '../connection/passwordFeed'
 import type { HostKeyVerifier } from '../connection/types'
 
 export interface MetricSample {
@@ -157,7 +158,8 @@ export interface RawCounters {
 interface ActiveMonitor {
   hostId: string
   /** Lệnh đo metric hoàn chỉnh — đã bọc qua login script nếu có. */
-  metricCmd: string
+  /** Lệnh đo (đã bọc qua login script) + mật khẩu su/sudo nạp qua stdin mỗi lần exec. */
+  metric: LoginExecPlan
   client: Client | null
   closeChain: (() => void) | null
   /** Tách riêng 2 timer — dùng chung 1 field sẽ leak setInterval cũ mỗi lần reconnect. */
@@ -181,9 +183,9 @@ export class MonitorService extends EventEmitter<MonitorServiceEvents> {
     const monitor: ActiveMonitor = {
       hostId: target.hostId,
       // Host vào bằng login-script → bọc lệnh đo để chạy trên máy đích bên trong
-      metricCmd: (() => {
+      metric: (() => {
         const cmd = target.extraProcNames?.length ? buildMetricCmd(target.extraProcNames) : METRIC_CMD
-        return (target.loginSteps?.length ? deriveExecFromLoginSteps(target.loginSteps, cmd) : null) ?? cmd
+        return (target.loginSteps?.length ? planExecFromLoginSteps(target.loginSteps, cmd) : null) ?? { command: cmd, passwords: [] }
       })(),
       client: null,
       closeChain: null,
@@ -247,12 +249,13 @@ export class MonitorService extends EventEmitter<MonitorServiceEvents> {
       monitor.polling = false
       if (!monitor.stopped) this.emit('sample', errorSample(monitor.hostId, 'Lệnh đo metric không phản hồi'))
     }, POLL_WATCHDOG_MS)
-    client.exec(monitor.metricCmd, (error, stream) => {
+    client.exec(monitor.metric.command, (error, stream) => {
       if (error) {
         clearTimeout(watchdog)
         monitor.polling = false
         return
       }
+      void feedLoginPasswords(stream, monitor.metric.passwords, { endStdin: true })
       let out = ''
       let errOut = ''
       const decoder = new StringDecoder('utf8')

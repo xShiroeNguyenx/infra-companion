@@ -20,6 +20,7 @@ import { SecurityAuditModal } from './SecurityAuditModal'
 import { FolderSyncModal } from './FolderSyncModal'
 import { CodexPanel } from './CodexPanel'
 import { McpPanel } from './McpPanel'
+import { SetupView } from './setup/SetupView'
 import { RemotePanel } from './RemotePanel'
 import { DockerPanel } from './DockerPanel'
 import { OfficePanel } from './OfficePanel'
@@ -37,7 +38,7 @@ import type { ToolTabKind } from '../stores/tabs'
  * Ẩn bằng `hidden` khi tab không active (khuôn của các tab view khác) — KHÔNG unmount, để phiên
  * chẩn đoán AI đang chạy hoặc bộ lọc tiến trình không mất khi user nhảy sang tab khác.
  */
-const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; render: () => ReactNode }>> = {
+const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; render: (active: boolean) => ReactNode }>> = {
   tunnels: { icon: '🔀', titleKey: 'tunnel.title', render: () => <TunnelsModal embedded /> },
   processes: { icon: '📃', titleKey: 'procs.title', render: () => <ProcessesModal embedded /> },
   services: { icon: '🧰', titleKey: 'svc.title', render: () => <ServicesModal embedded /> },
@@ -59,6 +60,8 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   'folder-sync': { icon: '🧲', titleKey: 'folderSync.title', render: () => <FolderSyncModal embedded /> },
   snippets: { icon: '📝', titleKey: 'nav.snippets', render: () => <SnippetsView /> },
   mcp: { icon: '🔌', titleKey: 'mcp.title', render: () => <McpPanel /> },
+  // Cần biết tab có đang hiện không: "giám sát 100%" — rời tab là lệnh kế tiếp đứng chờ
+  setup: { icon: '🛠️', titleKey: 'setup.title', render: (active) => <SetupView active={active} /> },
   remote: { icon: '📱', titleKey: 'remote.title', render: () => <RemotePanel /> },
   docker: { icon: '🐳', titleKey: 'docker.title', render: () => <DockerPanel /> },
   office: { icon: '🏢', titleKey: 'office.title', render: () => <OfficePanel /> },
@@ -77,7 +80,7 @@ export function ToolTabView({ kind, active }: { kind: ToolTabKind; active: boole
           {tool.icon} {t(tool.titleKey)}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{tool.render()}</div>
+      <div className="flex min-h-0 flex-1 flex-col">{tool.render(active)}</div>
     </div>
   )
 }

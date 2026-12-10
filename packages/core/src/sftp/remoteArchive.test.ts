@@ -10,7 +10,7 @@ import {
   stripArchiveSuffix,
   uniqueName
 } from '@infra/shared'
-import { deriveExecAsLoginUser } from '../connection/loginScript'
+import { planExecAsLoginUser } from '../connection/loginScript'
 
 const OPTS = '-o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10'
 
@@ -168,41 +168,45 @@ describe('archiveFailureMessage / extractToolOf', () => {
   })
 })
 
-describe('deriveExecAsLoginUser (chạy lệnh ở đúng chỗ phiên SFTP đang đứng)', () => {
+describe('planExecAsLoginUser (chạy lệnh ở đúng chỗ phiên SFTP đang đứng)', () => {
   const CMD = `cd '/d' && tar -czf './a.tar.gz' './a'`
 
   it('không có ssh/su/sudo → null (chạy thẳng trên endpoint)', () => {
-    expect(deriveExecAsLoginUser([], CMD)).toBeNull()
-    expect(deriveExecAsLoginUser([{ send: 'export LANG=C' }], CMD)).toBeNull()
+    expect(planExecAsLoginUser([], CMD)).toBeNull()
+    expect(planExecAsLoginUser([{ send: 'export LANG=C' }], CMD)).toBeNull()
   })
 
   it('1 hop ssh → bọc một lớp quote', () => {
-    expect(deriveExecAsLoginUser([{ send: 'ssh web-01' }], CMD)).toBe(`ssh ${OPTS} web-01 ${shq(CMD)}`)
+    expect(planExecAsLoginUser([{ send: 'ssh web-01' }], CMD)?.command).toBe(`ssh ${OPTS} web-01 ${shq(CMD)}`)
   })
 
   it('su SAU hop ssh cuối được giữ — lệnh chạy dưới user đã su, không phải user ssh', () => {
-    const cmd = deriveExecAsLoginUser(
+    const plan = planExecAsLoginUser(
       [{ send: 'ssh web-02' }, { send: 'su - deploy' }, { send: 'PW', secret: true }],
       CMD
     )
-    expect(cmd).toBe(`ssh ${OPTS} web-02 ${shq(`echo 'PW' | su deploy -c ${shq(CMD)}`)}`)
+    expect(plan?.command).toBe(`ssh ${OPTS} web-02 ${shq(`su deploy -c ${shq(CMD)}`)}`)
+    expect(plan?.passwords).toEqual([{ prompt: null, password: 'PW' }])
   })
 
   it('chỉ có sudo (không ssh) → sudo bash -c ngay trên endpoint', () => {
-    expect(deriveExecAsLoginUser([{ send: 'sudo -i' }], CMD)).toBe(`sudo bash -c ${shq(CMD)}`)
+    expect(planExecAsLoginUser([{ send: 'sudo -i' }], CMD)?.command).toBe(`sudo bash -c ${shq(CMD)}`)
   })
 
   it('su TRƯỚC hop ssh bọc bên ngoài hop đó', () => {
-    const cmd = deriveExecAsLoginUser(
+    const plan = planExecAsLoginUser(
       [{ send: 'su admin' }, { send: 'PW', secret: true }, { send: 'ssh web-03' }],
       CMD
     )
-    expect(cmd).toBe(`echo 'PW' | su admin -c ${shq(`ssh ${OPTS} web-03 ${shq(CMD)}`)}`)
+    expect(plan?.command).toBe(`su admin -c ${shq(`ssh ${OPTS} web-03 ${shq(CMD)}`)}`)
   })
 
-  it('không dùng cat giữ stdin — lệnh một phát, kênh phải tự đóng', () => {
-    const cmd = deriveExecAsLoginUser([{ send: 'ssh web-02' }, { send: 'sudo -u deploy -i' }, { send: 'PW', secret: true }], CMD)
-    expect(cmd).not.toContain('cat')
-    expect(cmd).toContain('sudo -S -u deploy bash -c')
+  it('mật khẩu sudo không nằm trong lệnh — chỉ có dấu nhắc riêng, mật khẩu đi kèm plan', () => {
+    const plan = planExecAsLoginUser([{ send: 'ssh web-02' }, { send: 'sudo -u deploy -i' }, { send: 'PW', secret: true }], CMD)
+    expect(plan?.command).not.toContain('cat')
+    expect(plan?.command).not.toContain("'PW'")
+    expect(plan?.command).toContain('sudo -S -p')
+    expect(plan?.command).toContain('-u deploy bash -c')
+    expect(plan?.passwords).toEqual([{ prompt: '[sudo] password 1: ', password: 'PW' }])
   })
 })

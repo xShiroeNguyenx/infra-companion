@@ -19,6 +19,7 @@ import { registerDiagIpc } from './ipc/diag'
 import { disposeLogTails, registerLogTailIpc } from './ipc/logTail'
 import { registerMonitorIpc } from './ipc/monitor'
 import { registerMcpIpc } from './ipc/mcp'
+import { registerSetupIpc } from './ipc/setup'
 import { registerRemoteIpc } from './ipc/remote'
 import { registerEventsIpc } from './ipc/events'
 import { registerHttpChecksIpc, startHttpChecks } from './ipc/httpChecks'
@@ -361,7 +362,9 @@ const disposeJobs = registerJobsIpc(() => mainWin)
 registerSecurityIpc()
 const disposeFolderSync = registerFolderSyncIpc()
 const disposeMonitor = registerMonitorIpc()
-const disposeMcp = registerMcpIpc(() => mainWin)
+// MCP Installer trước MCP: server MCP nhận thêm bộ công cụ setup_* của nó
+const setupIpc = registerSetupIpc(() => mainWin)
+const disposeMcp = registerMcpIpc(() => mainWin, setupIpc.mcp)
 // Terminal đăng ký trước: điện thoại mở terminal qua cầu nối của nó
 const terminal = registerTerminalIpc()
 const disposeRemote = registerRemoteIpc(() => mainWin, terminal.bridge)
@@ -487,7 +490,8 @@ app.on('before-quit', (event) => {
   // Đẩy blob sync lần cuối TRƯỚC khi lock vault (`exportSnapshot` cần DEK), và nằm trong
   // cùng cửa sổ chờ QUIT_GRACE_MS: một thư mục mạng treo không được giữ app lại mãi.
   void Promise.race([
-    Promise.all([localDev.dispose(), flushSyncOnQuit()]),
+    // setupIpc.dispose: dừng lệnh cài đang chạy trên server (TERM) rồi mới thu quyền root
+    Promise.all([localDev.dispose(), flushSyncOnQuit(), setupIpc.dispose()]),
     new Promise((resolve) => setTimeout(resolve, QUIT_GRACE_MS))
   ]).finally(() => {
     getVault().lock() // lock cuối cùng, giữ đúng thứ tự cũ

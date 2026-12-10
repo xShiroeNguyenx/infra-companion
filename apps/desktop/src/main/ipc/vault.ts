@@ -8,6 +8,23 @@ const AUTO_LOCK_MS = 15 * 60 * 1000
 
 let vault: VaultService | null = null
 let autoLockTimer: NodeJS.Timeout | null = null
+const lockListeners = new Set<() => void>()
+
+/** Gọi `cb` mỗi khi vault bị khoá (tự khoá hoặc người dùng khoá). Trả về hàm huỷ đăng ký. */
+export function onVaultLocked(cb: () => void): () => void {
+  lockListeners.add(cb)
+  return () => lockListeners.delete(cb)
+}
+
+function notifyLocked(): void {
+  for (const cb of lockListeners) {
+    try {
+      cb()
+    } catch (error) {
+      console.error('[vault] lock listener failed:', error instanceof Error ? error.message : error)
+    }
+  }
+}
 
 export function getVault(): VaultService {
   vault ??= new VaultService(join(app.getPath('userData'), 'vault.db'))
@@ -57,6 +74,7 @@ export function touchActivity(): void {
     const service = getVault()
     if (service.state() === 'unlocked') {
       service.lock()
+      notifyLocked()
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(IPC.VAULT_LOCKED_EVENT)
       }
@@ -90,6 +108,7 @@ export function registerVaultIpc(): void {
 
   ipcMain.handle(IPC.VAULT_LOCK, () => {
     getVault().lock()
+    notifyLocked()
     forgetDek() // khoá thủ công = muốn bảo vệ → bỏ luôn remember
     return status()
   })

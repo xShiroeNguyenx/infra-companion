@@ -575,6 +575,29 @@ export const IPC = {
   MCP_CLEAR_ACTIVITY: 'mcp:clear-activity',
   MCP_STATE_EVENT: 'mcp:state-event',
   MCP_ACTIVITY_EVENT: 'mcp:activity-event',
+  /**
+   * MCP Installer: agent cài server bằng root qua MCP, người dùng duyệt từng lệnh / cả danh sách và
+   * giám sát trên một màn hình riêng. Phiên chỉ sống trong bộ nhớ main (ipc/setup.ts).
+   */
+  SETUP_GET: 'setup:get',
+  SETUP_START: 'setup:start',
+  SETUP_DECIDE: 'setup:decide',
+  SETUP_DECIDE_PLAN: 'setup:decide-plan',
+  SETUP_STOP_JOB: 'setup:stop-job',
+  SETUP_PAUSE: 'setup:pause',
+  SETUP_RESUME: 'setup:resume',
+  SETUP_EXTEND: 'setup:extend',
+  SETUP_STOP: 'setup:stop',
+  SETUP_FINISH: 'setup:finish',
+  SETUP_CLEAR: 'setup:clear',
+  SETUP_ROTATE_KEY: 'setup:rotate-key',
+  /** Renderer báo màn hình giám sát đang mở (true) / đã rời (false). Đóng thì lệnh mới đứng chờ. */
+  SETUP_WATCH: 'setup:watch',
+  SETUP_REPORTS: 'setup:reports',
+  SETUP_OPEN_REPORT: 'setup:open-report',
+  SETUP_REVEAL_REPORT: 'setup:reveal-report',
+  SETUP_STATE_EVENT: 'setup:state-event',
+  SETUP_LOG_EVENT: 'setup:log-event',
   // Điều khiển từ điện thoại (docs/PLAN-PHONE-REMOTE.md)
   REMOTE_STATUS: 'remote:status',
   REMOTE_SETTINGS_GET: 'remote:settings-get',

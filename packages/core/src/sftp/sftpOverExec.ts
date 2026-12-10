@@ -3,6 +3,8 @@ import type { Client, ClientChannel, SFTPWrapper } from 'ssh2'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-expect-error — không có type cho đường dẫn sâu
 import sftpProtocol from 'ssh2/lib/protocol/SFTP.js'
+import type { LoginExecPlan } from '../connection/loginScript'
+import { feedLoginPasswords } from '../connection/passwordFeed'
 
 const SFTP = (sftpProtocol as { SFTP: SftpCtor }).SFTP
 
@@ -29,15 +31,15 @@ const OPEN_TIMEOUT_MS = 30_000
  * của máy đích, rồi nói chuyện giao thức SFTP xuyên qua kênh exec đó.
  * Đây là cách `sshfs`/`sftp -J` hoạt động nội bộ.
  *
- * @param execCommand lệnh exec đầy đủ được build bởi deriveSftpExecFromLoginSteps, vd:
+ * @param plan lệnh exec đầy đủ được build bởi planSftpExecFromLoginSteps, vd:
  *   `ssh -o... server4 -s sftp`
  *   `ssh -o... server2 'ssh -o... server4 -s sftp'`
- *   `env LC_ALL=C sshpass -p 'PASS' sudo -u user1 bash -c 'ssh -o... server4 -s sftp'`
- *   `ssh -o... server2 'env LC_ALL=C sshpass -p '\''PASS'\'' su user1 -c '\''ssh ... -s sftp'\'''`
+ *   `ssh -o... server2 'su user1 -c '\''ssh ... -s sftp'\'''`
+ *   kèm mật khẩu su/sudo — nạp qua stdin khi thấy dấu nhắc, TRƯỚC gói SFTP đầu tiên.
  */
-export function openSftpOverExec(client: Client, execCommand: string): Promise<SFTPWrapper> {
+export function openSftpOverExec(client: Client, plan: LoginExecPlan): Promise<SFTPWrapper> {
   return new Promise((resolve, reject) => {
-    const command = execCommand
+    const command = plan.command
 
     client.exec(command, (error, stream: ClientChannel) => {
       if (error) return reject(new Error(`Không chạy được ssh trên máy trung gian: ${error.message}`))
@@ -122,7 +124,11 @@ export function openSftpOverExec(client: Client, execCommand: string): Promise<S
         reject(err instanceof Error ? err : new Error(String(err)))
       })
 
-      sftp._init()
+      // Gói SFTP đầu tiên chỉ đi SAU khi su/sudo đã nhận mật khẩu: tới sớm thì su đọc nó cùng
+      // mật khẩu trong một lần read() rồi vứt đi, phiên treo tới hết OPEN_TIMEOUT_MS.
+      void feedLoginPasswords(stream, plan.passwords, { endStdin: false }).then(() => {
+        if (!settled) sftp._init()
+      })
     })
   })
 }

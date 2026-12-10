@@ -1,56 +1,164 @@
 import { describe, expect, it } from 'vitest'
-import { deriveExecFromLoginSteps, deriveSftpExecFromLoginSteps, stripPasswordPrompts } from './loginScript'
+import {
+  PasswordResponder,
+  planExecAsLoginUser,
+  planExecFromLoginSteps,
+  planSftpExecFromLoginSteps,
+  stripPasswordPrompts
+} from './loginScript'
 
 const OPTS = '-o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10'
 const OPTS_PW =
   '-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1'
 
-describe('deriveExecFromLoginSteps (Bulk / Monitoring)', () => {
+describe('planExecFromLoginSteps (Bulk / Monitoring / MCP)', () => {
   it('trả null khi không có bước nào', () => {
-    expect(deriveExecFromLoginSteps([], 'uptime')).toBeNull()
+    expect(planExecFromLoginSteps([], 'uptime')).toBeNull()
   })
 
   it('trả null khi login script không có hop ssh', () => {
-    expect(deriveExecFromLoginSteps([{ send: 'export LANG=C' }], 'uptime')).toBeNull()
+    expect(planExecFromLoginSteps([{ send: 'export LANG=C' }], 'uptime')).toBeNull()
   })
 
-  it('1 hop ssh không password → ssh <opts> <đích> <lệnh-đã-quote>', () => {
-    expect(deriveExecFromLoginSteps([{ send: 'ssh web-01' }], 'uptime')).toBe(
-      `ssh ${OPTS} web-01 'uptime'`
-    )
+  it('1 hop ssh không password → ssh <opts> <đích> <lệnh-đã-quote>, không mật khẩu nào phải nạp', () => {
+    expect(planExecFromLoginSteps([{ send: 'ssh web-01' }], 'uptime')).toEqual({
+      command: `ssh ${OPTS} web-01 'uptime'`,
+      passwords: []
+    })
   })
 
   it('KHÔNG được dính "-s sftp" (regression: monitoring từng bọc nhầm lệnh SFTP)', () => {
-    const cmd = deriveExecFromLoginSteps([{ send: 'ssh web-01' }], 'cat /proc/loadavg')
+    const cmd = planExecFromLoginSteps([{ send: 'ssh web-01' }], 'cat /proc/loadavg')?.command
     expect(cmd).not.toContain('-s sftp')
     expect(cmd).toBe(`ssh ${OPTS} web-01 'cat /proc/loadavg'`)
   })
 
   it('hop ssh có password → dùng sshpass với opts password', () => {
-    const cmd = deriveExecFromLoginSteps(
-      [{ send: 'ssh user@web-01' }, { send: 'PW', secret: true }],
-      'uptime'
-    )
-    expect(cmd).toBe(`env LC_ALL=C sshpass -p 'PW' ssh ${OPTS_PW} user@web-01 'uptime'`)
+    const plan = planExecFromLoginSteps([{ send: 'ssh deploy@web-01' }, { send: 'PW', secret: true }], 'uptime')
+    expect(plan?.command).toBe(`env LC_ALL=C sshpass -p 'PW' ssh ${OPTS_PW} deploy@web-01 'uptime'`)
+    expect(plan?.passwords).toEqual([])
   })
 
   it('2 hop ssh lồng nhau, quote từng lớp', () => {
-    const cmd = deriveExecFromLoginSteps([{ send: 'ssh gate2' }, { send: 'ssh web-03' }], 'uptime')
-    expect(cmd).toBe(`ssh ${OPTS} gate2 'ssh ${OPTS} web-03 '\\''uptime'\\'''`)
+    const plan = planExecFromLoginSteps([{ send: 'ssh gate2' }, { send: 'ssh web-03' }], 'uptime')
+    expect(plan?.command).toBe(`ssh ${OPTS} gate2 'ssh ${OPTS} web-03 '\\''uptime'\\'''`)
   })
 
-  it('su có password → nạp một phát "echo PASS |" (không dùng cat giữ stdin)', () => {
-    const cmd = deriveExecFromLoginSteps(
+  it('su có password → mật khẩu KHÔNG nằm trong lệnh mà đi kèm để nạp qua stdin', () => {
+    const plan = planExecFromLoginSteps(
       [{ send: 'su - admin' }, { send: 'SUPW', secret: true }, { send: 'ssh web-03' }],
       'uptime'
     )
-    expect(cmd).toBe(`echo 'SUPW' | su admin -c 'ssh ${OPTS} web-03 '\\''uptime'\\'''`)
-    expect(cmd).not.toContain('cat')
+    expect(plan?.command).toBe(`su admin -c 'ssh ${OPTS} web-03 '\\''uptime'\\'''`)
+    expect(plan?.command).not.toContain('SUPW')
+    expect(plan?.command).not.toContain('echo')
+    expect(plan?.passwords).toEqual([{ prompt: null, password: 'SUPW' }])
+  })
+
+  it('sudo có password → sudo -S với dấu nhắc riêng, mật khẩu không nằm trong lệnh', () => {
+    const plan = planExecFromLoginSteps(
+      [{ send: 'sudo -u admin -i' }, { send: 'SUDOPW', secret: true }, { send: 'ssh web-03' }],
+      'uptime'
+    )
+    expect(plan?.command).toBe(`sudo -S -p '[sudo] password 1: ' -u admin bash -c 'ssh ${OPTS} web-03 '\\''uptime'\\'''`)
+    expect(plan?.command).not.toContain('SUDOPW')
+    expect(plan?.passwords).toEqual([{ prompt: '[sudo] password 1: ', password: 'SUDOPW' }])
+  })
+
+  it('nhiều bước có mật khẩu → đúng thứ tự máy hỏi (bước ngoài cùng trước)', () => {
+    const plan = planExecFromLoginSteps(
+      [
+        { send: 'su admin' },
+        { send: 'PW-A', secret: true },
+        { send: 'ssh web-02' },
+        { send: 'sudo -i' },
+        { send: 'PW-B', secret: true },
+        { send: 'ssh web-03' }
+      ],
+      'uptime'
+    )
+    expect(plan?.passwords).toEqual([
+      { prompt: null, password: 'PW-A' },
+      { prompt: '[sudo] password 2: ', password: 'PW-B' }
+    ])
+    expect(plan?.command).not.toMatch(/PW-A|PW-B/)
+    expect(plan?.command.startsWith('su admin -c ')).toBe(true)
+  })
+
+  it('su/sudo đứng sau hop ssh cuối bị bỏ qua (chạy dưới user ssh) — và mật khẩu của nó cũng không đi kèm', () => {
+    const plan = planExecFromLoginSteps([{ send: 'ssh web-01' }, { send: 'sudo -i' }, { send: 'PW', secret: true }], 'uptime')
+    expect(plan).toEqual({ command: `ssh ${OPTS} web-01 'uptime'`, passwords: [] })
   })
 
   it('lệnh chứa single-quote được escape an toàn', () => {
-    const cmd = deriveExecFromLoginSteps([{ send: 'ssh web-01' }], "echo 'xin chào'")
+    const cmd = planExecFromLoginSteps([{ send: 'ssh web-01' }], "echo 'xin chào'")?.command
     expect(cmd).toBe(`ssh ${OPTS} web-01 'echo '\\''xin chào'\\'''`)
+  })
+})
+
+describe('planExecAsLoginUser (nén/giải nén dưới đúng user của phiên SFTP)', () => {
+  it('giữ su/sudo đứng sau hop ssh cuối, mật khẩu đi kèm', () => {
+    const plan = planExecAsLoginUser([{ send: 'ssh web-01' }, { send: 'sudo -i' }, { send: 'PW', secret: true }], 'tar -cf a.tar b')
+    expect(plan?.command).toBe(`ssh ${OPTS} web-01 'sudo -S -p '\\''[sudo] password 1: '\\'' bash -c '\\''tar -cf a.tar b'\\'''`)
+    expect(plan?.command).not.toContain("'PW'")
+    expect(plan?.passwords).toEqual([{ prompt: '[sudo] password 1: ', password: 'PW' }])
+  })
+
+  it('không có ssh/su/sudo → null', () => {
+    expect(planExecAsLoginUser([{ send: 'export LANG=C' }], 'ls')).toBeNull()
+  })
+})
+
+describe('PasswordResponder (trả lời dấu nhắc trên stderr)', () => {
+  it('chỉ ghi mật khẩu khi THẤY dấu nhắc, không ghi sẵn từ đầu', () => {
+    const responder = new PasswordResponder([{ prompt: null, password: 'PW' }])
+    expect(responder.push('Last login: Mon\n')).toEqual([])
+    expect(responder.done).toBe(false)
+    expect(responder.push('Password: ')).toEqual(['PW\n'])
+    expect(responder.done).toBe(true)
+    // Trả lời xong thì thôi: dấu nhắc của chính lệnh bên trong không được nhận mật khẩu
+    expect(responder.push('Enter password: ')).toEqual([])
+  })
+
+  it('dấu nhắc tới thành nhiều mẩu, và bản địa hoá', () => {
+    const responder = new PasswordResponder([{ prompt: null, password: 'PW' }])
+    expect(responder.push('パスワ')).toEqual([])
+    expect(responder.push('ード: ')).toEqual(['PW\n'])
+  })
+
+  it('su rồi sudo → mỗi dấu nhắc một mật khẩu, đúng thứ tự', () => {
+    const responder = new PasswordResponder([
+      { prompt: null, password: 'A' },
+      { prompt: '[sudo] password 2: ', password: 'B' }
+    ])
+    expect(responder.push('Password: ')).toEqual(['A\n'])
+    expect(responder.push('[sudo] password 2: ')).toEqual(['B\n'])
+    expect(responder.done).toBe(true)
+  })
+
+  it('bước sudo trước không hỏi (NOPASSWD) → dấu nhắc riêng của bước sau vẫn được nhận ra', () => {
+    const responder = new PasswordResponder([
+      { prompt: '[sudo] password 1: ', password: 'A' },
+      { prompt: '[sudo] password 2: ', password: 'B' }
+    ])
+    expect(responder.push('[sudo] password 2: ')).toEqual(['B\n'])
+    expect(responder.done).toBe(true)
+  })
+
+  it('bước sudo đang chờ dấu nhắc riêng thì KHÔNG trả lời một dấu nhắc chung lạ', () => {
+    const responder = new PasswordResponder([{ prompt: '[sudo] password 1: ', password: 'A' }])
+    expect(responder.push('Password: ')).toEqual([])
+    expect(responder.done).toBe(false)
+  })
+
+  it('"password" nằm giữa một dòng output đã xuống dòng thì không phải dấu nhắc', () => {
+    const responder = new PasswordResponder([{ prompt: null, password: 'PW' }])
+    expect(responder.push('mysql: [Warning] Using a password on the command line interface can be insecure.\n')).toEqual([])
+    expect(responder.done).toBe(false)
+  })
+
+  it('không có mật khẩu nào → xong ngay', () => {
+    expect(new PasswordResponder([]).done).toBe(true)
   })
 })
 
@@ -64,6 +172,10 @@ describe('stripPasswordPrompts (dấu nhắc mật khẩu của su/sudo ở đ�
     expect(stripPasswordPrompts('[sudo] deploy のパスワード: ')).toBe('')
     expect(stripPasswordPrompts("deploy@gate-01's password: ")).toBe('')
     expect(stripPasswordPrompts('Mot de passe : cat: /x\n')).toBe('cat: /x\n')
+  })
+
+  it('bóc được dấu nhắc riêng app đặt cho sudo', () => {
+    expect(stripPasswordPrompts('[sudo] password 1: df: /x\n')).toBe('df: /x\n')
   })
 
   it('nhiều hop → bóc lần lượt từng dấu nhắc', () => {
@@ -85,62 +197,53 @@ describe('stripPasswordPrompts (dấu nhắc mật khẩu của su/sudo ở đ�
   })
 })
 
-describe('deriveSftpExecFromLoginSteps (SFTP qua gate)', () => {
+describe('planSftpExecFromLoginSteps (SFTP qua gate)', () => {
   it('1 hop ssh → mở subsystem sftp của máy đích', () => {
-    expect(deriveSftpExecFromLoginSteps([{ send: 'ssh web-01' }])).toBe(`ssh ${OPTS} web-01 -s sftp`)
+    expect(planSftpExecFromLoginSteps([{ send: 'ssh web-01' }])).toEqual({ command: `ssh ${OPTS} web-01 -s sftp`, passwords: [] })
   })
 
-  it('su có password → giữ stdin bằng "{ echo PASS; cat; } |" cho luồng dữ liệu SFTP', () => {
-    const cmd = deriveSftpExecFromLoginSteps([
-      { send: 'su admin' },
-      { send: 'PW', secret: true },
-      { send: 'ssh web-03' }
-    ])
-    expect(cmd).toBe(`{ echo 'PW'; cat; } | su admin -c 'ssh ${OPTS} web-03 -s sftp'`)
+  it('su có password → lệnh không chứa mật khẩu, không còn "{ echo PASS; cat; }"', () => {
+    const plan = planSftpExecFromLoginSteps([{ send: 'su admin' }, { send: 'PW', secret: true }, { send: 'ssh web-03' }])
+    expect(plan?.command).toBe(`su admin -c 'ssh ${OPTS} web-03 -s sftp'`)
+    expect(plan?.passwords).toEqual([{ prompt: null, password: 'PW' }])
   })
 
   it('trả null khi không có hop ssh lẫn su/sudo', () => {
-    expect(deriveSftpExecFromLoginSteps([{ send: 'export LANG=C' }])).toBeNull()
-    expect(deriveSftpExecFromLoginSteps([])).toBeNull()
+    expect(planSftpExecFromLoginSteps([{ send: 'export LANG=C' }])).toBeNull()
+    expect(planSftpExecFromLoginSteps([])).toBeNull()
   })
 
   // su/sudo SAU hop ssh cuối từng bị BỎ QUA im lặng → SFTP chạy dưới user ssh,
   // sửa file của user su bị Permission denied (bug báo ở v0.1.18)
   describe('su/sudo sau hop ssh cuối → chạy sftp-server dưới user đích', () => {
     it('sudo -i không có ssh → sudo bash -c <probe> ngay trên endpoint', () => {
-      const cmd = deriveSftpExecFromLoginSteps([{ send: 'sudo -i' }])
+      const cmd = planSftpExecFromLoginSteps([{ send: 'sudo -i' }])?.command
       expect(cmd).toContain('sudo bash -c')
       expect(cmd).toContain('sftp-server')
       expect(cmd).not.toContain('-s sftp')
     })
 
-    it('su có password không có ssh → giữ stdin "{ echo PASS; cat; } | su … -c <probe>"', () => {
-      const cmd = deriveSftpExecFromLoginSteps([{ send: 'su admin' }, { send: 'PW', secret: true }])
-      expect(cmd).toMatch(/^\{ echo 'PW'; cat; \} \| su admin -c '/)
-      expect(cmd).toContain('/usr/libexec/openssh/sftp-server')
-      expect(cmd).not.toContain('-s sftp')
+    it('su có password không có ssh → "su … -c <probe>", mật khẩu đi kèm', () => {
+      const plan = planSftpExecFromLoginSteps([{ send: 'su admin' }, { send: 'PW', secret: true }])
+      expect(plan?.command).toMatch(/^su admin -c '/)
+      expect(plan?.command).toContain('/usr/libexec/openssh/sftp-server')
+      expect(plan?.command).not.toContain('-s sftp')
+      expect(plan?.passwords).toEqual([{ prompt: null, password: 'PW' }])
     })
 
     it('[ssh web-02, su admin+PW] → probe chạy qua su TRÊN web-02, không phải subsystem', () => {
-      const cmd = deriveSftpExecFromLoginSteps([
-        { send: 'ssh web-02' },
-        { send: 'su admin' },
-        { send: 'PW', secret: true }
-      ])
-      expect(cmd).toMatch(new RegExp(`^ssh ${OPTS} web-02 '`))
-      expect(cmd).toContain('su admin -c')
-      expect(cmd).toContain('sftp-server')
-      expect(cmd).not.toContain('-s sftp')
+      const plan = planSftpExecFromLoginSteps([{ send: 'ssh web-02' }, { send: 'su admin' }, { send: 'PW', secret: true }])
+      expect(plan?.command).toMatch(new RegExp(`^ssh ${OPTS} web-02 '`))
+      expect(plan?.command).toContain('su admin -c')
+      expect(plan?.command).toContain('sftp-server')
+      expect(plan?.command).not.toContain('-s sftp')
+      expect(plan?.command).not.toContain("'PW'")
     })
 
     it('su TRƯỚC ssh cuối vẫn dùng subsystem như cũ (không đổi hành vi)', () => {
-      const cmd = deriveSftpExecFromLoginSteps([
-        { send: 'su admin' },
-        { send: 'PW', secret: true },
-        { send: 'ssh web-03' }
-      ])
-      expect(cmd).toBe(`{ echo 'PW'; cat; } | su admin -c 'ssh ${OPTS} web-03 -s sftp'`)
-      expect(cmd).not.toContain('sftp-server')
+      const plan = planSftpExecFromLoginSteps([{ send: 'su admin' }, { send: 'PW', secret: true }, { send: 'ssh web-03' }])
+      expect(plan?.command).toBe(`su admin -c 'ssh ${OPTS} web-03 -s sftp'`)
+      expect(plan?.command).not.toContain('sftp-server')
     })
   })
 })
