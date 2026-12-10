@@ -1,8 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
 import type { VaultService as VaultServiceType } from './VaultService'
+import { vaultTemplate } from './testVaultTemplate'
 
 /**
  * F55 — CRUD cặp master↔slave trong vault. Cần `node:sqlite` (Node >= 22.5) nên tự skip
@@ -17,22 +15,12 @@ try {
   // node:sqlite không có trên runtime này
 }
 
-const tmpRoots: string[] = []
-const openVaults: VaultServiceType[] = []
-afterAll(() => {
-  for (const vault of openVaults) vault.close()
-  for (const dir of tmpRoots) rmSync(dir, { recursive: true, force: true })
-})
+// Một lần argon2id cho cả file thay vì một lần mỗi ca — xem `vaultTemplate`
+const vaults = VaultService ? vaultTemplate(VaultService, 'repl') : null
+afterAll(() => vaults?.dispose())
 
-let seq = 0
 function newVault(): VaultServiceType {
-  seq += 1
-  const dir = mkdtempSync(join(tmpdir(), `infra-repl-${seq}-`))
-  tmpRoots.push(dir)
-  const vault = new VaultService!(join(dir, 'vault.db'))
-  vault.setup(`master-repl-${seq}-12345678`)
-  openVaults.push(vault)
-  return vault
+  return vaults!.make()
 }
 
 /** Vault kèm sẵn 2 host để làm master/replica. */
@@ -444,7 +432,7 @@ describe.skipIf(VaultService === null)('F55 — cụm replication trong vault', 
     const pair = vault.saveReplPair({ name: 'p', replicas: [{ hostId: replicaId }], dbPassword: 'qua-đêm' })
     vault.lock()
     expect(() => vault.getReplCredentials(pair.id).cluster.password).toThrow()
-    vault.unlock(`master-repl-${seq}-12345678`)
+    expect(vault.unlock(vaults!.password)).toBe(true)
     expect(vault.getReplCredentials(pair.id).cluster.password).toBe('qua-đêm')
   })
 })

@@ -6,6 +6,7 @@ import { deriveSyncKey, newSyncSalt } from '../vault/crypto'
 import { BLOB_NAME, FolderBackend, findNearMissBlobs, type SyncBackend } from './backends'
 import { SyncService, isEmptySnapshot } from './SyncService'
 import type { SyncSnapshot, VaultService as VaultServiceType } from '../vault/VaultService'
+import { vaultTemplate } from '../vault/testVaultTemplate'
 
 /**
  * Test guard chống ghi đè + đóng gói blob. Phần đụng vault cần `node:sqlite` (Node >= 22.5);
@@ -21,9 +22,16 @@ try {
 }
 
 const tmpRoots: string[] = []
-const openVaults: VaultServiceType[] = []
+/**
+ * Hai vault mẫu = hai "máy" có master password (và DEK) khác nhau: nguồn lấy từ A, đích lấy từ B,
+ * để ca xuất/nhập vẫn chứng minh được secret được mã hoá lại bằng DEK của máy đích. Mỗi mẫu chỉ
+ * một lần argon2id — xem `vaultTemplate`.
+ */
+const machineA = VaultService ? vaultTemplate(VaultService, 'sync-a') : null
+const machineB = VaultService ? vaultTemplate(VaultService, 'sync-b') : null
 afterAll(() => {
-  for (const vault of openVaults) vault.close() // SQLite còn mở thì rmSync dính EPERM trên Windows
+  machineA?.dispose()
+  machineB?.dispose()
   for (const dir of tmpRoots) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -33,11 +41,9 @@ function newTmpDir(label: string): string {
   return dir
 }
 
-function newVault(label: string): VaultServiceType {
-  const vault = new VaultService!(join(newTmpDir(label), 'vault.db'))
-  vault.setup(`master-${label}-12345678`)
-  openVaults.push(vault)
-  return vault
+/** Vault riêng cho một ca; `machine` = 'b' cho phía "máy đích" khi cần DEK khác phía nguồn. */
+function newVault(label: string, machine: 'a' | 'b' = 'a'): VaultServiceType {
+  return (machine === 'a' ? machineA : machineB)!.make(label)
 }
 
 function emptySnapshot(): SyncSnapshot {
@@ -207,7 +213,7 @@ describe.skipIf(VaultService === null)('SyncService — guard chống ghi đè',
     const service = new SyncService()
     const backend = new FakeBackend(service.buildBlob(source, key, salt), ['infra-companion-vault (1).blob'])
 
-    const target = newVault('dst')
+    const target = newVault('dst', 'b')
     const result = await service.sync(target, backend, key, salt)
 
     expect(result.ok).toBe(true)
@@ -225,9 +231,10 @@ describe.skipIf(VaultService === null)('SyncService — blob dạng file', () =>
     source.saveHost({ label: 'gate-01', hostname: 'gate.example.com', port: 22, username: 'admin', authType: 'agent' })
     const blob = service.buildBlob(source, KEY, SALT)
 
-    // Vault đích có master password KHÁC hẳn (newVault đặt theo label) — secret trong blob
+    // Vault đích ở "máy B": master password và DEK KHÁC hẳn máy nguồn — secret trong blob
     // được mã hoá lại bằng DEK của máy đích, nên không cần trùng master password
-    const target = newVault('import')
+    const target = newVault('import', 'b')
+    expect(target.currentDek().equals(source.currentDek())).toBe(false)
     expect(service.applyBlob(target, blob, KEY)).toBeGreaterThan(0)
     expect(target.listHosts().some((h) => h.label === 'gate-01')).toBe(true)
   })
@@ -243,7 +250,7 @@ describe.skipIf(VaultService === null)('SyncService — blob dạng file', () =>
     source.saveHost({ label: 'web-01', hostname: 'web-01', port: 22, username: 'deploy', authType: 'agent' })
     const blob = service.buildBlob(source, KEY, SALT)
 
-    const target = newVault('wrongpass-dst')
+    const target = newVault('wrongpass-dst', 'b')
     expect(service.applyBlob(target, blob, WRONG_KEY)).toBe('wrong-pass')
     expect(target.listHosts()).toHaveLength(0)
   })

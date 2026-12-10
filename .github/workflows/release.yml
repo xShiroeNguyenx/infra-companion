@@ -100,5 +100,9 @@ jobs:
         run: pnpm dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # electron-builder bỏ qua upload (job vẫn xanh) khi release đã publish quá 2 giờ — chạy
+          # lại một job đỏ sau 2 giờ thì bản cài không bao giờ lên release. Tắt mốc đó để "Re-run
+          # failed jobs" là đủ, không phải chuyển release về draft rồi publish lại.
+          EP_GH_IGNORE_TIME: 'true'
           INFRA_GOOGLE_CLIENT_ID: ${{ vars.INFRA_GOOGLE_CLIENT_ID || secrets.INFRA_GOOGLE_CLIENT_ID }}
           INFRA_GOOGLE_CLIENT_SECRET: ${{ vars.INFRA_GOOGLE_CLIENT_SECRET || secrets.INFRA_GOOGLE_CLIENT_SECRET }}
