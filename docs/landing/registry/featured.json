@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-22",
+  "sources": [
+    {
+      "name": "Infra Plugins",
+      "plugins": [
+        {
+          "id": "ink-wash-theme",
+          "name": "Thủy mặc",
+          "version": "2.2.0",
+          "description": "Giao diện thủy mặc cho mọi màn hình của app: nền giấy dó có vân, tiêu đề nét cọ, điểm nhấn đỏ son, thẻ như mảnh giấy viền vệt cọ khô, nút son viền kép điểm hoa anh đào, nhãn trạng thái viên giấy bo tròn, bộ icon thủy mặc vẽ tay cho mọi công cụ, núi xa mờ sương, mặt trời đỏ, cành anh đào và triện đỏ. Lúc terminal đang kết nối: chùa thủy mặc và cô gái cáo cầm bút lông. Linh vật robot thủy mặc ở đáy cột trái (bố cục Workbench). Chỉ đổi diện mạo, bố cục và chức năng giữ nguyên. Terminal dùng bảng màu giấy và mực. Ủng hộ tùy tâm: bấm Mua để gửi email kèm mã máy, tác giả gửi lại mã kích hoạt.",
+          "author": "xShiroeNguyenx",
+          "category": "appearance",
+          "tags": [
+            "Theme",
+            "Thủy mặc",
+            "Ink wash",
+            "Calligraphy"
+          ],
+          "permissions": [
+            "theme"
+          ],
+          "access": "restricted",
+          "price": "Ủng hộ tùy tâm · Pay what you want"
+        },
+        {
+          "id": "log-analysis",
+          "name": "Log Analysis",
+          "version": "2.0.0",
+          "description": "Summarises a server's web and application logs without downloading them: a read-only awk program runs on the host and sends back only counts, charts and findings (traffic, errors, security), with checks to run next, report history, Markdown/HTML export and AI help.",
+          "author": "xShiroeNguyenx",
+          "category": "monitoring",
+          "tags": [
+            "Log",
+            "Web",
+            "Tomcat",
+            "Security"
+          ],
+          "permissions": [
+            "hosts.exec",
+            "ai"
+          ],
+          "access": "restricted",
+          "price": null
+        },
+        {
+          "id": "slow-query",
+          "name": "Slow Query Analysis",
+          "version": "2.0.0",
+          "description": "Finds which database queries cost the most time without downloading the log: a read-only awk program runs on the host, strips every literal from the SQL and sends back only query shapes with counts, times and rows examined, plus rule-based signals, a chart by hour, Markdown export and AI advice. MySQL/MariaDB slow log and PostgreSQL log.",
+          "author": "xShiroeNguyenx",
+          "category": "monitoring",
+          "tags": [
+            "Database",
+            "MySQL",
+            "PostgreSQL",
+            "Performance"
+          ],
+          "permissions": [
+            "hosts.exec",
+            "ai"
+          ],
+          "access": "restricted",
+          "price": null
+        }
+      ]
+    }
+  ]
+}

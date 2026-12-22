@@ -84,7 +84,7 @@
   .card .ic { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; background: var(--accent-soft); border: 1px solid rgba(59,130,246,.22); margin-bottom: 14px; }
   .card h3 { margin: 0 0 2px; font-size: 16.5px; letter-spacing: -.01em; }
   .card .meta { font-family: var(--mono); font-size: 11.5px; color: var(--subtle); margin-bottom: 10px; }
-  .card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; flex: 1; }
+  .card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; flex: 1; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
   .card .tag {
     position: absolute; top: 16px; right: 16px; font-family: var(--mono); font-size: 10px;
     border-radius: 5px; padding: 2px 6px;
@@ -96,6 +96,13 @@
   .signed { font-family: var(--mono); font-size: 10.5px; color: var(--subtle); margin-left: auto; }
   .signed .ok { color: var(--success); }
 
+  .tag.locked { color: var(--accent); border: 1px solid rgba(59,130,246,.4); background: var(--accent-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .chip { font-family: var(--mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--edge); border-radius: 999px; padding: 1px 8px; background: var(--card); }
+  .sec-title { font-size: 20px; letter-spacing: -.01em; margin: 40px 0 6px; }
+  .sec-title:first-child { margin-top: 0; }
+  .sec-sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; max-width: 720px; }
+  .card .lockline { font-size: 12.5px; color: var(--subtle); }
   .state { text-align: center; color: var(--subtle); padding: 48px 0; font-size: 14px; }
   .state a { color: var(--accent); }
 
@@ -136,23 +143,32 @@
     <span class="eyebrow"><span class="dot"></span> 🛒 Plugin Marketplace</span>
     <h1>Extend your terminal.<br><span class="grad">One click at a time.</span></h1>
     <p class="lead">This is the <b>same catalog</b> the app installs from — a static, signed registry. Every entry is <b>ed25519-signed</b> and verified against a key embedded in the app; files are checked against SHA-256 before anything touches your disk.</p>
-    <p class="hero-note">Raw catalog: <a href="registry/plugins.json" style="color:var(--accent)"><code>registry/plugins.json</code></a></p>
+    <p class="hero-note">Raw catalog: <a href="registry/catalog.json" style="color:var(--accent)"><code>registry/catalog.json</code></a></p>
   </div>
 </header>
 
 <section>
   <div class="wrap">
+    <h2 class="sec-title">Free plugins</h2>
+    <p class="sec-sub">Included in the official catalog. Install them with one click in the app.</p>
     <div id="catalog" class="grid" hidden></div>
     <div id="state" class="state">Loading catalog…</div>
+
+    <div id="featured-wrap" hidden>
+      <h2 class="sec-title">From other publishers</h2>
+      <p class="sec-sub">Suggested sources show up in the app's Market by themselves. Plugins marked <b>Activation code</b> are visible to everyone but need a code issued for your machine before they install or run.</p>
+      <div id="featured" class="grid"></div>
+    </div>
 
     <div class="how">
       <h2>How to install</h2>
       <ol>
         <li>Open <b>Infra Companion</b> (or <a href="https://github.com/xShiroeNguyenx/infra-companion/releases/latest" style="color:var(--accent)">download it</a> — free, Windows · macOS · Linux).</li>
-        <li>Menu <code>⋯</code> → <b>🧩 Plugins</b> → tab <b>🛒 Marketplace</b>.</li>
-        <li>Click <b>Install</b>. That's it — the plugin's commands appear in the Command Palette instantly, no restart.</li>
+        <li>Open the <b>Market</b> tab (button on the Dashboard, or the <code>⋯</code> menu).</li>
+        <li>Click <b>Install</b>. The plugin's tab and commands appear right away, no restart. A plugin that asks for permissions shows you the list first.</li>
+        <li>Locked plugin? Choose <b>Get a code</b>: the app copies your machine code and opens the publisher's page. Paste the code you receive into <b>🔑</b>.</li>
       </ol>
-      <p class="note">Updates show up in the same tab as an <b>Update</b> button when a newer version is published. Plugins run fault-isolated in a worker thread and can't read your vault or secrets — but they are trusted code: the catalog only lists signed entries.</p>
+      <p class="note">Updates show up in the same tab as an <b>Update</b> button when a newer version is published. Each plugin runs in a sandboxed page and can only use the permissions you approved; it never sees your vault or passwords. Catalogs are signed, and files are checked against SHA-256 before install.</p>
     </div>
   </div>
 </section>
@@ -173,13 +189,16 @@
 </footer>
 
 <script>
-  // Render catalog từ registry — cùng origin (Pages) nên fetch không vướng CORS.
-  // Storefront-ready: entry có trường price (chưa dùng) sẽ hiện badge PAID + nút Buy
-  // trỏ entry.buyUrl (checkout của merchant-of-record) — plugin free không đổi gì.
+  // Render từ registry — cùng origin (Pages) nên fetch không vướng CORS.
+  //  - registry/catalog.json: danh mục chính thức v2 (đã ký, chỉ plugin công khai). App kiểm chữ ký;
+  //    trang web chỉ ĐỌC để hiển thị nên không kiểm lại.
+  //  - registry/featured.json: plugin của các nguồn gợi ý, sinh lúc build bằng scripts/build-featured-list.mjs
+  //    (trình duyệt không đọc trực tiếp được danh mục của nguồn khác vì thiếu CORS). Chỉ để xem.
   (function () {
-    var ICONS = { 'access-log-analyzer': '📈', 'hello-world': '👋', 'output-highlighter': '🖍️' };
+    var CATEGORY_ICON = { monitoring: '📈', tools: '🛠️', utilities: '🧰', system: '🖥️', appearance: '🎨', other: '🧩' };
     var state = document.getElementById('state');
     var grid = document.getElementById('catalog');
+    var APP = 'https://github.com/xShiroeNguyenx/infra-companion/releases/latest';
 
     function esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -187,34 +206,58 @@
       });
     }
 
+    function chips(p) {
+      var items = [];
+      if (p.category) items.push(p.category);
+      (p.tags || []).forEach(function (t) { items.push(t); });
+      (p.permissions || []).forEach(function (t) { items.push('🔐 ' + t); });
+      return items.length ? '<div class="chips">' + items.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>' : '';
+    }
+
     function card(p) {
-      var paid = p.price != null;
-      var action = paid
-        ? '<a class="btn primary" href="' + esc(p.buyUrl || '#') + '" target="_blank" rel="noreferrer">Buy ' + esc(p.price) + '</a>'
-        : '<a class="btn" href="https://github.com/xShiroeNguyenx/infra-companion/releases/latest" target="_blank" rel="noreferrer" title="Install from the 🛒 Marketplace tab inside the app">Get the app to install</a>';
-      return '<div class="card">'
-        + '<span class="tag ' + (paid ? 'paid' : 'free') + '">' + (paid ? 'PAID' : 'FREE') + '</span>'
-        + '<div class="ic">' + (ICONS[p.id] || '🧩') + '</div>'
+      var locked = p.access === 'restricted';
+      var tag = locked ? '<span class="tag locked">ACTIVATION CODE</span>' : '<span class="tag free">FREE</span>';
+      var note = locked
+        ? '<span class="lockline">' + (p.price ? esc(p.price) : 'Get a code in the app') + '</span>'
+        : '';
+      return '<div class="card">' + tag
+        + '<div class="ic">' + (CATEGORY_ICON[p.category] || '🧩') + '</div>'
         + '<h3>' + esc(p.name) + '</h3>'
         + '<div class="meta">v' + esc(p.version) + (p.author ? ' · ' + esc(p.author) : '') + ' · <span title="Plugin id">' + esc(p.id) + '</span></div>'
-        + '<p>' + esc(p.description || '') + '</p>'
-        + '<div class="foot">' + action + '<span class="signed"><span class="ok">✓</span> signed</span></div>'
+        + '<p title="' + esc(p.description || '') + '">' + esc(p.description || '') + '</p>'
+        + chips(p)
+        + '<div class="foot"><a class="btn" href="' + APP + '" target="_blank" rel="noreferrer" title="Install from the Market tab inside the app">Get the app to install</a>' + note + '</div>'
         + '</div>';
     }
 
-    fetch('registry/plugins.json', { cache: 'no-store' })
+    // Danh mục chính thức: payload là CHUỖI JSON (đã ký trên đúng chuỗi đó)
+    fetch('registry/catalog.json', { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (reg) {
-        var plugins = (reg && Array.isArray(reg.plugins)) ? reg.plugins : [];
+      .then(function (doc) {
+        var payload = typeof doc.payload === 'string' ? JSON.parse(doc.payload) : doc.payload;
+        var plugins = (payload && Array.isArray(payload.plugins)) ? payload.plugins : [];
         if (plugins.length === 0) { state.textContent = 'Catalog is empty.'; return; }
         grid.innerHTML = plugins.map(card).join('');
         grid.hidden = false;
-        state.textContent = plugins.length + ' plugin' + (plugins.length > 1 ? 's' : '') + ' · updated ' + esc(reg.updatedAt || '');
+        var when = payload.issuedAt ? new Date(payload.issuedAt).toISOString().slice(0, 10) : '';
+        state.textContent = plugins.length + ' plugin' + (plugins.length > 1 ? 's' : '') + (when ? ' · updated ' + when : '');
         state.style.padding = '18px 0 0';
       })
       .catch(function (e) {
-        state.innerHTML = 'Could not load the catalog (' + esc(e.message) + '). View the raw file: <a href="registry/plugins.json">registry/plugins.json</a>';
+        state.innerHTML = 'Could not load the catalog (' + esc(e.message) + '). View the raw file: <a href="registry/catalog.json">registry/catalog.json</a>';
       });
+
+    // Nguồn gợi ý: lỗi hay thiếu file thì chỉ ẩn khối này, không ảnh hưởng phần trên
+    fetch('registry/featured.json', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (reg) {
+        var all = [];
+        (reg.sources || []).forEach(function (s) { (s.plugins || []).forEach(function (p) { all.push(p); }); });
+        if (all.length === 0) return;
+        document.getElementById('featured').innerHTML = all.map(card).join('');
+        document.getElementById('featured-wrap').hidden = false;
+      })
+      .catch(function () { /* không có danh sách gợi ý thì thôi */ });
   })();
 </script>
 </body>
