@@ -27,6 +27,10 @@ interface Props {
   scanning: boolean
   onSelect: (nodeId: string) => void
   onSimulate: (nodeId: string) => void
+  /** Chế độ tập trung: chỉ hiện máy này và hàng xóm 1–2 bước. */
+  isFocused: boolean
+  onFocus: (nodeId: string) => void
+  onUnfocus: () => void
   onScan: (hostId: string) => void
   onAddHost: (ip: string) => void
   onRenameCustom: (customId: string, label: string) => void
@@ -305,6 +309,9 @@ export function MapDetail(props: Props) {
             {t('imap.addHost')}
           </Button>
         )}
+        <Button className="!px-2 !py-1 !text-[11px]" onClick={() => (props.isFocused ? props.onUnfocus() : props.onFocus(node.id))} data-focus-node>
+          {props.isFocused ? t('imap.unfocus') : t('imap.focus')}
+        </Button>
         {(dependents.length > 0 || node.kind === 'host' || node.kind === 'custom') && (
           <Button className="!px-2 !py-1 !text-[11px]" onClick={() => props.onSimulate(node.id)}>
             {props.isSimulated ? t('imap.unsimulate') : t('imap.simulate')}

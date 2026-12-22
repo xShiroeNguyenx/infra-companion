@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import { establishChain, type ChainEndpoint } from './establish'
 import { planExecFromLoginSteps, stripPasswordPrompts, type LoginPassword, type LoginStepLike } from './loginScript'
+import { describeExecFailure } from './execHint'
 import { feedLoginPasswords } from './passwordFeed'
 import type { HostKeyVerifier } from './types'
 
@@ -46,14 +47,21 @@ export function execOnce(
   opts: ExecOnceOptions = {}
 ): Promise<ExecOnceResult> {
   const timeoutMs = opts.timeoutMs ?? 60_000
+  // Host vào bằng login-script → bọc lệnh để chạy trên máy đích bên trong (exec trên gate).
+  // Tính TRƯỚC `done`: `done` đọc `plan`, và `onAbort` có thể gọi nó ngay lập tức.
+  const plan = opts.loginSteps?.length ? planExecFromLoginSteps(opts.loginSteps, command) : null
   return new Promise((resolve) => {
     let settled = false
     // Giữ ref đóng kết nối ngoài closure .then — timeout/cancel phải đóng được chain,
     // nếu không lệnh treo (tail -f…) giữ kết nối + tiếp tục chạy trên remote sau khi UI báo lỗi
     let close: (() => void) | null = null
-    const done = (r: ExecOnceResult): void => {
+    const done = (raw: ExecOnceResult): void => {
       if (settled) return
       settled = true
+      // Gate thiếu `sshpass`: nói rõ cho MỌI nơi gọi (quét, Bulk, Docker, MCP…) thay vì để mỗi nơi tự
+      // hiện một dòng `env: sshpass: No such file` khó hiểu. Chỉ áp cho host đi qua login-script.
+      const hint = plan ? describeExecFailure(raw.stderr || raw.error) : null
+      const r: ExecOnceResult = hint ? { ...raw, error: hint, stderr: `${hint}\n${raw.stderr}`.trim() } : raw
       clearTimeout(timer)
       opts.signal?.removeEventListener('abort', onAbort)
       close?.()
@@ -68,8 +76,7 @@ export function execOnce(
     if (opts.signal?.aborted) return onAbort()
     opts.signal?.addEventListener('abort', onAbort)
 
-    // Host vào bằng login-script → bọc lệnh để chạy trên máy đích bên trong (exec trên gate)
-    const plan = opts.loginSteps?.length ? planExecFromLoginSteps(opts.loginSteps, command) : null
+    // (`plan` đã tính ở đầu hàm)
     const effectiveCommand = plan?.command ?? command
     // Lệnh bọc qua login script: su/sudo in dấu nhắc mật khẩu ra stderr — đó không phải output của lệnh
     const passwords = plan?.passwords ?? opts.passwords ?? []

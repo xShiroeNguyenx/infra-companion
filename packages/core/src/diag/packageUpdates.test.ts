@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { HostUpdatesDto } from '@infra/shared'
-import { countBySeverity, diffScans, scanToCsv, scanToMarkdown, distinctCves, fleetRisk, groupOf, keyPackages, needsReboot, scanCounts, summarizeFleet, summarizeUpdates } from '@infra/shared'
+import { countBySeverity, diffScans, scanToCsv, buildReportModel, reportToHtml, reportToMarkdown, distinctCves, fleetRisk, groupOf, keyPackages, needsReboot, scanCounts, summarizeFleet, summarizeUpdates } from '@infra/shared'
 import {
   applyInstalledVersions,
   applySecurityInfo,
@@ -651,13 +651,52 @@ describe('so sánh hai lần quét + báo cáo', () => {
     expect(lines[3]).toBe('h3,error,,,,,,"x,y"')
   })
 
-  test('Markdown: số tổng, máy lỗi, cắt bảng dài và escape |', () => {
+  describe('báo cáo gửi đi (HTML/Markdown)', () => {
+    const tr = (k: string, p?: Record<string, string | number>): string => (p ? `${k}${JSON.stringify(p)}` : k)
+    const at = Date.UTC(2026, 11, 22, 9, 42)
     const many = Array.from({ length: 20 }, (_, i) => `CVE-${i}`)
-    const text = scanToMarkdown([row('app|01', many), { hostId: 'h2', manager: 'unknown', updates: [], error: 'timeout' }], (id) => id, Date.UTC(2026, 0, 2, 3, 4))
-    expect(text).toContain('# Patch report — 2026-01-02 03:04 UTC')
-    expect(text).toContain('Critical **20**')
-    expect(text).toContain('## app\\|01')
-    expect(text).toContain('and 5 more')
-    expect(text).toContain('**Scan failed:** timeout')
+    const rows: HostUpdatesDto[] = [row('app|01', many), { hostId: 'h2', manager: 'unknown', updates: [], error: 'timeout' }, { hostId: 'h3', manager: 'dnf', updates: [] }]
+
+    test('mô hình: mã báo cáo, số tổng, máy lỗi/sạch xếp sau máy cần vá, cắt top 10', () => {
+      const m = buildReportModel({ rows, labelOf: (id) => id, generatedAt: at })
+      expect(m.reportId).toBe('RPT-20261222-0942')
+      expect(m.single).toBe(false)
+      expect(m.hosts.map((h) => h.hostId)).toEqual(['app|01', 'h2', 'h3'])
+      expect(m.hosts[0]!.top).toHaveLength(10)
+      expect(m.hosts[0]!.topTotal).toBe(20)
+      expect(m.risk.bySeverity.critical).toBe(20)
+      expect(m.overall).toBe('critical')
+    })
+
+    test('Markdown: bảng đủ cột, escape |, ghi chú còn lại', () => {
+      const m = buildReportModel({ rows, labelOf: (id) => id, generatedAt: at, descriptions: { 'app|01': { 'CVE-0': 'a | b\nc' } } })
+      const md = reportToMarkdown(m, tr)
+      expect(md).toContain('# pkg.rpt.title')
+      expect(md).toContain('RPT-20261222-0942')
+      expect(md).toContain('## app\\|01')
+      expect(md).toContain('a \\| b c')
+      expect(md).toContain('pkg.rpt.moreItems{"n":10}')
+      expect(md).toContain('pkg.rpt.hostStatus.error')
+    })
+
+    test('HTML: tự đứng riêng (không script, không tải ngoài) và escape chuỗi từ máy remote', () => {
+      const evil = '<img src=x onerror=alert(1)>'
+      const r: HostUpdatesDto[] = [row('h1', ['CVE-1'])]
+      const m = buildReportModel({ rows: r, labelOf: () => evil, generatedAt: at, descriptions: { h1: { 'CVE-1': '<script>alert(2)</script>' } } })
+      const html = reportToHtml(m, tr)
+      expect(html.startsWith('<!DOCTYPE html>')).toBe(true)
+      expect(html).not.toMatch(/<script/i)
+      expect(html).not.toContain(evil)
+      expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+      expect(html).toContain('&lt;script&gt;alert(2)&lt;/script&gt;')
+      expect(html).not.toMatch(/(src|href)=["']https?:/i)
+      expect(m.single).toBe(true)
+    })
+
+    test('quét sạch: trạng thái clean, không khuyến nghị gấp', () => {
+      const m = buildReportModel({ rows: [{ hostId: 'h3', manager: 'dnf', updates: [] }], labelOf: (id) => id, generatedAt: at })
+      expect(m.overall).toBe('clean')
+      expect(reportToMarkdown(m, tr)).toContain('pkg.rpt.next.none')
+    })
   })
 })

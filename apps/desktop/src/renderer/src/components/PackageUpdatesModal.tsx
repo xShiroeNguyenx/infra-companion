@@ -5,7 +5,9 @@ import {
   diffScans,
   keyPackages,
   scanToCsv,
-  scanToMarkdown,
+  buildReportModel,
+  reportToHtml,
+  reportToMarkdown,
   needsReboot,
   patchTone,
   summarizeFleet,
@@ -23,9 +25,10 @@ import {
   type PatchTone,
   type UpdateGroup
 } from '@infra/shared'
-import { Button, ModalOrPanel } from './ui'
+import { Button, ModalOrPanel, Select } from './ui'
 import { useDataStore } from '../stores/data'
-import { useT, type I18nKey } from '../i18n'
+import { useSettingsStore } from '../stores/settings'
+import { translate, useT, type I18nKey } from '../i18n'
 
 /** Quét mấy host cùng lúc. Quá nhiều kết nối song song thì gate/bastion nghẹt. */
 const CONCURRENCY = 4
@@ -833,6 +836,7 @@ function HostPicker({
 export function PackageUpdatesView() {
   const embedded = true
   const t = useT()
+  const lang = useSettingsStore((s) => s.language)
   const allHosts = useDataStore((s) => s.hosts)
   const groups = useDataStore((s) => s.groups)
   const hosts = allHosts.filter((h) => h.protocol === 'ssh')
@@ -1054,18 +1058,59 @@ export function PackageUpdatesView() {
     window.setTimeout(() => setNotice(null), 3000)
   }
   const exportAt = viewing?.createdAt ?? Math.max(0, ...results.map((r) => r.scannedAt ?? 0))
-  const copyMarkdown = (): void => {
-    void navigator.clipboard.writeText(scanToMarkdown(results, labelOf, exportAt || Date.now())).then(() => flash(t('pkg.exp.copied')))
-  }
-  const downloadCsv = (): void => {
-    // BOM để Excel đọc đúng tiếng Việt / tên máy có dấu
-    const blob = new Blob(['\uFEFF', scanToCsv(results, labelOf)], { type: 'text/csv;charset=utf-8' })
+  const [building, setBuilding] = useState(false)
+  /** Ngôn ngữ của file báo cáo (người nhận có thể không dùng cùng ngôn ngữ với app); mặc định theo app. */
+  const [reportLang, setReportLang] = useState<'vi' | 'en' | 'ja'>(lang)
+  const saveFile = (name: string, mime: string, body: string, bom = false): void => {
+    const blob = new Blob(bom ? ['\uFEFF', body] : [body], { type: mime })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `patch-scan-${new Date(exportAt || Date.now()).toISOString().slice(0, 10)}.csv`
+    a.download = name
     a.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  /** Mô tả CVE nằm trên từng máy (đọc qua SSH): chỉ lấy cho vài máy đáng lo nhất, có trần thời gian, lỗi thì bỏ qua — báo cáo vẫn đầy đủ, chỉ thiếu cột mô tả. */
+  const fetchDescriptions = async (): Promise<Record<string, Record<string, string>>> => {
+    const out: Record<string, Record<string, string>> = {}
+    if (typeof window.infra.diag.cveInfo !== 'function') return out
+    const targets = results
+      .filter((r) => !r.error && (r.vulns?.length ?? 0) > 0)
+      .sort((a, b) => (b.vulns ?? []).filter((v) => v.severity === 'critical').length - (a.vulns ?? []).filter((v) => v.severity === 'critical').length)
+      .slice(0, 8)
+    const deadline = Date.now() + 90_000
+    const queue = [...targets]
+    const worker = async (): Promise<void> => {
+      for (let r = queue.shift(); r && Date.now() < deadline; r = queue.shift()) {
+        try {
+          const info = await Promise.race([window.infra.diag.cveInfo(r.hostId, r.manager), new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error('timeout')), Math.max(1000, deadline - Date.now())))])
+          if (!info.error) out[r.hostId] = info.descriptions
+        } catch {
+          /* bỏ qua: thiếu mô tả không làm hỏng báo cáo */
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    return out
+  }
+  const exportReport = async (kind: 'html' | 'md'): Promise<void> => {
+    if (building) return
+    setBuilding(true)
+    try {
+      const descriptions = await fetchDescriptions()
+      const model = buildReportModel({ rows: results, labelOf, generatedAt: Date.now(), descriptions })
+      const tr = (k: string, p?: Record<string, string | number>): string => translate(reportLang, k as I18nKey, p)
+      const day = new Date(model.generatedAt).toISOString().slice(0, 10)
+      const who = results.length === 1 ? labelOf(results[0]!.hostId).replace(/[^\w.-]+/g, '_') : 'fleet'
+      if (kind === 'html') saveFile(`patch-report-${who}-${day}.html`, 'text/html;charset=utf-8', reportToHtml(model, tr, reportLang))
+      else saveFile(`patch-report-${who}-${day}.md`, 'text/markdown;charset=utf-8', reportToMarkdown(model, tr), true)
+      flash(t('pkg.exp.reportSaved'))
+    } finally {
+      setBuilding(false)
+    }
+  }
+  const downloadCsv = (): void => {
+    saveFile(`patch-scan-${new Date(exportAt || Date.now()).toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8', scanToCsv(results, labelOf), true)
     flash(t('pkg.exp.saved'))
   }
   // Bản đang hiện đã lưu (hoặc đang xem bản cũ) → so được với bản ngay trước nó trong lịch sử
@@ -1089,8 +1134,23 @@ export function PackageUpdatesView() {
           {t('pkg.hist.title')}
           {history.length > 0 ? ` (${history.length})` : ''}
         </Button>
-        <Button type="button" disabled={busy || results.length === 0} onClick={copyMarkdown}>
-          {t('pkg.exp.md')}
+        <Select
+          value={reportLang}
+          disabled={building}
+          title={t('pkg.exp.lang')}
+          aria-label={t('pkg.exp.lang')}
+          onChange={(e) => setReportLang(e.target.value as 'vi' | 'en' | 'ja')}
+          className="!w-auto"
+        >
+          <option value="vi">Tiếng Việt</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+        </Select>
+        <Button type="button" disabled={busy || building || results.length === 0} onClick={() => void exportReport('html')}>
+          {building ? t('pkg.exp.building') : t('pkg.exp.html')}
+        </Button>
+        <Button type="button" disabled={busy || building || results.length === 0} onClick={() => void exportReport('md')}>
+          {t('pkg.exp.mdReport')}
         </Button>
         <Button type="button" disabled={busy || results.length === 0} onClick={downloadCsv}>
           {t('pkg.exp.csv')}

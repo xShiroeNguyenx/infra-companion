@@ -250,7 +250,7 @@ hai công cụ AI/MCP (không có trong danh sách, gọi thẳng thì như côn
 | 3 | Cạnh biến mất (so lịch sử), `SYN-SENT`/`CLOSE-WAIT` thành cảnh báo + thông báo khay, quét nền ghép vào Monitoring | xong (v0.11.0), CHƯA test GUI app thật / CHƯA quét server thật |
 | 4 | Byte theo cạnh (`ss -ti`), quét sudo, công cụ `get_infra_map` + `impact_of` cho AI/MCP (bỏ địa chỉ), xuất SVG | xong (v0.11.0), CHƯA quét server thật; xuất PNG chưa làm (SVG mở được ở mọi trình duyệt) |
 | 5 | Cụm do app gợi ý + user sửa, **ma trận mặc định**, sơ đồ theo cột cố định, lọc Production / Staging, cảnh báo nối chéo môi trường | xong (chưa ship, vẫn ẩn), chụp harness `case=fleet`; CHƯA test GUI app thật |
-| 6 | Chế độ tập trung một máy (chỉ hàng xóm 1–2 bước), "giả sử hỏng" dạng danh sách theo cụm, xuất SVG cho sơ đồ cụm | chưa làm |
+| 6 | Chế độ tập trung một máy (chỉ hàng xóm 1–2 bước), "giả sử hỏng" dạng danh sách theo cụm, xuất SVG cho sơ đồ cụm | xong (chưa ship, vẫn ẩn). Logic thuần `neighborhood` (`infraMap.ts`), `clusterImpact` (`infraCluster.ts`), `buildClusterSvg` (`clusterSvg.ts`) có test; SVG đã render thử bằng Electron. Tập trung: nút ở panel chi tiết máy (chỉ ĐỔI HIỂN THỊ, ảnh hưởng vẫn tính trên cả sơ đồ). Giả sử hỏng theo cụm: nút ở panel chi tiết cụm + danh sách "Cụm bị ảnh hưởng" dưới banner. CHƯA test GUI app thật |
 
 ## 8. Ghi chú phát hành soạn sẵn (tính năng đang ẩn)
 

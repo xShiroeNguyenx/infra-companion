@@ -1,8 +1,7 @@
 import type { HostUpdatesDto, PatchSeverityDto } from './types'
-import { keyPackages, needsReboot, scanCounts } from './pkgSummary'
 
 /**
- * So sánh hai lần quét bản vá và dựng báo cáo (CSV / Markdown). Toàn hàm thuần — logic ở đây,
+ * So sánh hai lần quét bản vá và dựng báo cáo (CSV). Toàn hàm thuần — logic ở đây,
  * UI chỉ hiển thị.
  */
 
@@ -125,47 +124,4 @@ export function scanToCsv(rows: readonly HostUpdatesDto[], labelOf: (hostId: str
     for (const i of items) out.push([host, 'vulnerable', sevText(i.severity), i.id, i.kind, i.packages.join(' '), i.installed, i.fixed].map(csvCell).join(','))
   }
   return out.join('\r\n') + '\r\n'
-}
-
-/** Ô Markdown: không để ký tự `|` hay xuống dòng phá bảng. */
-const md = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
-
-const MD_ROWS_PER_HOST = 15
-
-/** Báo cáo Markdown để dán vào ticket / chat: số tổng, rồi từng máy với các mục gấp nhất. */
-export function scanToMarkdown(rows: readonly HostUpdatesDto[], labelOf: (hostId: string) => string, at: number): string {
-  const c = scanCounts(rows)
-  const L: string[] = []
-  L.push(`# Patch report — ${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`, '')
-  L.push(`- Machines scanned: **${c.hosts}** (${c.failed} failed) · need patching: **${c.needPatch}**`)
-  L.push(`- Pending packages: **${c.packages}** (security: ${c.securityPackages})`)
-  L.push(`- Risk (distinct CVEs): Critical **${c.critical}** · Important **${c.important}** · Moderate **${c.moderate}** · Low **${c.low}**`, '')
-  const ordered = [...rows].sort((a, b) => {
-    const ca = patchItems(a).filter((i) => i.severity === 'critical').length
-    const cb = patchItems(b).filter((i) => i.severity === 'critical').length
-    return cb - ca || b.updates.length - a.updates.length || labelOf(a.hostId).localeCompare(labelOf(b.hostId))
-  })
-  for (const row of ordered) {
-    L.push(`## ${md(labelOf(row.hostId))}${row.os ? ` — ${md(row.os)}` : ''}`, '')
-    if (row.error) {
-      L.push(`**Scan failed:** ${md(row.error)}`, '')
-      continue
-    }
-    if (row.updates.length === 0) {
-      L.push('Up to date.', '')
-      continue
-    }
-    const sec = row.updates.filter((u) => u.security).length
-    L.push(`${row.updates.length} packages pending, ${sec} security.${needsReboot(row.updates) ? ' **Reboot required** after patching (kernel/glibc/systemd).' : ''}`, '')
-    const keys = keyPackages(row.updates)
-    if (keys.length > 0) L.push(`Core packages: ${keys.map((u) => `\`${u.name}\`${u.current ? ` ${u.current} → ${u.candidate}` : ` → ${u.candidate}`}`).join(', ')}`, '')
-    const items = patchItems(row).sort(byUrgency)
-    if (items.length > 0) {
-      L.push('| Severity | ID | Package | Installed | Fixed |', '|---|---|---|---|---|')
-      for (const i of items.slice(0, MD_ROWS_PER_HOST)) L.push(`| ${sevText(i.severity) || '—'} | ${md(i.id)} | ${md(i.packages[0] ?? '')}${i.packages.length > 1 ? ` +${i.packages.length - 1}` : ''} | ${md(i.installed) || '—'} | ${md(i.fixed) || '—'} |`)
-      if (items.length > MD_ROWS_PER_HOST) L.push('', `_…and ${items.length - MD_ROWS_PER_HOST} more (see the CSV export)._`)
-      L.push('')
-    }
-  }
-  return L.join('\n')
 }

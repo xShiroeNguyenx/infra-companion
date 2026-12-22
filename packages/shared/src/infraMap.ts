@@ -1053,6 +1053,39 @@ export function buildInfraGraph(input: InfraGraphInput): InfraGraph {
 /** Loại cạnh là quan hệ PHỤ THUỘC của service. Jump/tunnel là đường của người quản trị → không tính. */
 export const IMPACT_EDGE_KINDS: ReadonlySet<MapEdgeKind> = new Set(['conn', 'manual', 'check', 'repl'])
 
+/**
+ * Chế độ tập trung một máy: các node trong `hops` bước quanh `centerId`, tính CẢ HAI chiều của mọi
+ * loại cạnh (máy gọi nó, máy nó gọi, gate đứng trước nó). Có `centerId` thì luôn có trong kết quả;
+ * không có node đó (đã bị xoá / bị lọc) thì rỗng, để nơi gọi tự thoát chế độ tập trung.
+ */
+export function neighborhood(graph: Pick<InfraGraph, 'nodes' | 'edges'>, centerId: string, hops: number): Set<string> {
+  if (!graph.nodes.some((n) => n.id === centerId)) return new Set()
+  const adj = new Map<string, string[]>()
+  const link = (a: string, b: string): void => {
+    const list = adj.get(a)
+    if (list) list.push(b)
+    else adj.set(a, [b])
+  }
+  for (const e of graph.edges) {
+    link(e.from, e.to)
+    link(e.to, e.from)
+  }
+  const seen = new Set([centerId])
+  let frontier = [centerId]
+  for (let step = 0; step < Math.max(0, hops) && frontier.length > 0; step++) {
+    const next: string[] = []
+    for (const id of frontier) {
+      for (const other of adj.get(id) ?? []) {
+        if (seen.has(other)) continue
+        seen.add(other)
+        next.push(other)
+      }
+    }
+    frontier = next
+  }
+  return seen
+}
+
 export interface ImpactResult {
   /** Node bị ảnh hưởng (không gồm node hỏng) → độ sâu: 1 = phụ thuộc trực tiếp. */
   nodes: Map<string, number>

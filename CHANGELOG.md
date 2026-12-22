@@ -5,13 +5,26 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.15.5] — 2026-12-22
+
+### Added
+
+- **What needs patching now exports a finished report you can send on.** **HTML report** and **Markdown report** replace "Copy Markdown". The report has a header (machine, OS, scan time, report time, report ID, status), an executive summary, status and recommendations, a risk summary by CVE (donut chart), packages to patch by severity, a per-machine overview, the core packages to patch (current → target), the top vulnerabilities with their descriptions, and next actions. The HTML file is one self-contained page with no scripts and no external links, and prints cleanly. A language picker next to the buttons sets the language of the report (Vietnamese, English or Japanese), whatever the app uses. CSV export stays.
+
+### Fixed
+
+- **A machine that never finishes connecting no longer freezes a whole scan.** Fleet inventory, the infrastructure map's scan and the security audit now give up on a machine after two minutes and report it as failed, instead of waiting forever for a password or host-key prompt that never shows. Before, one stuck machine left the scan "running" for good, and in the background scan the machine was never scanned again.
+- **When the gate in front of a machine has no `sshpass`, every tool now says so.** A machine reached through a login script with a password step runs its commands through `sshpass` on the gate. If the gate lacks it, scans, Bulk, Docker and the rest used to show a bare `env: sshpass: No such file` (or just "unknown"), while the terminal worked. They now say which program is missing and where to install it.
+
+---
+
 ## [0.15.4] — 2026-12-22
 
 ### Added
 
 - **What needs patching keeps a history of your scans.** Every finished scan is saved (the latest 60), with its full result encrypted in the vault. Open **History** to see each scan with its date, machines, packages and CVEs per rating, plus an arrow showing whether the Critical count went up or down since the scan before. Open any scan to read it again, scan the same machines again from it, or delete it. If the vault is locked, the list still shows but the details need an unlock, and the screen says so.
 - **Compare two scans.** **Compare with previous** (on a saved scan, and on every row of the history) lists the CVEs that appeared, the ones that were fixed and how many stayed. Only machines that scanned fine both times are compared, so a machine that failed to connect is never counted as "fixed". `apt` machines, which have no CVE ids offline, are compared by security package.
-- **Export a scan** to send to your team: **Copy Markdown** (a summary, then each machine with its most urgent items) or **Download CSV** (one row per machine and item, opens in Excel; cells that could start a formula are neutralised).
+- **Export a scan** to send to your team: **Download CSV** (one row per machine and item, opens in Excel; cells that could start a formula are neutralised).
 - **A new machine picker** for What needs patching: a strip of fleet numbers (machines, up to date, need patching, pending reboot), a group tree on the left (tick a group to select it with its sub-groups) and a searchable table with each machine's status and last scan time.
 
 ### Changed

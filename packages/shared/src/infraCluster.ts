@@ -645,6 +645,50 @@ export function clustersForEnv(view: Pick<ClusterView, 'clusters' | 'links'>, en
   return out
 }
 
+export interface ClusterImpactRow {
+  clusterId: string
+  /** Máy trong cụm đang hỏng (hoặc đang được giả sử hỏng). */
+  failed: number
+  /** Máy trong cụm bị ảnh hưởng dây chuyền (không tính máy hỏng). */
+  affected: number
+  total: number
+  /** Độ sâu nhỏ nhất của máy bị ảnh hưởng (1 = phụ thuộc trực tiếp); 0 khi chỉ có máy hỏng. */
+  depth: number
+}
+
+/**
+ * "Giả sử hỏng" nhìn theo CỤM: cụm nào có máy hỏng, cụm nào bị kéo theo và bao nhiêu máy trong đó.
+ * Tính từ kết quả `impactOf` ở mức máy (nguồn sự thật duy nhất) rồi gộp, không tự tính lại lan truyền.
+ * Xếp: cụm có máy hỏng trước, rồi theo độ sâu (gần nguồn trước), rồi tỷ lệ máy bị ảnh hưởng.
+ */
+export function clusterImpact(view: Pick<ClusterView, 'clusters'>, failed: ReadonlySet<string>, affected: ReadonlyMap<string, number>): ClusterImpactRow[] {
+  const rows: ClusterImpactRow[] = []
+  for (const c of view.clusters) {
+    let f = 0
+    let a = 0
+    let depth = Number.POSITIVE_INFINITY
+    for (const id of c.nodeIds) {
+      if (failed.has(id)) f += 1
+      else {
+        const d = affected.get(id)
+        if (d !== undefined) {
+          a += 1
+          depth = Math.min(depth, d)
+        }
+      }
+    }
+    if (f === 0 && a === 0) continue
+    rows.push({ clusterId: c.id, failed: f, affected: a, total: c.nodeIds.length, depth: Number.isFinite(depth) ? depth : 0 })
+  }
+  return rows.sort(
+    (x, y) =>
+      Number(y.failed > 0) - Number(x.failed > 0) ||
+      (x.depth || 99) - (y.depth || 99) ||
+      y.affected / Math.max(1, y.total) - x.affected / Math.max(1, x.total) ||
+      x.clusterId.localeCompare(y.clusterId)
+  )
+}
+
 export interface ClusterMatrix {
   /** Cụm gọi đi (hàng), theo `orderClusters`. */
   rows: MapCluster[]

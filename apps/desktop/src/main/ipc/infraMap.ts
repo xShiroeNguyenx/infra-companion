@@ -32,6 +32,7 @@ import { httpCheckList } from './httpChecks'
 import { latestInventory } from './inventory'
 import { getLatestSample, monitoredHostIds } from './monitor'
 import { readMonitorSettings } from './monitorSettings'
+import { HARD_TIMEOUT_MESSAGE, HOST_HARD_TIMEOUT_MS, withHardTimeout } from './hardTimeout'
 import { getVault, touchActivity } from './vault'
 import { openMainWindow } from '../mainWindow'
 
@@ -84,6 +85,11 @@ function broadcast(channel: string, payload: unknown): void {
  * lạ thì DỪNG im lặng (trả null, không ghi lỗi đè lên lần quét tốt) và tạm bỏ host đó khỏi vòng nền.
  */
 async function scanOne(sender: WebContents | null, hostId: string): Promise<HostScanDto | null> {
+  // Trần cứng: không có nó, một bước nối treo giữ `inFlight` mãi và host đó không bao giờ được quét lại
+  return withHardTimeout(scanOneUnbounded(sender, hostId), HOST_HARD_TIMEOUT_MS, () => getStore().record(hostId, { ok: false, error: HARD_TIMEOUT_MESSAGE }))
+}
+
+async function scanOneUnbounded(sender: WebContents | null, hostId: string): Promise<HostScanDto | null> {
   const root = getStore().getConfig().rootScan.includes(hostId)
   let keyRejected = false
   try {

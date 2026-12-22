@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { InfraGraph, MapEdge, MapNode, MapService } from '@infra/shared'
 import {
   assignNode,
+  buildClusterSvg,
+  clusterImpact,
+  impactOf,
+  neighborhood,
   cleanInfraMapConfig,
   clusterInfraGraph,
   clusterMatrix,
@@ -456,5 +460,78 @@ describe('ma trận & lọc môi trường', () => {
     expect(staging.has(byMember(view, 'h:app-01').id)).toBe(false)
     // Internet chỉ nối với máy production → không lọt sang khung staging
     expect(staging.has('x:internet')).toBe(false)
+  })
+})
+
+describe('đợt 6 — tập trung một máy, giả sử hỏng theo cụm, xuất SVG cụm', () => {
+  const graph = fleet()
+  const view = clusterInfraGraph(graph, { groups: GROUPS })
+
+  it('neighborhood: 1 bước = máy gọi nó + máy nó gọi; nhiều bước đi xa hơn; node lạ → rỗng', () => {
+    const one = neighborhood(graph, 'h:db-01', 1)
+    expect(one.has('h:db-01')).toBe(true)
+    expect(one.has('h:db-02')).toBe(true) // replica nối tới master
+    expect(one.has('h:app-01')).toBe(true) // máy ứng dụng gọi DB
+    expect(one.has('h:es-01')).toBe(false) // cụm khác, không nối tới db-01
+    const two = neighborhood(graph, 'h:db-01', 2)
+    expect(two.size).toBeGreaterThan(one.size)
+    for (const id of one) expect(two.has(id)).toBe(true)
+    expect(neighborhood(graph, 'h:khong-co', 2).size).toBe(0)
+    expect([...neighborhood(graph, 'h:db-01', 0)]).toEqual(['h:db-01'])
+  })
+
+  it('clusterImpact: cụm có máy hỏng đứng đầu, rồi cụm bị kéo theo với đúng số máy', () => {
+    const db = byMember(view, 'h:db-01')
+    const app = byMember(view, 'h:app-01')
+    const failed = new Set(db.nodeIds)
+    const impact = impactOf(graph, failed)
+    const rows = clusterImpact(view, failed, impact.nodes)
+    expect(rows[0]).toMatchObject({ clusterId: db.id, failed: 5, affected: 0, total: 5 })
+    const appRow = rows.find((r) => r.clusterId === app.id)
+    expect(appRow).toMatchObject({ failed: 0, affected: 5, total: 5, depth: 1 })
+    // cụm không liên quan thì không xuất hiện
+    expect(rows.some((r) => r.clusterId === byMember(view, 'h:es-01').id)).toBe(false)
+  })
+
+  it('clusterImpact: không ai hỏng → không có dòng nào', () => {
+    expect(clusterImpact(view, new Set(), new Map())).toEqual([])
+  })
+
+  const colors = {
+    bg: '#fff',
+    card: '#fafafa',
+    border: '#999',
+    text: '#111',
+    muted: '#666',
+    tone: { ok: '#0a0', warn: '#fa0', lost: '#f60', down: '#d00' },
+    failed: '#d00',
+    affected: '#f80'
+  }
+
+  it('buildClusterSvg: đủ cụm và đường, escape tên, tô viền cụm hỏng', () => {
+    const visible = new Set(view.clusters.map((c) => c.id))
+    const db = byMember(view, 'h:db-01')
+    const svg = buildClusterSvg(view, visible, colors, {
+      nameOf: (c) => (c.id === db.id ? 'Main <DB> & "co"' : c.label || c.id),
+      subOf: (c) => `${c.hostIds.length} hosts`,
+      laneLabel: (l) => l,
+      caption: 'Cluster map',
+      failedClusters: new Set([db.id])
+    })
+    expect(svg.startsWith('<svg ')).toBe(true)
+    expect(svg.endsWith('</svg>')).toBe(true)
+    expect(svg).toContain('Main &lt;DB&gt; &amp; &quot;co&quot;')
+    expect(svg).not.toContain('<DB>')
+    expect(svg).toContain(`stroke="${colors.failed}" stroke-width="2.5"`)
+    // một <path> cho mỗi đường gộp đang hiện (+ 4 path của marker)
+    const drawn = (svg.match(/<path d="M[\d.\- ]+C/g) ?? []).length
+    expect(drawn).toBe(view.links.filter((l) => l.from !== l.to).length)
+  })
+
+  it('buildClusterSvg: chỉ vẽ cụm trong tập đang hiện; đường nối ra ngoài tập bị bỏ', () => {
+    const app = byMember(view, 'h:app-01')
+    const svg = buildClusterSvg(view, new Set([app.id]), colors, { nameOf: (c) => c.label || c.id, subOf: () => '', laneLabel: (l) => l, caption: 'x' })
+    expect((svg.match(/<rect x="\d+" y="\d+" width="230"/g) ?? []).length).toBe(1)
+    expect(svg).not.toMatch(/<path d="M[\d.\- ]+C/)
   })
 })

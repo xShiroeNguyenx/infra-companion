@@ -14,7 +14,7 @@ import {
   type MapNode
 } from '@infra/shared'
 import { useT } from '../../i18n'
-import { TextInput } from '../ui'
+import { Button, TextInput } from '../ui'
 import type { MapSelection } from './ClusterMatrix'
 import { TONE_MARK, clusterIcon, clusterName, fmtConns, linkShort } from './clusterView'
 import { STATUS_DOT, edgeText, type HostStatusEntry } from './mapView'
@@ -34,6 +34,9 @@ interface Props {
   edgeOf: (edgeId: string) => MapEdge | undefined
   labelOf: (nodeId: string) => string
   onSaveEdits: (next: MapClusterEdits) => void
+  /** Giả sử cả cụm hỏng (bấm lần nữa để bỏ). */
+  onSimulateCluster: (c: MapCluster) => void
+  isSimulated: (c: MapCluster) => boolean
   onSelect: (sel: MapSelection) => void
   onOpenHost: (nodeId: string) => void
   onClose: () => void
@@ -132,7 +135,7 @@ const newClusterId = (): string => `u:${Math.random().toString(36).slice(2, 10)}
 
 function ClusterBody({ c, props }: { c: MapCluster; props: Props }) {
   const t = useT()
-  const { view, edits, statuses, labelOf, nodeOf, onSaveEdits, onSelect, onOpenHost } = props
+  const { view, edits, statuses, labelOf, nodeOf, onSaveEdits, onSelect, onOpenHost, onSimulateCluster, isSimulated } = props
   const [name, setName] = useState(c.named ? c.label : '')
   useEffect(() => setName(c.named ? c.label : ''), [c.id, c.label, c.named])
   const byId = new Map(view.clusters.map((x) => [x.id, x]))
@@ -173,6 +176,13 @@ function ClusterBody({ c, props }: { c: MapCluster; props: Props }) {
   return (
     <>
       {c.kind === 'unknown' && <div className="icl-note mb-3">{t('imap.cl.undeclaredHint')}</div>}
+      {c.nodeIds.length > 0 && (
+        <div className="px-3 pb-2">
+          <Button className="!px-2 !py-1 !text-[11px]" onClick={() => onSimulateCluster(c)} data-simulate-cluster>
+            {isSimulated(c) ? t('imap.cl.unsimulate') : t('imap.cl.simulate')}
+          </Button>
+        </div>
+      )}
       {c.kind === 'hosts' && (
         <Section title={t('imap.cl.name')}>
           <TextInput

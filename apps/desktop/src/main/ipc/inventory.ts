@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { FACTS_COMMAND, InventoryStore, execOnce, factsToCsv, parseFacts } from '@infra/core'
 import { IPC, type InventoryCollectResultDto, type InventoryProgressDto, type InventoryRowDto } from '@infra/shared'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
+import { HARD_TIMEOUT_MESSAGE, HOST_HARD_TIMEOUT_MS, withHardTimeout } from './hardTimeout'
 import { getVault, touchActivity } from './vault'
 
 /**
@@ -26,6 +27,10 @@ export function latestInventory(): InventoryRowDto[] {
 }
 
 async function collectOne(sender: WebContents, hostId: string): Promise<InventoryCollectResultDto> {
+  return withHardTimeout(collectOneUnbounded(sender, hostId), HOST_HARD_TIMEOUT_MS, () => ({ hostId, ok: false, error: HARD_TIMEOUT_MESSAGE }))
+}
+
+async function collectOneUnbounded(sender: WebContents, hostId: string): Promise<InventoryCollectResultDto> {
   try {
     const prepared = await prepareConnection(sender, hostId)
     const res = await execOnce(prepared.chain, FACTS_COMMAND, makeHostKeyVerifier(sender), {

@@ -17,11 +17,15 @@ import {
   filterInfraGraph,
   hostMapStatus,
   impactOf,
+  neighborhood,
+  clusterImpact,
+  buildClusterSvg,
   layoutEdgesOf,
   layoutInfraMap,
   mapEdgeTone,
   type HostDto,
   type MapCustomKind,
+  type MapCluster,
   type MapEdge,
   type MapEdgeKind,
   type MapNode,
@@ -66,7 +70,8 @@ import {
 import { ClusterMatrix, type MapSelection } from './ClusterMatrix'
 import { ClusterLanes } from './ClusterLanes'
 import { ClusterDetail } from './ClusterDetail'
-import { MAP_VIEW_MODES, type MapViewMode } from './clusterView'
+import { MAP_VIEW_MODES, TONE_COLOR, clusterName, type MapViewMode } from './clusterView'
+import { ClusterImpact } from './ClusterImpact'
 
 /**
  * Sơ đồ hạ tầng (docs/infra-map.md). Dựng đồ thị bằng `buildInfraGraph` (shared, có test) từ những
@@ -220,7 +225,20 @@ function InfraMapInner({ active }: { active: boolean }) {
       }),
     [hosts, groups, scans, invRows, tunnels, replPairs, checks, config]
   )
-  const { graph, outside } = useMemo(() => filterInfraGraph(fullGraph, groupSet), [fullGraph, groupSet])
+  const { graph: groupGraph, outside } = useMemo(() => filterInfraGraph(fullGraph, groupSet), [fullGraph, groupSet])
+  // Chế độ tập trung: chỉ HIỂN THỊ máy đang xem và hàng xóm 1–2 bước. Ảnh hưởng dây chuyền vẫn tính
+  // trên cả sơ đồ (`groupGraph`) — nếu tính trên phần đã cắt thì "nếu X hỏng" sẽ báo thiếu.
+  const [focus, setFocus] = useState<{ nodeId: string; hops: 1 | 2 } | null>(null)
+  const focusIds = useMemo(() => (focus ? neighborhood(groupGraph, focus.nodeId, focus.hops) : null), [groupGraph, focus])
+  const focusActive = focus !== null && focusIds !== null && focusIds.size > 0
+  const graph = useMemo(
+    () =>
+      focusActive && focusIds
+        ? { ...groupGraph, nodes: groupGraph.nodes.filter((n) => focusIds.has(n.id)), edges: groupGraph.edges.filter((e) => focusIds.has(e.from) && focusIds.has(e.to)) }
+        : groupGraph,
+    [groupGraph, focusActive, focusIds]
+  )
+  const groupNodeById = useMemo(() => new Map(groupGraph.nodes.map((n) => [n.id, n])), [groupGraph])
   const nodeById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
   const label = useCallback((id: string): string => nodeById.get(id)?.label ?? fullGraph.nodes.find((n) => n.id === id)?.label ?? id, [nodeById, fullGraph])
   const groupColor = useMemo(() => new Map(groups.map((g) => [g.id, g.color])), [groups])
@@ -233,16 +251,16 @@ function InfraMapInner({ active }: { active: boolean }) {
 
   // ── Ảnh hưởng: giả lập (user bấm) thắng hỏng thật ──
   const [simulated, setSimulated] = useState<Set<string>>(() => new Set())
-  const autoFailed = useMemo(() => graph.nodes.filter((n) => n.hostId && statuses[n.hostId]?.status === 'down').map((n) => n.id), [graph, statuses])
-  const simList = useMemo(() => [...simulated].filter((id) => nodeById.has(id)), [simulated, nodeById])
+  const autoFailed = useMemo(() => groupGraph.nodes.filter((n) => n.hostId && statuses[n.hostId]?.status === 'down').map((n) => n.id), [groupGraph, statuses])
+  const simList = useMemo(() => [...simulated].filter((id) => groupNodeById.has(id)), [simulated, groupNodeById])
   const failed = simList.length > 0 ? simList : autoFailed
   const failedKey = failed.join('|')
   // Kết nối ổn định vừa mất cũng là một chỗ hỏng: bên gọi (và ai phụ thuộc nó) bị ảnh hưởng. Đang giả
   // lập thì chỉ tính máy user chọn, để câu trả lời 'nếu X hỏng' không lẫn với chuyện đang xảy ra.
-  const lostEdges = useMemo(() => graph.edges.filter((e) => e.kind === 'conn' && e.lostAt), [graph])
+  const lostEdges = useMemo(() => groupGraph.edges.filter((e) => e.kind === 'conn' && e.lostAt), [groupGraph])
   const failedEdgeIds = simList.length > 0 ? [] : lostEdges.map((e) => e.id)
   const failedEdgeKey = failedEdgeIds.join('|')
-  const impact = useMemo(() => impactOf(graph, failed, failedEdgeIds), [graph, failedKey, failedEdgeKey])
+  const impact = useMemo(() => impactOf(groupGraph, failed, failedEdgeIds), [groupGraph, failedKey, failedEdgeKey])
   const failedSet = useMemo(() => new Set(failed), [failedKey])
 
   // ── Cụm (ma trận / theo cột): app gợi ý, user sửa — phần sửa nằm trong cấu hình sơ đồ ──
@@ -262,6 +280,7 @@ function InfraMapInner({ active }: { active: boolean }) {
   // Chưa chọn lần nào: có cụm production thì mở production (staging nằm riêng), không thì tất cả
   const envFilter: MapEnvFilter = envSel ?? (clusterView.clusters.some((c) => c.env === 'prod') ? 'prod' : 'all')
   const visibleClusters = useMemo(() => clustersForEnv(clusterView, envFilter), [clusterView, envFilter])
+  const impactRows = useMemo(() => clusterImpact(clusterView, failedSet, impact.nodes), [clusterView, failedSet, impact])
   const [clusterSel, setClusterSel] = useState<MapSelection>(null)
   const clusterSelValid =
     clusterSel !== null &&
@@ -468,7 +487,7 @@ function InfraMapInner({ active }: { active: boolean }) {
   const pendingCenter = useRef<string | null>(null)
   useEffect(() => {
     if (!active || viewMode !== 'hosts' || rfNodes.length === 0) return
-    const key = `${groupSel ?? ''}`
+    const key = `${groupSel ?? ''}|${focusActive ? `${focus?.nodeId}:${focus?.hops}` : ''}`
     const target = pendingCenter.current
     if (target) {
       // Đến từ sơ đồ cụm (bấm một máy): nhảy thẳng tới máy đó thay vì nhìn toàn cảnh
@@ -485,7 +504,7 @@ function InfraMapInner({ active }: { active: boolean }) {
     if (fittedFor.current === key) return
     fittedFor.current = key
     requestAnimationFrame(() => void rf.fitView({ padding: 0.15, maxZoom: 1.1 }))
-  }, [active, rfNodes, groupSel, rf, viewMode])
+  }, [active, rfNodes, groupSel, rf, viewMode, focusActive, focus])
 
   const setViewMode = useCallback((v: MapViewMode) => {
     setViewModeRaw(v)
@@ -555,6 +574,7 @@ function InfraMapInner({ active }: { active: boolean }) {
 
   // ── Xuất SVG: cả sơ đồ (không chỉ phần đang thấy), đúng vị trí + kiểu đường đang hiện ──
   const exportSvg = async (): Promise<void> => {
+    if (viewMode !== 'hosts') return exportClusterSvg()
     const card = resolveCssColor('var(--color-elevated)', '#ffffff')
     const ringColor = resolveCssColor('var(--color-warning)', '#d97706')
     const dangerColor = resolveCssColor('var(--color-danger)', '#dc2626')
@@ -622,6 +642,48 @@ function InfraMapInner({ active }: { active: boolean }) {
     }
   }
 
+  /** Xuất sơ đồ CỤM đang xem (ma trận / theo cột đều ra cùng một bản vẽ theo cột), đúng tập cụm đang lọc môi trường. */
+  const exportClusterSvg = async (): Promise<void> => {
+    const failedClusters = new Set(impactRows.filter((r) => r.failed > 0).map((r) => r.clusterId))
+    const affectedClusters = new Set(impactRows.filter((r) => r.failed === 0).map((r) => r.clusterId))
+    const envName = envFilter === 'all' ? '' : t(`imap.env.${envFilter}`)
+    const caption = `${t('imap.exportCaption')}${envName ? ` — ${envName}` : ''} · ${new Date().toLocaleString()}`
+    const svg = buildClusterSvg(
+      clusterView,
+      visibleClusters,
+      {
+        bg: resolveCssColor('var(--color-app)', '#f8fafc'),
+        card: resolveCssColor('var(--color-elevated)', '#ffffff'),
+        border: resolveCssColor('var(--color-edge-strong)', '#94a3b8'),
+        text: resolveCssColor('var(--color-content)', '#0f172a'),
+        muted: resolveCssColor('var(--color-muted)', '#64748b'),
+        tone: {
+          ok: resolveCssColor(TONE_COLOR.ok, '#3b82f6'),
+          warn: resolveCssColor(TONE_COLOR.warn, '#d97706'),
+          lost: resolveCssColor(TONE_COLOR.lost, '#dc2626'),
+          down: resolveCssColor(TONE_COLOR.down, '#dc2626')
+        },
+        failed: resolveCssColor('var(--color-danger)', '#dc2626'),
+        affected: resolveCssColor('var(--color-warning)', '#d97706')
+      },
+      {
+        nameOf: (c) => clusterName(c, t),
+        subOf: (c) => `${c.kind === 'hosts' ? t('imap.cl.hosts', { n: c.hostIds.length }) : t('imap.cl.nodes', { n: c.nodeIds.length })}${c.services.length > 0 ? ` · ${c.services.slice(0, 3).join(' · ')}` : ''}`,
+        laneLabel: (l) => t(`imap.lane.${l}`),
+        caption,
+        failedClusters,
+        affectedClusters
+      }
+    )
+    try {
+      const r = await window.infra.infraMap.exportSvg(svg, envName)
+      if (r.ok) useToastsStore.getState().push(t('imap.exported', { path: r.path ?? '' }), 'info')
+      else if (!r.canceled) useToastsStore.getState().push(r.message)
+    } catch (error) {
+      useToastsStore.getState().push(errorMessage(error))
+    }
+  }
+
   // ── Tóm tắt ──
   const summary = useMemo(() => {
     const c = { ok: 0, warn: 0, down: 0, unknown: 0 }
@@ -654,6 +716,14 @@ function InfraMapInner({ active }: { active: boolean }) {
       return next
     })
 
+  const clusterSimulated = (c: MapCluster): boolean => c.nodeIds.length > 0 && c.nodeIds.every((id) => simulated.has(id))
+  const toggleSimCluster = (c: MapCluster): void =>
+    setSimulated((prev) => {
+      const next = new Set(prev)
+      if (c.nodeIds.every((id) => next.has(id))) for (const id of c.nodeIds) next.delete(id)
+      else for (const id of c.nodeIds) next.add(id)
+      return next
+    })
   const failedLabels = failed.map(label)
 
   return (
@@ -756,11 +826,11 @@ function InfraMapInner({ active }: { active: boolean }) {
             >
               {t('imap.relayout')}
             </Button>
-            <Button className="!px-2 !py-1 !text-[12px]" disabled={graph.nodes.length === 0} onClick={() => void exportSvg()} title={t('imap.exportTip')}>
-              {t('imap.export')}
-            </Button>
           </>
         )}
+        <Button className="!px-2 !py-1 !text-[12px]" disabled={viewMode === 'hosts' ? graph.nodes.length === 0 : visibleClusters.size === 0} onClick={() => void exportSvg()} title={t('imap.exportTip')}>
+          {t('imap.export')}
+        </Button>
         <Button variant="primary" className="!px-2 !py-1 !text-[12px]" disabled={scanning || sshHostIds.length === 0} onClick={() => scanNow(sshHostIds)}>
           {t('imap.scan', { n: sshHostIds.length })}
         </Button>
@@ -800,7 +870,7 @@ function InfraMapInner({ active }: { active: boolean }) {
           }`}
         >
           <span className="font-medium">
-            {t(simList.length > 0 ? 'imap.bannerSim' : 'imap.bannerDown', { nodes: failedLabels.slice(0, 3).join(', ') + (failedLabels.length > 3 ? '…' : ''), n: impact.nodes.size })}
+            {t(viewMode !== 'hosts' ? (simList.length > 0 ? 'imap.bannerSimCl' : 'imap.bannerDownCl') : simList.length > 0 ? 'imap.bannerSim' : 'imap.bannerDown', { nodes: failedLabels.slice(0, 3).join(', ') + (failedLabels.length > 3 ? '…' : ''), n: impact.nodes.size })}
           </span>
           {simList.length > 0 && (
             <button type="button" className="hover:bg-danger/10 rounded border border-current px-2 py-0.5" onClick={() => setSimulated(new Set())}>
@@ -808,6 +878,29 @@ function InfraMapInner({ active }: { active: boolean }) {
             </button>
           )}
         </div>
+      )}
+
+      {focusActive && focus && (
+        <div className="border-accent/30 bg-accent-soft/20 text-content flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]" data-focus-banner>
+          <span className="min-w-0 flex-1 truncate font-medium">{t('imap.focusBanner', { node: label(focus.nodeId), hops: focus.hops, n: graph.nodes.length })}</span>
+          {([1, 2] as const).map((h) => (
+            <button
+              key={h}
+              type="button"
+              className={`rounded border px-2 py-0.5 ${focus.hops === h ? 'border-accent text-accent' : 'border-edge hover:bg-hover'}`}
+              onClick={() => setFocus({ nodeId: focus.nodeId, hops: h })}
+            >
+              {t('imap.focusHops', { n: h })}
+            </button>
+          ))}
+          <button type="button" className="border-edge hover:bg-hover rounded border px-2 py-0.5" onClick={() => setFocus(null)}>
+            {t('imap.unfocus')}
+          </button>
+        </div>
+      )}
+
+      {failed.length > 0 && viewMode !== 'hosts' && (
+        <ClusterImpact view={clusterView} rows={impactRows} onSelect={(id) => setClusterSel({ kind: 'cluster', id })} />
       )}
 
       {failed.length === 0 && lostEdges.length > 0 && (
@@ -942,6 +1035,8 @@ function InfraMapInner({ active }: { active: boolean }) {
               edgeOf={(id) => edgeById.get(id)}
               labelOf={label}
               onSaveEdits={saveClusterEdits}
+              onSimulateCluster={toggleSimCluster}
+              isSimulated={clusterSimulated}
               onSelect={setClusterSel}
               onOpenHost={openHostInMap}
               onClose={() => setClusterSel(null)}
@@ -970,6 +1065,9 @@ function InfraMapInner({ active }: { active: boolean }) {
                 if (n) void rf.setCenter(n.position.x + (n.width ?? 0) / 2, n.position.y + (n.height ?? 0) / 2, { zoom: Math.max(rf.getZoom(), 0.8), duration: 300 })
               }}
               onSimulate={toggleSim}
+              isFocused={focus?.nodeId === selectedNode?.id && focusActive}
+              onFocus={(id) => setFocus({ nodeId: id, hops: 1 })}
+              onUnfocus={() => setFocus(null)}
               onScan={(hostId) => scanNow([hostId])}
               onAddHost={addHostFromIp}
               onRenameCustom={(cid, newLabel) => {

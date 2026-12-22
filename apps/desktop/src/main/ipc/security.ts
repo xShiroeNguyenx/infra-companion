@@ -2,6 +2,7 @@ import { ipcMain, type WebContents } from 'electron'
 import { SECURITY_COMMAND, buildScan, describeExecFailure, execOnce } from '@infra/core'
 import { IPC, type SecurityProgressDto, type SecurityScanDto } from '@infra/shared'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
+import { HARD_TIMEOUT_MESSAGE, HOST_HARD_TIMEOUT_MS, withHardTimeout } from './hardTimeout'
 import { touchActivity } from './vault'
 
 /**
@@ -12,25 +13,8 @@ import { touchActivity } from './vault'
  */
 const CONCURRENCY = 4
 const EXEC_TIMEOUT_MS = 60_000
-/**
- * Trần CỨNG cho cả một máy, tính từ lúc bắt đầu nối. `EXEC_TIMEOUT_MS` chỉ phủ lệnh exec; còn bước
- * dựng kết nối (hộp hỏi host key, mật khẩu, TOTP, login script) có thể treo vô hạn — và khi đó cả
- * lượt quét treo theo, nút Quét xám mãi. Quá trần thì coi máy đó là lỗi và đi tiếp.
- */
-const HOST_HARD_TIMEOUT_MS = 120_000
-
 /** Lượt quét đang chạy → hàm dừng nó. */
 const running = new Map<string, () => void>()
-
-function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => T): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => resolve(onTimeout()), ms)
-    work.then(
-      (v) => (clearTimeout(timer), resolve(v)),
-      (e) => (clearTimeout(timer), reject(e))
-    )
-  })
-}
 
 async function scanOne(sender: WebContents, hostId: string): Promise<SecurityScanDto> {
   const now = Date.now()
@@ -66,11 +50,11 @@ export function registerSecurityIpc(): void {
       for (;;) {
         const hostId = queue.shift()
         if (hostId === undefined || cancelled) return
-        const result = await withTimeout(scanOne(event.sender, hostId), HOST_HARD_TIMEOUT_MS, () => ({
+        const result = await withHardTimeout(scanOne(event.sender, hostId), HOST_HARD_TIMEOUT_MS, () => ({
           hostId,
           collectedAt: Date.now(),
           ok: false,
-          error: 'quá thời gian chờ (kết nối không hoàn tất — đang chờ hộp xác nhận hoặc máy không phản hồi?)',
+          error: HARD_TIMEOUT_MESSAGE,
           score: 0,
           findings: []
         }))
