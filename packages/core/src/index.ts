@@ -317,6 +317,7 @@ export type { DropletImportVault } from './importers/digitalOcean'
 // P30 — xuất hosts ra định dạng đọc được. Bản xuất KHÔNG chứa bí mật (xem đầu file).
 export { renderExport, resolveForExport, sshAlias, toCsv, toJson, toSshConfig } from './exporters/hostExport'
 export type { ExportFormat, ExportHost } from './exporters/hostExport'
+export { describeExecFailure } from './connection/execHint'
 export { LEGACY_SYNC_CHANNEL_ID, VaultService } from './vault/VaultService'
 export type {
   KnownHostEntry,

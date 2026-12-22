@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { countBySeverity, distinctCves, fleetRisk, groupOf, keyPackages, needsReboot, summarizeFleet, summarizeUpdates } from '@infra/shared'
+import type { HostUpdatesDto } from '@infra/shared'
+import { countBySeverity, diffScans, scanToCsv, scanToMarkdown, distinctCves, fleetRisk, groupOf, keyPackages, needsReboot, scanCounts, summarizeFleet, summarizeUpdates } from '@infra/shared'
 import {
   applyInstalledVersions,
   applySecurityInfo,
@@ -26,6 +27,13 @@ describe('dò package manager', () => {
   test('dùng `command -v` chứ không phải `which` (image tối giản không có which)', () => {
     expect(detectManagerCommand()).toContain('command -v')
     expect(detectManagerCommand()).not.toContain('which ')
+  })
+
+  test('có dự phòng đường dẫn tuyệt đối khi PATH của kênh exec thiếu /usr/sbin', () => {
+    const cmd = detectManagerCommand()
+    expect(cmd).toContain('test -x /usr/bin/dnf')
+    // và `unknown` vẫn là phương án CUỐI
+    expect(cmd.trim().endsWith('echo unknown')).toBe(true)
   })
 
   test('KHÔNG dùng $(…) hay backtick — hop login-script bóc mất một lớp quote', () => {
@@ -562,5 +570,94 @@ describe('tóm tắt rủi ro cả fleet + gói cốt lõi', () => {
 
   test('summarizeFleet đếm tổng số gói trên các máy quét được', () => {
     expect(summarizeFleet([{ updates: [u('a'), u('b')] }, { updates: [u('c')] }, { updates: [u('x')], error: 'e' }]).packages).toBe(3)
+  })
+})
+
+describe('scanCounts — số liệu lưu vào lịch sử quét', () => {
+  test('khớp với summarizeFleet + fleetRisk, máy lỗi không tính vào gói/CVE', () => {
+    const rows = [
+      {
+        updates: [{ name: 'openssl', current: null, candidate: '2', security: true, severity: 'critical' as const }],
+        vulns: [{ id: 'CVE-1', severity: 'critical' as const, packages: [] }, { id: 'CVE-2', severity: 'low' as const, packages: [] }]
+      },
+      { updates: [], error: 'mất kết nối' }
+    ]
+    expect(scanCounts(rows)).toEqual({
+      hosts: 2,
+      failed: 1,
+      needPatch: 1,
+      packages: 1,
+      securityPackages: 1,
+      critical: 1,
+      important: 0,
+      moderate: 0,
+      low: 1
+    })
+  })
+})
+
+describe('so sánh hai lần quét + báo cáo', () => {
+  const vuln = (id: string, severity: 'critical' | 'low' = 'critical') => ({ id, severity, packages: [{ name: 'openssl', fixed: '2' }] })
+  const row = (hostId: string, ids: string[], over: Partial<HostUpdatesDto> = {}): HostUpdatesDto => ({
+    hostId,
+    manager: 'dnf',
+    updates: [{ name: 'openssl', current: '1', candidate: '2', security: true, severity: 'critical' }],
+    vulns: ids.map((i) => vuln(i)),
+    ...over
+  })
+
+  test('CVE mới / đã vá / còn nguyên, tính theo từng máy', () => {
+    const d = diffScans([row('h1', ['CVE-1', 'CVE-2']), row('h2', ['CVE-1'])], [row('h1', ['CVE-2', 'CVE-3']), row('h2', ['CVE-1'])])
+    expect(d.added.map((i) => `${i.hostId}:${i.id}`)).toEqual(['h1:CVE-3'])
+    expect(d.fixed.map((i) => `${i.hostId}:${i.id}`)).toEqual(['h1:CVE-1'])
+    expect(d.remaining).toBe(2)
+    expect(d.compared).toEqual(['h1', 'h2'])
+  })
+
+  test('máy lỗi ở một lần quét KHÔNG bị tính là "đã vá hết"', () => {
+    const d = diffScans([row('h1', ['CVE-1'])], [{ hostId: 'h1', manager: 'unknown', updates: [], error: 'mất kết nối' }])
+    expect(d.fixed).toEqual([])
+    expect(d.skipped).toEqual([{ hostId: 'h1', reason: 'error-new' }])
+  })
+
+  test('máy chỉ có ở một lần quét thì được liệt kê là bỏ qua', () => {
+    const d = diffScans([row('a', ['CVE-1'])], [row('b', ['CVE-1'])])
+    expect(d.skipped.map((s) => s.reason).sort()).toEqual(['only-new', 'only-old'])
+    expect(d.compared).toEqual([])
+  })
+
+  test('apt (không có CVE) so theo gói bảo mật', () => {
+    const apt = (names: string[]): HostUpdatesDto => ({ hostId: 'h', manager: 'apt', updates: names.map((name) => ({ name, current: null, candidate: '2', security: true })) })
+    const d = diffScans([apt(['a', 'b'])], [apt(['b', 'c'])])
+    expect(d.added.map((i) => i.id)).toEqual(['c'])
+    expect(d.fixed.map((i) => i.id)).toEqual(['a'])
+  })
+
+  test('mục gấp xếp trước', () => {
+    const o = row('h', [])
+    const n = row('h', [], { vulns: [vuln('CVE-9', 'low'), vuln('CVE-1', 'critical')] })
+    expect(diffScans([o], [n]).added.map((i) => i.id)).toEqual(['CVE-1', 'CVE-9'])
+  })
+
+  test('CSV: đủ máy (cả máy sạch, máy lỗi) và chặn công thức Excel', () => {
+    const csv = scanToCsv(
+      [row('h1', ['CVE-1']), { hostId: 'h2', manager: 'dnf', updates: [] }, { hostId: 'h3', manager: 'unknown', updates: [], error: 'x,y' }],
+      (id) => (id === 'h1' ? '=cmd|calc' : id)
+    )
+    const lines = csv.trim().split('\r\n')
+    expect(lines[0]).toBe('host,status,severity,id,kind,package,installed,fixed')
+    expect(lines[1]).toBe("'=cmd|calc,vulnerable,Critical,CVE-1,cve,openssl,1,2")
+    expect(lines[2]).toContain('h2,up-to-date')
+    expect(lines[3]).toBe('h3,error,,,,,,"x,y"')
+  })
+
+  test('Markdown: số tổng, máy lỗi, cắt bảng dài và escape |', () => {
+    const many = Array.from({ length: 20 }, (_, i) => `CVE-${i}`)
+    const text = scanToMarkdown([row('app|01', many), { hostId: 'h2', manager: 'unknown', updates: [], error: 'timeout' }], (id) => id, Date.UTC(2026, 0, 2, 3, 4))
+    expect(text).toContain('# Patch report — 2026-01-02 03:04 UTC')
+    expect(text).toContain('Critical **20**')
+    expect(text).toContain('## app\\|01')
+    expect(text).toContain('and 5 more')
+    expect(text).toContain('**Scan failed:** timeout')
   })
 })

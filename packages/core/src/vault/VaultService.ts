@@ -22,6 +22,7 @@ import type {
   HostDto,
   HostInput,
   HostProtocol,
+  HostUpdatesDto,
   KeyImportInput,
   LoginStep,
   ReplPairDto,
@@ -29,6 +30,8 @@ import type {
   ReplProbeMode,
   ReplReplicaDto,
   ReplRunDetailDto,
+  PatchScanDetailDto,
+  PatchScanDto,
   ReplRunDto,
   ReplRunKind,
   SnippetDto,
@@ -1206,6 +1209,90 @@ export class VaultService {
       ? db.prepare('DELETE FROM repl_runs WHERE pair_id = ?').run(pairId)
       : db.prepare('DELETE FROM repl_runs').run()
     return Number(result.changes ?? 0)
+  }
+
+  // -------------------------------------------------------------------------
+  // Lịch sử quét bản vá. Cùng khuôn với lịch sử so lệch: tóm tắt ở cột thường, chi tiết mã hoá.
+  // -------------------------------------------------------------------------
+
+  /** Mỗi bản ghi có thể vài trăm KB (một máy 1400 CVE) — trần thấp hơn lịch sử so lệch. */
+  private static readonly PATCH_SCAN_CAP = 60
+
+  savePatchScan(input: {
+    counts: Omit<PatchScanDto, 'id' | 'createdAt' | 'labels'>
+    labels: string[]
+    results: HostUpdatesDto[]
+    labelOf: Record<string, string>
+    createdAt?: number
+  }): string {
+    const db = this.ensureDb()
+    const dek = this.requireDek()
+    const id = randomUUID()
+    const c = input.counts
+    db.prepare(
+      `INSERT INTO patch_scans (id, hosts, failed, need_patch, packages, security_packages, critical,
+        important, moderate, low, labels_json, data_enc, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      id,
+      c.hosts,
+      c.failed,
+      c.needPatch,
+      c.packages,
+      c.securityPackages,
+      c.critical,
+      c.important,
+      c.moderate,
+      c.low,
+      JSON.stringify(input.labels),
+      encryptField(dek, JSON.stringify({ results: input.results, labelOf: input.labelOf })),
+      input.createdAt ?? Date.now()
+    )
+    db.prepare(
+      `DELETE FROM patch_scans WHERE id NOT IN (
+         SELECT id FROM patch_scans ORDER BY created_at DESC LIMIT ${VaultService.PATCH_SCAN_CAP})`
+    ).run()
+    return id
+  }
+
+  listPatchScans(): PatchScanDto[] {
+    const rows = this.ensureDb()
+      .prepare(
+        `SELECT id, hosts, failed, need_patch, packages, security_packages, critical, important, moderate,
+          low, labels_json, created_at FROM patch_scans ORDER BY created_at DESC LIMIT ?`
+      )
+      .all(VaultService.PATCH_SCAN_CAP) as unknown as PatchScanRow[]
+    return rows.map(toPatchScanDto)
+  }
+
+  getPatchScan(id: string): PatchScanDetailDto | null {
+    const row = this.ensureDb()
+      .prepare(
+        `SELECT id, hosts, failed, need_patch, packages, security_packages, critical, important, moderate,
+          low, labels_json, data_enc, created_at FROM patch_scans WHERE id = ?`
+      )
+      .get(id) as (PatchScanRow & { data_enc: string }) | undefined
+    if (!row) return null
+    const base = toPatchScanDto(row)
+    // Vault khoá → vẫn trả số liệu kèm cờ `locked` để UI nói được lý do
+    if (!this.dek) return { ...base, results: [], labelOf: {}, locked: true }
+    type Payload = { results?: HostUpdatesDto[]; labelOf?: Record<string, string> }
+    let payload: Payload = {}
+    try {
+      const raw = decryptField(this.dek, row.data_enc)
+      if (raw) payload = JSON.parse(raw) as Payload
+    } catch {
+      payload = {}
+    }
+    return { ...base, results: payload.results ?? [], labelOf: payload.labelOf ?? {} }
+  }
+
+  deletePatchScan(id: string): void {
+    this.ensureDb().prepare('DELETE FROM patch_scans WHERE id = ?').run(id)
+  }
+
+  clearPatchScans(): number {
+    return Number(this.ensureDb().prepare('DELETE FROM patch_scans').run().changes ?? 0)
   }
 
   // -------------------------------------------------------------------------
@@ -2577,6 +2664,45 @@ interface ReplRunRow {
   checked: number
   mismatches: number
   created_at: number
+}
+
+interface PatchScanRow {
+  id: string
+  hosts: number
+  failed: number
+  need_patch: number
+  packages: number
+  security_packages: number
+  critical: number
+  important: number
+  moderate: number
+  low: number
+  labels_json: string
+  created_at: number
+}
+
+function toPatchScanDto(row: PatchScanRow): PatchScanDto {
+  let labels: string[] = []
+  try {
+    const parsed: unknown = JSON.parse(row.labels_json)
+    if (Array.isArray(parsed)) labels = parsed.filter((x): x is string => typeof x === 'string')
+  } catch {
+    labels = []
+  }
+  return {
+    id: row.id,
+    createdAt: row.created_at,
+    hosts: row.hosts,
+    failed: row.failed,
+    needPatch: row.need_patch,
+    packages: row.packages,
+    securityPackages: row.security_packages,
+    critical: row.critical,
+    important: row.important,
+    moderate: row.moderate,
+    low: row.low,
+    labels
+  }
 }
 
 const REPL_RUN_KINDS: ReplRunKind[] = ['scan', 'count', 'checksum']

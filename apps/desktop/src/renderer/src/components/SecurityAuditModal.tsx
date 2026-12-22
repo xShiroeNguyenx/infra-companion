@@ -183,6 +183,8 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
   const [view, setView] = useState<View>(loadView)
   const [sort, setSort] = useState<Sort>('severity')
   const detailRef = useRef<HTMLDivElement>(null)
+  /** Id lượt quét đang chạy (null = không có). Dừng/kết thúc thì đặt lại để kết quả muộn bị bỏ. */
+  const activeScan = useRef<string | null>(null)
 
   // Lần đầu mở: tick sẵn mọi host SSH. Sau đó KHÔNG tự tick lại (user bỏ chọn là ý của user).
   useEffect(() => {
@@ -192,7 +194,11 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
   }, [seeded, hosts])
 
   useEffect(() => {
-    const off = window.infra.security.onProgress((p) => setProgress({ done: p.done, total: p.total }))
+    // Chỉ nhận tiến độ của lượt quét ĐANG chạy: tiến độ muộn/lạc của lượt khác mà đặt `progress` thì
+    // nút Quét xám vĩnh viễn (running = progress !== null) và không còn đường nào quét lại
+    const off = window.infra.security.onProgress((p) => {
+      if (p.scanId && p.scanId === activeScan.current) setProgress({ done: p.done, total: p.total })
+    })
     return off
   }, [])
 
@@ -259,15 +265,32 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
 
   const scan = async (): Promise<void> => {
     if (pickedIds.length === 0) return
+    if (activeScan.current) return
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    activeScan.current = id
     setProgress({ done: 0, total: pickedIds.length })
     setScans([])
     setOpenHost(null)
     try {
-      setScans(await window.infra.security.scan(pickedIds))
-      setLastScanAt(Date.now())
+      const res = await window.infra.security.scan(pickedIds, id)
+      // Đã bấm Dừng (activeScan đã bị đặt lại): kết quả dừng dở vẫn hiện, nhưng không ghi đè lượt mới
+      if (activeScan.current === id || activeScan.current === null) {
+        setScans(res)
+        setLastScanAt(Date.now())
+      }
+    } catch (err) {
+      console.error('[security] scan failed:', err)
     } finally {
+      if (activeScan.current === id) activeScan.current = null
       setProgress(null)
     }
+  }
+
+  /** Dừng giữa chừng: giữ lại kết quả các máy đã xong, nút Quét dùng lại được ngay. */
+  const stopScan = (): void => {
+    const id = activeScan.current
+    if (!id) return
+    void window.infra.security.cancel(id)
   }
 
   /** Tổng theo mức để có một dòng kết luận: "3 nghiêm trọng, 5 nên xem". */
@@ -435,6 +458,11 @@ export function SecurityAuditModal({ onClose, embedded }: { onClose?: () => void
         <MonGlyph id={running ? 'refresh' : 'play'} size={15} className={running ? 'animate-spin' : ''} />
         {running && progress ? t('sec.scanning', { done: progress.done, total: progress.total }) : t('sec.scan', { n: pickedIds.length })}
       </Button>
+      {running && (
+        <Button type="button" className="inline-flex w-full items-center justify-center gap-2" onClick={stopScan} data-sec-stop>
+          {t('sec.stop')}
+        </Button>
+      )}
       <button
         type="button"
         className="text-muted hover:text-content inline-flex items-center justify-center gap-1.5 text-[11px]"

@@ -307,6 +307,12 @@ export const IPC = {
   DIAG_DISK_FILES: 'diag:diskFiles',
   DIAG_UPDATES: 'diag:updates',
   DIAG_CVE_INFO: 'diag:cve-info',
+  /** Lịch sử các lần quét bản vá (bảng `patch_scans` của vault, chi tiết mã hoá). */
+  PATCH_SCAN_SAVE: 'diag:patch-scan-save',
+  PATCH_SCAN_LIST: 'diag:patch-scan-list',
+  PATCH_SCAN_GET: 'diag:patch-scan-get',
+  PATCH_SCAN_DELETE: 'diag:patch-scan-delete',
+  PATCH_SCAN_CLEAR: 'diag:patch-scan-clear',
   /** F35 — đọc/ghi crontab. GHI là ghi vào production: renderer phải xác nhận trước. */
   CRON_READ: 'cron:read',
   CRON_WRITE: 'cron:write',
@@ -540,6 +546,8 @@ export const IPC = {
   // ── F38: kiểm an ninh nhanh cả fleet ─────────────────────────────────────
   SECURITY_SCAN: 'security:scan',
   SECURITY_PROGRESS: 'security:progress',
+  /** Dừng một lượt quét đang chạy (theo scanId). */
+  SECURITY_CANCEL: 'security:cancel',
 
   // ── F28/F29: so lệch thư mục local ↔ remote, theo dõi và tự đẩy ──────────
   FOLDERSYNC_LIST: 'folder-sync:list',

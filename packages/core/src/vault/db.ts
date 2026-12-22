@@ -429,6 +429,29 @@ const MIGRATIONS: string[] = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (scope, key)
   );
+  `,
+  // v27 — Lịch sử quét bản vá ("Cần vá gì"). Các con số tóm tắt ở cột thường (danh sách hiện được
+  // mà không giải mã gì); kết quả đầy đủ — gói, bản đang cài, CVE của TỪNG máy, tức bản đồ lỗ hổng
+  // của cả fleet — nằm trong data_enc mã hoá bằng DEK. Nhãn máy sao chép tại lúc quét, KHÔNG FK:
+  // xoá máy khỏi danh sách không được làm mất bằng chứng "lúc đó máy này còn lỗ hổng gì".
+  // Không sync: dữ liệu cục bộ của máy này.
+  `
+  CREATE TABLE patch_scans (
+    id                TEXT PRIMARY KEY,
+    hosts             INTEGER NOT NULL DEFAULT 0,
+    failed            INTEGER NOT NULL DEFAULT 0,
+    need_patch        INTEGER NOT NULL DEFAULT 0,
+    packages          INTEGER NOT NULL DEFAULT 0,
+    security_packages INTEGER NOT NULL DEFAULT 0,
+    critical          INTEGER NOT NULL DEFAULT 0,
+    important         INTEGER NOT NULL DEFAULT 0,
+    moderate          INTEGER NOT NULL DEFAULT 0,
+    low               INTEGER NOT NULL DEFAULT 0,
+    labels_json       TEXT NOT NULL DEFAULT '[]',
+    data_enc          TEXT NOT NULL,
+    created_at        INTEGER NOT NULL
+  );
+  CREATE INDEX idx_patch_scans_time ON patch_scans(created_at DESC);
   `
 ]
 

@@ -17,7 +17,6 @@ export type AppModal =
   | 'known-hosts'
   | 'cron'
   | 'disk-usage'
-  | 'pkg-updates'
   | 'tunnels'
   | 'keys'
   | 'net'

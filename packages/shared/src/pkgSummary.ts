@@ -200,3 +200,32 @@ export function keyPackages(updates: readonly PackageUpdateDto[], max = 4): Pack
   }
   return out
 }
+
+/** Các con số của một lần quét để lưu vào lịch sử — tính MỘT chỗ để danh sách và màn kết quả không lệch nhau. */
+export interface ScanCounts {
+  hosts: number
+  failed: number
+  needPatch: number
+  packages: number
+  securityPackages: number
+  critical: number
+  important: number
+  moderate: number
+  low: number
+}
+
+export function scanCounts(rows: readonly { updates: readonly PackageUpdateDto[]; vulns?: readonly VulnDto[]; error?: string }[]): ScanCounts {
+  const fleet = summarizeFleet(rows)
+  const risk = fleetRisk(rows)
+  return {
+    hosts: fleet.scanned,
+    failed: fleet.failed,
+    needPatch: fleet.needPatch,
+    packages: fleet.packages,
+    securityPackages: fleet.securityPackages,
+    critical: risk.bySeverity.critical,
+    important: risk.bySeverity.important,
+    moderate: risk.bySeverity.moderate,
+    low: risk.bySeverity.low
+  }
+}

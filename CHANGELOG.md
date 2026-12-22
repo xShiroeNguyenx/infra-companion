@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.15.4] — 2026-12-22
+
+### Added
+
+- **What needs patching keeps a history of your scans.** Every finished scan is saved (the latest 60), with its full result encrypted in the vault. Open **History** to see each scan with its date, machines, packages and CVEs per rating, plus an arrow showing whether the Critical count went up or down since the scan before. Open any scan to read it again, scan the same machines again from it, or delete it. If the vault is locked, the list still shows but the details need an unlock, and the screen says so.
+- **Compare two scans.** **Compare with previous** (on a saved scan, and on every row of the history) lists the CVEs that appeared, the ones that were fixed and how many stayed. Only machines that scanned fine both times are compared, so a machine that failed to connect is never counted as "fixed". `apt` machines, which have no CVE ids offline, are compared by security package.
+- **Export a scan** to send to your team: **Copy Markdown** (a summary, then each machine with its most urgent items) or **Download CSV** (one row per machine and item, opens in Excel; cells that could start a formula are neutralised).
+- **A new machine picker** for What needs patching: a strip of fleet numbers (machines, up to date, need patching, pending reboot), a group tree on the left (tick a group to select it with its sub-groups) and a searchable table with each machine's status and last scan time.
+
+### Changed
+
+- **What needs patching opens as a tab**, no longer as a pop-up.
+- The result screen has its buttons pinned at the bottom, so **Scan again** is always visible however long the CVE list is. The summary band shows the CVE count, security packages and last scan as three tiles.
+
+### Fixed
+
+- **Security audit could get stuck on "Scanning 1/1…"** with no way out. It now has a **Stop** button that keeps the machines already done, ignores progress from any other run, and gives up on a machine that has not finished connecting after two minutes (it used to wait forever for a host-key or password prompt).
+- **"Could not recognise the package manager"** told you nothing. A machine whose detection command could not run now says so, with the reason; a machine that really has no `apt`, `dnf`, `yum` or `apk` says that, with its operating system. Detection also checks the usual install paths, so a machine whose exec PATH lacks `/usr/sbin` is no longer reported as unknown.
+
+---
+
 ## [0.15.3] — 2026-12-21
 
 ### Added

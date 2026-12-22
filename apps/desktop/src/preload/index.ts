@@ -150,7 +150,8 @@ const api: InfraApi = {
     onProgress: (cb) => subscribe<InventoryProgressDto>(IPC.INVENTORY_PROGRESS, cb)
   },
   security: {
-    scan: (hostIds) => ipcRenderer.invoke(IPC.SECURITY_SCAN, hostIds),
+    scan: (hostIds, scanId) => ipcRenderer.invoke(IPC.SECURITY_SCAN, hostIds, scanId),
+    cancel: (scanId) => ipcRenderer.invoke(IPC.SECURITY_CANCEL, scanId),
     onProgress: (cb) => subscribe<SecurityProgressDto>(IPC.SECURITY_PROGRESS, cb)
   },
   jobs: {
@@ -278,6 +279,11 @@ const api: InfraApi = {
     diskFiles: (hostId, path) => ipcRenderer.invoke(IPC.DIAG_DISK_FILES, hostId, path),
     updates: (hostId) => ipcRenderer.invoke(IPC.DIAG_UPDATES, hostId),
     cveInfo: (hostId, manager) => ipcRenderer.invoke(IPC.DIAG_CVE_INFO, hostId, manager),
+    patchScanSave: (results, labelOf) => ipcRenderer.invoke(IPC.PATCH_SCAN_SAVE, results, labelOf),
+    patchScanList: () => ipcRenderer.invoke(IPC.PATCH_SCAN_LIST),
+    patchScanGet: (id) => ipcRenderer.invoke(IPC.PATCH_SCAN_GET, id),
+    patchScanDelete: (id) => ipcRenderer.invoke(IPC.PATCH_SCAN_DELETE, id),
+    patchScanClear: () => ipcRenderer.invoke(IPC.PATCH_SCAN_CLEAR),
     cronRead: (hostId, scope) => ipcRenderer.invoke(IPC.CRON_READ, hostId, scope),
     cronWrite: (hostId, content, scope) => ipcRenderer.invoke(IPC.CRON_WRITE, hostId, content, scope)
   },

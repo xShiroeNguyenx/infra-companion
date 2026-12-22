@@ -70,6 +70,13 @@ export function detectManagerCommand(): string {
       'command -v dnf >/dev/null 2>&1 && echo dnf',
       'command -v yum >/dev/null 2>&1 && echo yum',
       'command -v apk >/dev/null 2>&1 && echo apk',
+      // Dự phòng bằng ĐƯỜNG DẪN TUYỆT ĐỐI: kênh exec không phải login shell nên PATH có thể thiếu
+      // /usr/sbin, /sbin (nhất là qua login-script, su/sudo wrapper, shell hạn chế) → `command -v`
+      // báo "không có" dù máy có dnf/apt. `test -x` không cần chuyển hướng nên csh/tcsh cũng hiểu.
+      'test -x /usr/bin/apt-get && echo apt',
+      'test -x /usr/bin/dnf && echo dnf',
+      'test -x /usr/bin/yum && echo yum',
+      'test -x /sbin/apk && echo apk',
       'echo unknown'
     ].join(' || ')
   )

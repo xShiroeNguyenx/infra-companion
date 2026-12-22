@@ -1,6 +1,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   applyInstalledVersions,
+  describeExecFailure,
   applySecurityInfo,
   cveInfoCommand,
   detectManagerCommand,
@@ -36,10 +37,13 @@ import {
   type DiskFilesResultDto,
   type DiskUsageResultDto,
   type HostUpdatesDto,
-  type PackageManagerDto
+  type PackageManagerDto,
+  type PatchScanDetailDto,
+  type PatchScanDto,
+  scanCounts
 } from '@infra/shared'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
-import { touchActivity } from './vault'
+import { getVault, touchActivity } from './vault'
 
 /** `du` trên cây lớn có thể lâu — nới hơn 30s mặc định của các lệnh chẩn đoán khác. */
 const DU_TIMEOUT_MS = 120_000
@@ -164,11 +168,25 @@ export function registerDiagIpc(): void {
     touchActivity()
     try {
       const detected = await run(event, hostId, detectManagerCommand(), PKG_TIMEOUT_MS)
-      const manager = detected.ok ? parseManager(detected.stdout) : 'unknown'
-      const os = detected.ok ? parseOsName(detected.stdout) : null
+      // Lệnh dò KHÔNG chạy được (stdout rỗng: shell đăng nhập lạ, login-script nuốt output, mất
+      // kết nối…) khác hẳn với "chạy được nhưng máy không có apt/dnf/yum/apk". Gộp hai ca thành
+      // một câu "không nhận ra" thì người dùng không biết phải sửa cái gì.
+      if (!detected.ok) {
+        const hint = describeExecFailure(detected.error)
+        const why = detected.error ? `: ${detected.error.slice(0, 300)}` : ' (máy không trả output nào — shell đăng nhập khác sh/bash, hay login-script nuốt kết quả?)'
+        return { hostId, manager: 'unknown', os: null, updates: [], error: hint ?? `Không chạy được lệnh dò package manager${why}` }
+      }
+      const manager = parseManager(detected.stdout)
+      const os = parseOsName(detected.stdout)
       const command = updatesCommand(manager)
       if (!command) {
-        return { hostId, manager: 'unknown', os, updates: [], error: 'Không nhận ra package manager của máy này' }
+        return {
+          hostId,
+          manager: 'unknown',
+          os,
+          updates: [],
+          error: `Máy này không có apt, dnf, yum hay apk${os ? ` (${os})` : ''} — app chưa hỗ trợ package manager khác (zypper, pacman, pkg…) hoặc đây không phải máy Linux thường.`
+        }
       }
       const listed = await run(event, hostId, command, PKG_LIST_TIMEOUT_MS)
       // stdout rỗng ở đây là HỢP LỆ: máy đã vá đủ. Chỉ báo lỗi khi lệnh thật sự hỏng.
@@ -201,6 +219,58 @@ export function registerDiagIpc(): void {
         error: error instanceof Error ? error.message : String(error)
       }
     }
+  })
+
+  /**
+   * Lịch sử quét. Lưu = một lần ghi từ renderer sau khi quét xong; con số tóm tắt do MAIN tự đếm
+   * (renderer chỉ đưa kết quả thô) nên danh sách không thể lệch với chi tiết.
+   *
+   * Vault khoá thì trả null thay vì ném: kết quả vừa quét vẫn hiện bình thường, mất bản lưu là
+   * chuyện phụ — nhưng renderer có được tín hiệu để nói rõ "chưa lưu được".
+   */
+  ipcMain.handle(
+    IPC.PATCH_SCAN_SAVE,
+    (_event, results: HostUpdatesDto[], labelOf: Record<string, string>): string | null => {
+      const vault = getVault()
+      if (vault.state() !== 'unlocked' || !Array.isArray(results) || results.length === 0) return null
+      try {
+        const { hosts, failed, needPatch, packages, securityPackages, critical, important, moderate, low } = scanCounts(results)
+        const labels = results.map((r) => labelOf?.[r.hostId] ?? r.hostId)
+        return vault.savePatchScan({
+          counts: { hosts, failed, needPatch, packages, securityPackages, critical, important, moderate, low },
+          labels,
+          results,
+          labelOf: labelOf ?? {}
+        })
+      } catch (error) {
+        console.error('[diag] cannot save patch scan history:', error)
+        return null
+      }
+    }
+  )
+
+  ipcMain.handle(IPC.PATCH_SCAN_LIST, (): PatchScanDto[] => {
+    touchActivity()
+    return getVault().listPatchScans()
+  })
+
+  ipcMain.handle(IPC.PATCH_SCAN_GET, (_event, id: string): PatchScanDetailDto | null => {
+    touchActivity()
+    return getVault().getPatchScan(id)
+  })
+
+  // Hai đường xoá chặn khi vault khoá: `ensureDb()` mở được DB không cần khoá, nên thiếu guard này
+  // `DELETE` chạy được sau lưng màn hình khoá (cùng lý do với lịch sử lệnh).
+  ipcMain.handle(IPC.PATCH_SCAN_DELETE, (_event, id: string): void => {
+    if (getVault().state() !== 'unlocked') return
+    touchActivity()
+    getVault().deletePatchScan(id)
+  })
+
+  ipcMain.handle(IPC.PATCH_SCAN_CLEAR, (): number => {
+    if (getVault().state() !== 'unlocked') return 0
+    touchActivity()
+    return getVault().clearPatchScans()
   })
 
   /**

@@ -104,7 +104,7 @@ export const TOOLS: readonly ToolEntry[] = [
   ...(INFRA_MAP_VISIBLE
     ? [{ id: 'infra-map', menuKey: 'menu.infraMap', descKey: 'features.dInfraMap', category: 'fleet', tab: 'infra-map', common: false } satisfies ToolEntry]
     : []),
-  { id: 'pkg-updates', menuKey: 'menu.pkgUpdates', descKey: 'features.dPkgUpdates', category: 'fleet', modal: 'pkg-updates', common: false },
+  { id: 'pkg-updates', menuKey: 'menu.pkgUpdates', descKey: 'features.dPkgUpdates', category: 'fleet', tab: 'pkg-updates', common: false },
   { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'fleet', tab: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
   { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', tab: 'mcp', common: false },

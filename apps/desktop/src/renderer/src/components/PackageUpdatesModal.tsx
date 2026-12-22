@@ -1,20 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import {
   SEVERITY_LEVELS,
   fleetRisk,
+  diffScans,
   keyPackages,
+  scanToCsv,
+  scanToMarkdown,
+  needsReboot,
   patchTone,
   summarizeFleet,
   summarizeUpdates,
   type CveInfoDto,
+  type GroupDto,
+  type HostDto,
   type HostUpdatesDto,
   type PackageUpdateDto,
+  type PatchScanDetailDto,
+  type PatchScanDto,
+  type ScanDiff,
+  type PatchItem,
   type PatchSeverityDto,
   type PatchTone,
   type UpdateGroup
 } from '@infra/shared'
 import { Button, ModalOrPanel } from './ui'
-import { OpenInTabButton } from './OpenInTabButton'
 import { useDataStore } from '../stores/data'
 import { useT, type I18nKey } from '../i18n'
 
@@ -427,6 +436,391 @@ function HostResultCard({
   )
 }
 
+/** Hai bảng "mới xuất hiện" / "đã vá" giữa hai lần quét. Mục mới xếp trước vì đó là thứ phải làm gì đó. */
+function CompareScans({
+  t,
+  data,
+  labelOf
+}: {
+  t: TFunc
+  data: { older: PatchScanDetailDto; newer: PatchScanDetailDto; diff: ScanDiff }
+  labelOf: (hostId: string) => string
+}) {
+  const { older, newer, diff } = data
+  const CAP = 200
+  const table = (items: PatchItem[], tone: string): ReactElement => (
+    <div className="border-edge overflow-hidden rounded border">
+      <table className="w-full table-fixed text-[11px]">
+        <colgroup>
+          <col className="w-[22%]" />
+          <col className="w-[12%]" />
+          <col className="w-[26%]" />
+          <col />
+        </colgroup>
+        <tbody>
+          {items.slice(0, CAP).map((i) => (
+            <tr key={`${i.hostId}${i.kind}${i.id}`} className="border-edge border-t first:border-t-0" data-cmp-row>
+              <td className={`truncate px-2 py-1 font-mono ${tone}`} title={i.id}>
+                {i.id}
+              </td>
+              <td className="px-2 py-1">
+                <SeverityBadge level={i.severity ?? 'unknown'} t={t} />
+              </td>
+              <td className="text-content truncate px-2 py-1">{labelOf(i.hostId)}</td>
+              <td className="text-muted truncate px-2 py-1 font-mono" title={i.packages.join(' ')}>
+                {i.packages[0] ?? ''}
+                {i.packages.length > 1 ? ` +${i.packages.length - 1}` : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {items.length > CAP && <div className="text-subtle border-edge border-t px-2 py-1 text-[10px]">{t('pkg.cmp.more', { n: items.length - CAP })}</div>}
+    </div>
+  )
+  return (
+    <div data-scan-compare>
+      <div className="mb-2 flex flex-wrap items-baseline gap-2">
+        <span className="text-content text-xs font-semibold">{t('pkg.cmp.title')}</span>
+        <span className="text-subtle text-[11px]">
+          {new Date(older.createdAt).toLocaleString()} → {new Date(newer.createdAt).toLocaleString()}
+        </span>
+      </div>
+      <div className="mb-3 grid grid-cols-3 gap-2">
+        <div className={`rounded border px-3 py-2 ${diff.added.length > 0 ? 'border-danger bg-danger/10 text-danger' : 'border-edge bg-input text-success'}`}>
+          <div className="text-2xl leading-8 font-semibold tabular-nums">{diff.added.length}</div>
+          <div className="text-[11px]">{t('pkg.cmp.added', { n: diff.added.length })}</div>
+        </div>
+        <div className={`rounded border px-3 py-2 ${diff.fixed.length > 0 ? 'border-success/50 bg-success/10 text-success' : 'border-edge bg-input text-muted'}`}>
+          <div className="text-2xl leading-8 font-semibold tabular-nums">{diff.fixed.length}</div>
+          <div className="text-[11px]">{t('pkg.cmp.fixed', { n: diff.fixed.length })}</div>
+        </div>
+        <div className="border-edge bg-input text-content rounded border px-3 py-2">
+          <div className="text-2xl leading-8 font-semibold tabular-nums">{diff.remaining}</div>
+          <div className="text-subtle text-[11px]">{t('pkg.cmp.remaining', { n: diff.remaining })}</div>
+        </div>
+      </div>
+      <div className="text-subtle mb-3 text-[10px]">
+        {t('pkg.cmp.compared', { n: diff.compared.length })}
+        {diff.skipped.length > 0 && <span className="text-warning"> · {t('pkg.cmp.skipped', { n: diff.skipped.length })}</span>}
+      </div>
+      <div className="text-danger mb-1 text-xs font-semibold">{t('pkg.cmp.added', { n: diff.added.length })}</div>
+      <div className="mb-3">{diff.added.length > 0 ? table(diff.added, 'text-danger') : <p className="text-success text-[11px]">{t('pkg.cmp.noneAdded')}</p>}</div>
+      <div className="text-success mb-1 text-xs font-semibold">{t('pkg.cmp.fixed', { n: diff.fixed.length })}</div>
+      <div className="mb-2">{diff.fixed.length > 0 ? table(diff.fixed, 'text-success') : <p className="text-muted text-[11px]">{t('pkg.cmp.noneFixed')}</p>}</div>
+    </div>
+  )
+}
+
+/** Danh sách các lần quét đã lưu. Chênh lệch Critical so với lần quét ngay trước đó cho thấy fleet đang tốt lên hay xấu đi. */
+function HistoryList({
+  t,
+  list,
+  msg,
+  confirmClear,
+  onBack,
+  onOpen,
+  onCompare,
+  onDelete,
+  onClear
+}: {
+  t: TFunc
+  list: PatchScanDto[]
+  msg: string | null
+  confirmClear: boolean
+  onBack: () => void
+  onOpen: (id: string) => void
+  onCompare: (id: string, olderId: string) => void
+  onDelete: (id: string) => void
+  onClear: () => void
+}) {
+  return (
+    <div data-scan-history>
+      <div className="mb-2 flex items-center gap-2">
+        <Button type="button" className="!px-2 !py-1 !text-xs" onClick={onBack}>
+          ←
+        </Button>
+        <span className="text-content text-xs font-semibold">{t('pkg.hist.title')}</span>
+        <span className="flex-1" />
+        {list.length > 0 && (
+          <Button type="button" className="!px-2 !py-1 !text-xs" onClick={onClear}>
+            {confirmClear ? t('pkg.hist.clearConfirm', { n: list.length }) : t('pkg.hist.clear')}
+          </Button>
+        )}
+      </div>
+      {msg && <div className="text-danger mb-2 text-[11px]">{msg}</div>}
+      {list.length === 0 ? (
+        <p className="text-subtle py-6 text-center text-xs">{t('pkg.hist.empty')}</p>
+      ) : (
+        <div className="space-y-1.5">
+          {list.map((s, i) => {
+            const prev = list[i + 1]
+            const delta = prev ? s.critical - prev.critical : null
+            return (
+              <div key={s.id} className="border-edge bg-input rounded border px-3 py-2" data-scan-row>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-content text-xs font-medium">{new Date(s.createdAt).toLocaleString()}</span>
+                  <span className="text-muted text-[11px]">{t('pkg.hist.line', { hosts: s.hosts, need: s.needPatch, pkgs: s.packages })}</span>
+                  {s.failed > 0 && <span className="text-danger text-[10px]">{t('pkg.hist.failed', { n: s.failed })}</span>}
+                  <span className="flex-1" />
+                  {prev && (
+                    <Button type="button" className="!px-2 !py-0.5 !text-[11px]" onClick={() => onCompare(s.id, prev.id)}>
+                      {t('pkg.cmp.hist')}
+                    </Button>
+                  )}
+                  <Button type="button" className="!px-2 !py-0.5 !text-[11px]" onClick={() => onOpen(s.id)}>
+                    {t('pkg.hist.view')}
+                  </Button>
+                  <Button type="button" className="!px-2 !py-0.5 !text-[11px]" onClick={() => onDelete(s.id)}>
+                    {t('pkg.hist.delete')}
+                  </Button>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  {(['critical', 'important', 'moderate', 'low'] as const).map((l) => (
+                    <span key={l} className={`rounded border px-1.5 py-px text-[10px] ${s[l] > 0 ? SEVERITY_TINT[l] : 'border-edge text-subtle'}`}>
+                      {t(SEVERITY_KEY[l])} {s[l]}
+                    </span>
+                  ))}
+                  {delta !== null && delta !== 0 && (
+                    <span className={`text-[10px] font-medium ${delta > 0 ? 'text-danger' : 'text-success'}`} title={t('pkg.hist.vsPrev', { n: delta > 0 ? `+${delta}` : delta })}>
+                      {delta > 0 ? '▲' : '▼'} {Math.abs(delta)}
+                    </span>
+                  )}
+                </div>
+                <div className="text-subtle mt-1 truncate text-[10px]" title={s.labels.join(', ')}>
+                  {s.labels.join(' · ')}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <p className="text-subtle mt-2 text-[10px]">{t('pkg.hist.hint')}</p>
+    </div>
+  )
+}
+
+/** Ô chọn có trạng thái "một phần" (nhóm mà chỉ vài máy được tick). */
+function TriCheck({ checked, partial, onChange, label }: { checked: boolean; partial?: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      ref={(el) => {
+        if (el) el.indeterminate = !checked && !!partial
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onChange(e.target.checked)}
+    />
+  )
+}
+
+/** Kết quả quét gần nhất của từng máy (gộp từ lịch sử + lần vừa quét) — để màn chọn máy nói được máy nào đã vá, máy nào chưa từng quét. */
+interface LastScan {
+  row: HostUpdatesDto
+  at: number
+}
+
+/**
+ * Màn chọn máy: dải số liệu cả fleet, cây nhóm bên trái, bảng máy bên phải (tìm kiếm, trạng thái
+ * theo lần quét cuối). Bấm TÊN nhóm để lọc bảng, tick ô nhóm để chọn cả nhóm (gồm nhóm con).
+ *
+ * Mặc định KHÔNG chọn máy nào (xem ghi chú ở `selected`): chọn cả fleet là một hành động có ý.
+ */
+function HostPicker({
+  t,
+  hosts,
+  groups,
+  selected,
+  last,
+  onSelect
+}: {
+  t: TFunc
+  hosts: HostDto[]
+  groups: GroupDto[]
+  selected: Set<string>
+  last: Record<string, LastScan>
+  onSelect: (ids: string[], on: boolean) => void
+}) {
+  const [filter, setFilter] = useState<string>('all')
+  const [query, setQuery] = useState('')
+
+  // Máy thuộc một nhóm kể cả các nhóm con của nó
+  const subtree = (gid: string): Set<string> => {
+    const out = new Set<string>([gid])
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const g of groups) if (g.parentId && out.has(g.parentId) && !out.has(g.id)) (out.add(g.id), (grew = true))
+    }
+    return out
+  }
+  const hostsIn = (gid: string): HostDto[] => {
+    if (gid === 'all') return hosts
+    if (gid === 'none') return hosts.filter((h) => !h.groupId)
+    const ids = subtree(gid)
+    return hosts.filter((h) => h.groupId && ids.has(h.groupId))
+  }
+  const groupName = (id: string | null): string => groups.find((g) => g.id === id)?.name ?? t('pkg.ungrouped')
+
+  // Cây nhóm trải phẳng kèm độ sâu; nhóm không có máy SSH nào thì ẩn
+  const rows: { id: string; name: string; depth: number }[] = []
+  const walk = (parent: string | null, depth: number): void => {
+    for (const g of groups.filter((x) => (x.parentId ?? null) === parent).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (hostsIn(g.id).length > 0) rows.push({ id: g.id, name: g.name, depth })
+      walk(g.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  const ungrouped = hostsIn('none')
+
+  const q = query.trim().toLowerCase()
+  const visible = hostsIn(filter)
+    .filter((h) => !q || h.label.toLowerCase().includes(q) || h.hostname.toLowerCase().includes(q))
+    .sort((a, b) => a.label.localeCompare(b.label))
+  const visibleIds = visible.map((h) => h.id)
+  const allVisible = visible.length > 0 && visible.every((h) => selected.has(h.id))
+  const someVisible = visible.some((h) => selected.has(h.id))
+
+  const groupRow = (id: string, name: string, depth: number, count: number, ids: string[]): ReactElement => {
+    const on = ids.length > 0 && ids.every((x) => selected.has(x))
+    const some = ids.some((x) => selected.has(x))
+    return (
+      <div
+        key={id}
+        role="button"
+        tabIndex={0}
+        onClick={() => setFilter(id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setFilter(id)}
+        className={`flex cursor-pointer items-center gap-2 rounded border px-2 py-1.5 text-xs ${
+          filter === id ? 'border-accent bg-hover' : 'hover:bg-hover border-transparent'
+        }`}
+        style={{ marginLeft: depth * 14 }}
+        data-group={id}
+      >
+        <TriCheck checked={on} partial={some} label={name} onChange={(v) => onSelect(ids, v)} />
+        <span className="text-content min-w-0 flex-1 truncate">{name}</span>
+        <span className="text-subtle shrink-0 text-[10px] tabular-nums">{count}</span>
+      </div>
+    )
+  }
+
+  const statusOf = (h: HostDto): { text: string; cls: string } => {
+    const l = last[h.id]
+    if (!l) return { text: t('pkg.status.never'), cls: 'text-subtle' }
+    const tone = patchTone(l.row)
+    const crit = l.row.updates.filter((u) => u.security && u.severity === 'critical').length
+    const sec = l.row.updates.filter((u) => u.security).length
+    const cls = TILE_NUMBER[tone]
+    if (tone === 'error') return { text: t('pkg.status.error'), cls }
+    if (tone === 'clean') return { text: `✓ ${t('pkg.status.ok')}`, cls }
+    if (tone === 'security') return { text: crit > 0 ? `${t('pkg.sev.critical')} ${crit}` : t('pkg.security', { n: sec }), cls }
+    if (tone === 'reboot') return { text: t('pkg.tileReboot'), cls }
+    return { text: t('pkg.status.need', { n: l.row.updates.length }), cls }
+  }
+
+  const known = hosts.map((h) => last[h.id]).filter((x): x is LastScan => !!x)
+  const stat = (n: number, label: string, cls: string): ReactElement => (
+    <div className="min-w-0 flex-1 px-3 py-1" data-stat={label}>
+      <div className={`text-xl leading-7 font-semibold tabular-nums ${cls}`}>{n}</div>
+      <div className="text-subtle truncate text-[11px]">{label}</div>
+    </div>
+  )
+
+  const cell = 'px-2 py-1.5 text-xs'
+  return (
+    <div data-host-picker>
+      <div className="border-edge bg-hover mb-2 flex divide-x rounded border py-1" title={t('pkg.stat.hint')} data-fleet-stats>
+        {stat(hosts.length, t('pkg.stat.machines'), 'text-content')}
+        {stat(known.filter((x) => patchTone(x.row) === 'clean').length, t('pkg.stat.upToDate'), 'text-success')}
+        {stat(known.filter((x) => !x.row.error && x.row.updates.length > 0).length, t('pkg.stat.need'), 'text-danger')}
+        {stat(known.filter((x) => !x.row.error && needsReboot(x.row.updates)).length, t('pkg.stat.reboot'), 'text-warning')}
+      </div>
+
+      {hosts.length === 0 ? (
+        <p className="text-subtle py-8 text-center text-xs">{t('pkg.noHosts')}</p>
+      ) : (
+        <div className="grid grid-cols-[250px_minmax(0,1fr)] gap-2">
+          <div className="border-edge bg-input max-h-[calc(100vh-330px)] min-h-56 overflow-y-auto rounded border p-2">
+            <div className="text-muted mb-1 px-1 text-[11px] font-semibold">
+              {t('pkg.groups')} ({rows.length + (ungrouped.length > 0 ? 1 : 0)})
+            </div>
+            {groupRow('all', t('pkg.allMachines'), 0, hosts.length, hosts.map((h) => h.id))}
+            {rows.map((r) => {
+              const inside = hostsIn(r.id)
+              return groupRow(r.id, r.name, r.depth, inside.length, inside.map((h) => h.id))
+            })}
+            {ungrouped.length > 0 && groupRow('none', t('pkg.ungrouped'), 0, ungrouped.length, ungrouped.map((h) => h.id))}
+          </div>
+
+          <div className="border-edge bg-input flex max-h-[calc(100vh-330px)] min-h-56 min-w-0 flex-col rounded border">
+            <div className="border-edge flex items-center gap-2 border-b px-3 py-2">
+              <span className="text-content text-xs font-semibold">
+                {filter === 'all' ? t('pkg.allMachines') : filter === 'none' ? t('pkg.ungrouped') : groupName(filter)} ({visible.length})
+              </span>
+              <span className="flex-1" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('pkg.search')}
+                className="border-edge bg-panel text-content w-64 max-w-full rounded border px-2 py-1 text-xs"
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <table className="w-full table-fixed text-left">
+                <colgroup>
+                  <col className="w-9" />
+                  <col className="w-[26%]" />
+                  <col className="w-[20%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[20%]" />
+                  <col />
+                </colgroup>
+                <thead className="bg-panel text-subtle sticky top-0 z-10 text-[11px]">
+                  <tr>
+                    <th className={cell}>
+                      <TriCheck checked={allVisible} partial={someVisible} label={t('pkg.col.machine')} onChange={(v) => onSelect(visibleIds, v)} />
+                    </th>
+                    <th className={`${cell} font-medium`}>{t('pkg.col.machine')}</th>
+                    <th className={`${cell} font-medium`}>{t('pkg.col.address')}</th>
+                    <th className={`${cell} font-medium`}>{t('pkg.col.group')}</th>
+                    <th className={`${cell} font-medium`}>{t('pkg.col.status')}</th>
+                    <th className={`${cell} font-medium`}>{t('pkg.col.lastScan')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((h) => {
+                    const s = statusOf(h)
+                    const l = last[h.id]
+                    return (
+                      <tr key={h.id} className="border-edge hover:bg-hover cursor-pointer border-t" onClick={() => onSelect([h.id], !selected.has(h.id))} data-host-row={h.id}>
+                        <td className={cell}>
+                          <TriCheck checked={selected.has(h.id)} label={h.label} onChange={(v) => onSelect([h.id], v)} />
+                        </td>
+                        <td className={`${cell} text-content truncate font-medium`} title={h.label}>
+                          {h.label}
+                        </td>
+                        <td className={`${cell} text-subtle truncate font-mono text-[11px]`} title={h.hostname}>
+                          {h.hostname}
+                        </td>
+                        <td className={`${cell} text-muted truncate`}>{groupName(h.groupId)}</td>
+                        <td className={`${cell} truncate ${s.cls}`}>{s.text}</td>
+                        <td className={`${cell} text-subtle truncate text-[11px]`}>{l ? new Date(l.at).toLocaleString() : '—'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {visible.length === 0 && <p className="text-subtle py-6 text-center text-xs">{t('pkg.noMatch')}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * F37 — "máy nào cần vá gì", quét cả fleet.
  *
@@ -436,9 +830,12 @@ function HostResultCard({
  * ⚠️ CHỈ ĐỌC — cố ý không có nút "vá tất cả": vá là việc phải có mặt mà xem, và một nút chạy
  * `apt upgrade` trên cả fleet là thứ chỉ cần bấm nhầm một lần.
  */
-export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+export function PackageUpdatesView() {
+  const embedded = true
   const t = useT()
-  const hosts = useDataStore((s) => s.hosts).filter((h) => h.protocol === 'ssh')
+  const allHosts = useDataStore((s) => s.hosts)
+  const groups = useDataStore((s) => s.groups)
+  const hosts = allHosts.filter((h) => h.protocol === 'ssh')
   /**
    * Bắt đầu bằng KHÔNG chọn máy nào. Tick sẵn cả fleet nghĩa là một cú bấm vô ý mở kết nối SSH
    * tới mọi máy trong danh sách — đọc thì vô hại, nhưng vẫn là hàng chục phiên đăng nhập không
@@ -446,23 +843,79 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
    */
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [results, setResults] = useState<HostUpdatesDto[]>([])
+  /** pick = chọn máy · results = kết quả (vừa quét hoặc mở lại từ lịch sử) · history = danh sách các lần quét. */
+  const [view, setView] = useState<'pick' | 'results' | 'history' | 'compare'>('pick')
+  /** Đang xem một bản quét CŨ (không phải lần vừa quét) — cờ này tắt việc tự lưu và đổi lời nhắn. */
+  const [viewing, setViewing] = useState<PatchScanDto | null>(null)
+  /** Nhãn máy lúc quét — dùng khi xem bản cũ, vì máy có thể đã đổi tên hay bị xoá. */
+  const [snapLabels, setSnapLabels] = useState<Record<string, string>>({})
+  const [history, setHistory] = useState<PatchScanDto[]>([])
+  const [saveState, setSaveState] = useState<'idle' | 'saved' | 'unsaved'>('idle')
+  const [lastByHost, setLastByHost] = useState<Record<string, LastScan>>({})
+  const [compare, setCompare] = useState<{ older: PatchScanDetailDto; newer: PatchScanDetailDto; diff: ScanDiff } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [histMsg, setHistMsg] = useState<string | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(0)
   /** Máy vừa bấm trên lưới ô — thẻ chi tiết của nó được viền nổi. */
   const [focusId, setFocusId] = useState<string | null>(null)
   const cards = useRef(new Map<string, HTMLDivElement>())
 
-  const toggle = (id: string): void =>
+  /** Preload cũ (pnpm dev chưa khởi động lại) chưa có hàm lịch sử — coi như không có, đừng ném lỗi trắng. */
+  const histApi = (): typeof window.infra.diag | null => (typeof window.infra.diag.patchScanList === 'function' ? window.infra.diag : null)
+
+  const refreshHistory = async (): Promise<PatchScanDto[]> => {
+    try {
+      const list = (await histApi()?.patchScanList()) ?? []
+      setHistory(list)
+      return list
+    } catch {
+      return []
+    }
+  }
+  /**
+   * Trạng thái "lần quét cuối" của từng máy: lấy từ vài bản lưu gần nhất (mới trước), máy nào đã
+   * có thì không ghi đè bằng bản cũ hơn. Vault khoá thì chi tiết không giải mã được → bỏ qua,
+   * bảng chỉ hiện "Chưa quét" chứ không báo lỗi.
+   */
+  const loadLast = async (list: PatchScanDto[]): Promise<void> => {
+    const api = histApi()
+    if (!api) return
+    const acc: Record<string, LastScan> = {}
+    for (const s of list.slice(0, 8)) {
+      try {
+        const d = await api.patchScanGet(s.id)
+        if (!d || d.locked) break
+        for (const r of d.results) acc[r.hostId] ??= { row: r, at: r.scannedAt ?? d.createdAt }
+      } catch {
+        break
+      }
+    }
+    setLastByHost((prev) => ({ ...acc, ...prev }))
+  }
+  useEffect(() => {
+    void refreshHistory().then(loadLast)
+    // Chỉ một lần lúc mở: để nút "Lịch sử (n)" biết có gì mà hiện
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** `override`: quét lại đúng các máy này (từ kết quả đang xem) thay vì các máy đang tick. */
+  const selectMany = (ids: string[], on: boolean): void =>
     setSelected((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      for (const id of ids) (on ? next.add(id) : next.delete(id))
       return next
     })
 
-  const scan = async (): Promise<void> => {
-    const ids = hosts.filter((h) => selected.has(h.id)).map((h) => h.id)
-    if (ids.length === 0) return
+  const scan = async (override?: string[]): Promise<void> => {
+    const ids = override ?? hosts.filter((h) => selected.has(h.id)).map((h) => h.id)
+    if (ids.length === 0 || busy) return
+    setSelected(new Set(ids))
+    setViewing(null)
+    setSaveState('idle')
+    setHistMsg(null)
+    setView('results')
     setBusy(true)
     setResults([])
     setDone(0)
@@ -491,9 +944,88 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
       setDone(collected.length)
     }
     setBusy(false)
+    setLastByHost((prev) => ({
+      ...prev,
+      ...Object.fromEntries(collected.filter((r) => !r.error || !prev[r.hostId]).map((r) => [r.hostId, { row: r, at: r.scannedAt ?? Date.now() }]))
+    }))
+    // Lưu vào lịch sử. Máy lỗi hết thì không có gì đáng lưu. Thất bại không được làm mất kết quả
+    // đang hiện — chỉ báo "chưa lưu" để người dùng biết và không tưởng đã có bản lưu.
+    if (collected.some((r) => !r.error)) {
+      const labelMap = Object.fromEntries(collected.map((r) => [r.hostId, hosts.find((h) => h.id === r.hostId)?.label ?? r.hostId]))
+      setSnapLabels(labelMap)
+      try {
+        const api = histApi()
+        const id = api ? await api.patchScanSave(collected, labelMap) : null
+        setSaveState(id ? 'saved' : 'unsaved')
+        if (id) void refreshHistory()
+      } catch {
+        setSaveState('unsaved')
+      }
+    }
   }
 
-  const labelOf = (hostId: string): string => hosts.find((h) => h.id === hostId)?.label ?? hostId
+  /** Quét lại đúng các máy của kết quả đang hiện (máy đã bị xoá khỏi danh sách thì bỏ qua). */
+  const rescanCurrent = (): void => {
+    const alive = new Set(hosts.map((h) => h.id))
+    const ids = [...new Set(results.map((r) => r.hostId))].filter((id) => alive.has(id))
+    void scan(ids.length > 0 ? ids : undefined)
+  }
+
+  const openHistory = async (): Promise<void> => {
+    setHistMsg(null)
+    setConfirmClear(false)
+    await refreshHistory()
+    setView('history')
+  }
+
+  const openScan = async (id: string): Promise<void> => {
+    setHistMsg(null)
+    try {
+      const d = await histApi()?.patchScanGet(id)
+      if (!d) return setHistMsg(t('pkg.hist.gone'))
+      if (d.locked) return setHistMsg(t('pkg.hist.locked'))
+      if (d.results.length === 0) return setHistMsg(t('pkg.hist.gone'))
+      setResults(d.results)
+      setSnapLabels(d.labelOf)
+      setViewing(d)
+      setFocusId(null)
+      setSaveState('idle')
+      setView('results')
+    } catch (err) {
+      setHistMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  /** So bản `newerId` với bản `olderId` — cả hai phải giải mã được (vault mở). */
+  const openCompare = async (newerId: string, olderId: string): Promise<void> => {
+    setHistMsg(null)
+    try {
+      const api = histApi()
+      const [newer, older] = await Promise.all([api?.patchScanGet(newerId), api?.patchScanGet(olderId)])
+      if (!newer || !older) return setHistMsg(t('pkg.hist.gone'))
+      if (newer.locked || older.locked) return setHistMsg(t('pkg.hist.locked'))
+      setCompare({ older, newer, diff: diffScans(older.results, newer.results) })
+      setView('compare')
+    } catch (err) {
+      setHistMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const deleteScan = async (id: string): Promise<void> => {
+    await histApi()?.patchScanDelete(id)
+    await refreshHistory()
+  }
+
+  const clearHistory = async (): Promise<void> => {
+    if (!confirmClear) return setConfirmClear(true)
+    setConfirmClear(false)
+    await histApi()?.patchScanClear()
+    await refreshHistory()
+  }
+
+  // Bản cũ: nhãn lúc quét. Lần vừa quét: nhãn hiện tại (user vừa đổi tên thì thấy ngay)
+  const labelOf = (hostId: string): string =>
+    viewing ? (snapLabels[hostId] ?? hosts.find((h) => h.id === hostId)?.label ?? hostId) : (hosts.find((h) => h.id === hostId)?.label ?? snapLabels[hostId] ?? hostId)
   // Máy có bản vá bảo mật lên đầu, rồi tới máy nhiều bản cập nhật nhất
   const critOf = (r: HostUpdatesDto): number => r.updates.filter((u) => u.security && u.severity === 'critical').length
   const ordered = [...results].sort((a, b) => {
@@ -513,60 +1045,123 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
     cards.current.get(hostId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
+  /**
+   * Thanh thao tác GHIM Ở ĐÁY (nằm ngoài vùng cuộn): kết quả dài hàng nghìn dòng CVE, để nút "Quét
+   * lại" ở cuối nội dung thì không ai thấy — đó chính là lỗi "quét một lần rồi hết đường quét tiếp".
+   */
+  const flash = (msg: string): void => {
+    setNotice(msg)
+    window.setTimeout(() => setNotice(null), 3000)
+  }
+  const exportAt = viewing?.createdAt ?? Math.max(0, ...results.map((r) => r.scannedAt ?? 0))
+  const copyMarkdown = (): void => {
+    void navigator.clipboard.writeText(scanToMarkdown(results, labelOf, exportAt || Date.now())).then(() => flash(t('pkg.exp.copied')))
+  }
+  const downloadCsv = (): void => {
+    // BOM để Excel đọc đúng tiếng Việt / tên máy có dấu
+    const blob = new Blob(['\uFEFF', scanToCsv(results, labelOf)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `patch-scan-${new Date(exportAt || Date.now()).toISOString().slice(0, 10)}.csv`
+    a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    flash(t('pkg.exp.saved'))
+  }
+  // Bản đang hiện đã lưu (hoặc đang xem bản cũ) → so được với bản ngay trước nó trong lịch sử
+  const currentId = viewing?.id ?? (saveState === 'saved' ? history[0]?.id : undefined)
+  const currentIdx = currentId ? history.findIndex((h) => h.id === currentId) : -1
+  const previous = currentIdx >= 0 ? history[currentIdx + 1] : undefined
+
+  const footer =
+    view === 'compare' ? (
+      <div className="flex items-center gap-2">
+        <Button type="button" onClick={() => setView(results.length > 0 ? 'results' : 'history')}>
+          ←
+        </Button>
+      </div>
+    ) : view === 'results' ? (
+      <div className="flex flex-wrap items-center gap-2" data-scan-toolbar>
+        <Button type="button" disabled={busy} onClick={() => setView('pick')}>
+          {t('pkg.back')}
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => void openHistory()}>
+          {t('pkg.hist.title')}
+          {history.length > 0 ? ` (${history.length})` : ''}
+        </Button>
+        <Button type="button" disabled={busy || results.length === 0} onClick={copyMarkdown}>
+          {t('pkg.exp.md')}
+        </Button>
+        <Button type="button" disabled={busy || results.length === 0} onClick={downloadCsv}>
+          {t('pkg.exp.csv')}
+        </Button>
+        <Button type="button" disabled={busy || !previous || !currentId} title={previous ? undefined : t('pkg.cmp.noPrev')} onClick={() => currentId && previous && void openCompare(currentId, previous.id)}>
+          {t('pkg.cmp.btn')}
+        </Button>
+        <span className="min-w-0 flex-1" />
+        {notice && <span className="text-success text-[11px]">{notice}</span>}
+        {saveState === 'saved' && <span className="text-success text-[11px]">{t('pkg.hist.saved')}</span>}
+        {saveState === 'unsaved' && <span className="text-warning text-[11px]">{t('pkg.hist.unsaved')}</span>}
+        <Button variant="primary" disabled={busy || results.length === 0} onClick={rescanCurrent}>
+          {busy ? t('pkg.scanning', { done, total: selected.size }) : t('pkg.rescan')}
+        </Button>
+      </div>
+    ) : view === 'pick' ? (
+      <div className="flex flex-wrap items-center gap-2" data-pick-toolbar>
+        {/* Chọn cả fleet vẫn làm được, nhưng phải là một hành động CÓ Ý */}
+        <Button type="button" disabled={busy || hosts.length === 0} onClick={() => setSelected(new Set(hosts.map((h) => h.id)))}>
+          {t('pkg.selectAll', { n: hosts.length })}
+        </Button>
+        <Button type="button" disabled={busy || selected.size === 0} onClick={() => setSelected(new Set())}>
+          {t('pkg.selectNone')}
+        </Button>
+        <span className="text-muted text-xs">{t('pkg.selected', { n: selected.size })}</span>
+        <span className="min-w-0 flex-1" />
+        {history.length > 0 && (
+          <Button type="button" disabled={busy} onClick={() => void openHistory()}>
+            {t('pkg.hist.open', { n: history.length })}
+          </Button>
+        )}
+        <Button variant="primary" disabled={busy || selected.size === 0} onClick={() => void scan()}>
+          {busy ? t('pkg.scanning', { done, total: selected.size }) : selected.size === 0 ? t('pkg.pickHosts') : t('pkg.scan', { n: selected.size })}
+        </Button>
+      </div>
+    ) : undefined
+
   return (
     <ModalOrPanel
       embedded={embedded}
+      footer={footer}
       title={t('pkg.title')}
-      onClose={onClose}
-      headerExtra={embedded ? undefined : <OpenInTabButton kind="pkg-updates" onDone={onClose} />}
     >
       {/* Quét cả fleet mất vài phút — trong tab thì dùng hết chiều rộng cho danh sách kết quả */}
-      <div className={embedded ? 'w-full' : 'w-[880px] max-w-full'}>
+      <div className="w-full">
         <p className="text-muted mb-2 text-xs leading-relaxed">{t('pkg.desc')}</p>
 
-        {results.length === 0 ? (
-          <>
-            <div className="ui-well border-edge bg-input mb-2 max-h-64 overflow-y-auto rounded border p-2">
-              {hosts.map((h) => (
-                <label key={h.id} className="hover:bg-hover flex items-center gap-2 rounded px-2 py-1 text-xs select-none">
-                  <input type="checkbox" checked={selected.has(h.id)} onChange={() => toggle(h.id)} />
-                  <span className="text-content truncate">{h.label}</span>
-                  <span className="text-subtle truncate font-mono text-[10px]">{h.hostname}</span>
-                </label>
-              ))}
-              {hosts.length === 0 && <p className="text-subtle py-4 text-center text-xs">{t('pkg.noHosts')}</p>}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              {/* Chọn cả fleet vẫn làm được, nhưng phải là một hành động CÓ Ý */}
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  className="!px-2 !py-1 !text-xs"
-                  disabled={busy || hosts.length === 0}
-                  onClick={() => setSelected(new Set(hosts.map((h) => h.id)))}
-                >
-                  {t('pkg.selectAll', { n: hosts.length })}
-                </Button>
-                <Button
-                  type="button"
-                  className="!px-2 !py-1 !text-xs"
-                  disabled={busy || selected.size === 0}
-                  onClick={() => setSelected(new Set())}
-                >
-                  {t('pkg.selectNone')}
-                </Button>
-              </div>
-              <Button variant="primary" disabled={busy || selected.size === 0} onClick={() => void scan()}>
-                {busy
-                  ? t('pkg.scanning', { done, total: selected.size })
-                  : selected.size === 0
-                    ? t('pkg.pickHosts')
-                    : t('pkg.scan', { n: selected.size })}
-              </Button>
-            </div>
-          </>
+        {view === 'history' ? (
+          <HistoryList
+            t={t}
+            list={history}
+            msg={histMsg}
+            confirmClear={confirmClear}
+            onBack={() => setView(results.length > 0 ? 'results' : 'pick')}
+            onOpen={(id) => void openScan(id)}
+            onCompare={(id, olderId) => void openCompare(id, olderId)}
+            onDelete={(id) => void deleteScan(id)}
+            onClear={() => void clearHistory()}
+          />
+        ) : view === 'compare' && compare ? (
+          <CompareScans t={t} data={compare} labelOf={(id) => compare.newer.labelOf[id] ?? compare.older.labelOf[id] ?? hosts.find((h) => h.id === id)?.label ?? id} />
+        ) : view === 'pick' ? (
+          <HostPicker t={t} hosts={hosts} groups={groups} selected={selected} last={lastByHost} onSelect={selectMany} />
         ) : (
           <>
+            {viewing && (
+              <div className="border-warning/50 bg-warning/10 text-warning mb-2 rounded border px-3 py-1.5 text-[11px] leading-relaxed" data-viewing-old>
+                {t('pkg.hist.viewing', { time: new Date(viewing.createdAt).toLocaleString(), n: results.length })}
+              </div>
+            )}
+
             {/* Tình hình cả fleet ĐẶT TRƯỚC danh sách máy: câu hỏi đầu tiên là "có gấp không",
                 câu "máy nào" chỉ đến sau đó */}
             <div className="border-edge bg-hover mb-2 rounded border px-3 py-2" data-fleet-band>
@@ -575,17 +1170,25 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
                   {t('pkg.fleetLine', { scanned: fleet.scanned, need: fleet.needPatch, clean: fleet.clean })}
                   {fleet.failed > 0 && <span className="text-danger"> · {t('pkg.fleetFailed', { n: fleet.failed })}</span>}
                 </div>
+                {/* Ba ô số liệu bên phải: CVE · gói · lần quét gần nhất */}
                 {risk.basis === 'cve' && risk.total > 0 && (
-                  <span className="border-danger/50 bg-danger/10 text-danger shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium">
-                    {t('pkg.cves', { n: risk.total })}
-                  </span>
+                  <div className="border-danger/50 bg-danger/10 text-danger shrink-0 rounded-lg border px-3 py-1" data-stat="cves">
+                    <div className="text-base leading-5 font-semibold tabular-nums">{risk.total}</div>
+                    <div className="text-[10px]">CVE</div>
+                  </div>
                 )}
                 {fleet.securityPackages > 0 && (
-                  <span className="border-edge bg-input text-content shrink-0 rounded border px-1.5 py-0.5 text-[10px]">
-                    {t('pkg.security', { n: fleet.securityPackages })}
-                  </span>
+                  <div className="border-edge bg-input text-content shrink-0 rounded-lg border px-3 py-1" data-stat="security">
+                    <div className="text-base leading-5 font-semibold tabular-nums">{fleet.securityPackages}</div>
+                    <div className="text-subtle text-[10px]">{t('pkg.security', { n: '' }).trim()}</div>
+                  </div>
                 )}
-                {lastScan > 0 && <span className="text-subtle shrink-0 text-[10px]">{t('pkg.lastScan', { time: new Date(lastScan).toLocaleString() })}</span>}
+                {lastScan > 0 && (
+                  <div className="border-edge bg-input text-content shrink-0 rounded-lg border px-3 py-1" data-stat="last">
+                    <div className="text-subtle text-[10px]">{t('pkg.lastScan', { time: '' }).replace(/[:：]\s*$/, '')}</div>
+                    <div className="text-[11px] leading-4 font-medium">{new Date(lastScan).toLocaleString()}</div>
+                  </div>
+                )}
               </div>
               {fleet.criticalHosts > 0 && (
                 <div className="text-danger mt-1 text-[11px] leading-relaxed font-semibold">{t('pkg.fleetCritical', { n: fleet.criticalHosts })}</div>
@@ -607,7 +1210,7 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
 
             {/* Hai con số đầu tiên phải nhìn: bao nhiêu gói phải vá, và các lỗ hổng gấp tới đâu */}
             {fleet.scanned > fleet.failed && (
-              <div className="mb-2 grid grid-cols-[minmax(130px,1fr)_3fr] gap-2" data-risk-row>
+              <div className="mb-2 grid grid-cols-[minmax(150px,1fr)_3fr] items-stretch gap-2" data-risk-row>
                 <div className="border-edge bg-input rounded border px-3 py-2">
                   <div className="text-muted text-[11px] font-medium">{t('pkg.needTile')}</div>
                   <div className={`text-2xl leading-8 font-semibold tabular-nums ${fleet.packages > 0 ? 'text-content' : 'text-success'}`}>
@@ -678,7 +1281,7 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
                 ))}
             </div>
 
-            <div className={`mb-2 ${embedded ? '' : 'max-h-[60vh] overflow-y-auto'}`}>
+            <div className="mb-2">
               {ordered.map((row) => (
                 <HostResultCard
                   key={row.hostId}
@@ -693,14 +1296,6 @@ export function PackageUpdatesModal({ onClose, embedded }: { onClose?: () => voi
                   }}
                 />
               ))}
-            </div>
-            <div className="flex justify-between">
-              <Button type="button" onClick={() => setResults([])}>
-                {t('pkg.back')}
-              </Button>
-              <Button variant="primary" disabled={busy} onClick={() => void scan()}>
-                {busy ? t('pkg.scanning', { done, total: selected.size }) : t('pkg.rescan')}
-              </Button>
             </div>
           </>
         )}

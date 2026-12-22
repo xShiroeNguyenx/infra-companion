@@ -8,7 +8,7 @@ import { TunnelsModal } from './TunnelsModal'
 import { CronModal } from './CronModal'
 import { KeyRotatePage } from './keyRotate/KeyRotatePage'
 import { DiskUsageModal } from './DiskUsageModal'
-import { PackageUpdatesModal } from './PackageUpdatesModal'
+import { PackageUpdatesView } from './PackageUpdatesModal'
 import { KnownHostsModal } from './KnownHostsModal'
 import { NotificationsModal } from './NotificationsModal'
 import { UrlMonitorPage } from './urlMonitor/UrlMonitorPage'
@@ -51,7 +51,7 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   cron: { icon: '⏰', titleKey: 'cron.title', render: () => <CronModal embedded /> },
   'key-rotate': { icon: '♻️', titleKey: 'rotate.title', render: () => <KeyRotatePage /> },
   'disk-usage': { icon: '💾', titleKey: 'disk.title', render: () => <DiskUsageModal host={null} embedded /> },
-  'pkg-updates': { icon: '📦', titleKey: 'pkg.title', render: () => <PackageUpdatesModal embedded /> },
+  'pkg-updates': { icon: '📦', titleKey: 'pkg.title', render: () => <PackageUpdatesView /> },
   'known-hosts': { icon: '🔏', titleKey: 'knownHosts.title', render: () => <KnownHostsModal embedded /> },
   notifications: { icon: '🔔', titleKey: 'events.title', render: () => <NotificationsModal embedded /> },
   'http-checks': { icon: '🌐', titleKey: 'http.title', render: (active) => <UrlMonitorPage active={active} /> },

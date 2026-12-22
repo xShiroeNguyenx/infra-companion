@@ -1364,6 +1364,34 @@ export interface HostUpdatesDto {
   vulns?: VulnDto[]
 }
 
+/** Một dòng trong lịch sử quét bản vá: chỉ các con số, không giải mã gì. */
+export interface PatchScanDto {
+  id: string
+  createdAt: number
+  /** Số máy đã thử quét (kể cả máy lỗi). */
+  hosts: number
+  failed: number
+  needPatch: number
+  /** Tổng gói cần cập nhật / gói bảo mật trên các máy quét được. */
+  packages: number
+  securityPackages: number
+  /** Số CVE khác nhau theo mức (cùng thang với "Tóm tắt rủi ro"). */
+  critical: number
+  important: number
+  moderate: number
+  low: number
+  /** Nhãn máy lúc quét (sao chép — máy đổi tên hay bị xoá thì bản ghi cũ vẫn đọc được). */
+  labels: string[]
+}
+
+export interface PatchScanDetailDto extends PatchScanDto {
+  results: HostUpdatesDto[]
+  /** hostId → nhãn lúc quét. */
+  labelOf: Record<string, string>
+  /** Vault đang khoá → không giải mã được chi tiết (số liệu tóm tắt vẫn đúng). */
+  locked?: boolean
+}
+
 /** Mô tả ngắn của từng CVE trên một máy, đọc từ `updateinfo info` (chỉ khi người dùng mở bảng). */
 export interface CveInfoDto {
   descriptions: Record<string, string>
@@ -1794,6 +1822,8 @@ export interface SecurityScanDto {
 }
 
 export interface SecurityProgressDto {
+  /** Lượt quét mà tiến độ này thuộc về — renderer bỏ qua tiến độ của lượt khác (hoặc đã kết thúc). */
+  scanId?: string
   hostId: string
   done: number
   total: number
@@ -2619,7 +2649,10 @@ export interface InfraApi {
   }
   /** F38 — Kiểm an ninh nhanh: quét N host, kết quả giữ trong phiên (không lưu đĩa). */
   security: {
-    scan(hostIds: string[]): Promise<SecurityScanDto[]>
+    /** `scanId` do nơi gọi đặt, dùng để dừng bằng `cancel`. Bị dừng thì trả NGAY kết quả các máy đã xong. */
+    scan(hostIds: string[], scanId?: string): Promise<SecurityScanDto[]>
+    /** Dừng lượt quét: máy chưa bắt đầu thì bỏ, máy đang chạy dở bị bỏ kết quả. */
+    cancel(scanId: string): Promise<void>
     onProgress(cb: (p: SecurityProgressDto) => void): () => void
   }
   /** F40 — Lịch chạy tự động. Lịch đọc được khi vault khoá; lúc CHẠY thì cần vault mở. */
@@ -2875,6 +2908,13 @@ export interface InfraApi {
     updates(hostId: string): Promise<HostUpdatesDto>
     /** Mô tả CVE (đọc cache `updateinfo info`, chỉ đọc) — output dài nên tách khỏi lần quét. */
     cveInfo(hostId: string, manager: PackageManagerDto): Promise<CveInfoDto>
+    /** Lưu một lần quét vào lịch sử (main tự đếm số liệu tóm tắt). Trả id, hoặc null nếu không lưu được (vault khoá…). */
+    patchScanSave(results: HostUpdatesDto[], labelOf: Record<string, string>): Promise<string | null>
+    patchScanList(): Promise<PatchScanDto[]>
+    patchScanGet(id: string): Promise<PatchScanDetailDto | null>
+    patchScanDelete(id: string): Promise<void>
+    /** Xoá sạch lịch sử quét. Trả số bản ghi đã xoá. */
+    patchScanClear(): Promise<number>
     /**
      * Đọc crontab theo phạm vi: `user` (đang đăng nhập) · `root` (qua `sudo -n`) ·
      * `system` (`/etc/crontab` + `/etc/cron.d/*`, định dạng 6 trường có cột user).
