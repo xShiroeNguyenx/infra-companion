@@ -52,6 +52,7 @@ import { HelpModal, type HelpTab } from './components/HelpModal'
 import { PluginBackgroundLayer, PluginTabsLayer } from './components/plugins/PluginFrames'
 import { PluginConsentDialog, PluginHostPickPrompt } from './components/plugins/PluginDialogs'
 import { PluginThemeHost, resetToBuiltInTheme } from './components/plugins/PluginThemeHost'
+import { LANGUAGE_NATIVE, LANGUAGE_TIP } from './components/LanguageSwitcher'
 import { invokePluginCommand, startPluginBridge } from './lib/pluginBridge'
 import { pluginRunnable, pluginText, setPluginActionErrorText, usePluginsV2Store } from './stores/pluginsV2'
 import { setMarketTexts } from './stores/pluginMarket'
@@ -642,6 +643,14 @@ export default function App() {
     },
     { id: 'open-keys', label: `🔑 ${t('sidebar.keys')}`, run: () => setModal('keys') },
     { id: 'open-settings', label: t('menu.settings'), run: () => setModal('settings') },
+    // Đổi ngôn ngữ bằng bàn phím. Nhãn ghi cả chữ "Ngôn ngữ / Language / 言語" để gõ thứ tiếng nào cũng tìm ra
+    ...(['vi', 'en', 'ja'] as const)
+      .filter((l) => l !== language)
+      .map((l) => ({
+        id: `set-language-${l}`,
+        label: `🌐 ${LANGUAGE_TIP}: ${LANGUAGE_NATIVE[l]}`,
+        run: () => useSettingsStore.getState().setLanguage(l)
+      })),
     { id: 'open-plugins', label: t('menu.plugins'), run: () => useTabsStore.getState().openToolTab('plugins') },
     { id: 'open-logs', label: t('menu.openLogs'), run: () => window.infra.terminal.openLogFolder() },
     {

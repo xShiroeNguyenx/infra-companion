@@ -5,6 +5,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.15.7] — 2026-12-23
+
+### Added
+
+- **Switch the language from anywhere.** A 🌐 button with the current language code sits at the right end of the tab bar in every layout, and on the unlock screen, so you can change language before you sign in. The menu names each language in its own script (Tiếng Việt, English, 日本語), so you can find your way back after picking one you cannot read. The Command Palette lists the other languages too. Settings → Appearance still has the same choice. Theme plugins can style the button and its menu with `ui-lang-btn` and `ui-lang-menu`.
+
+---
+
 ## [0.15.6] — 2026-12-23
 
 ### Added

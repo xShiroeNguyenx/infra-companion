@@ -12,6 +12,7 @@ import { goToSection } from '../features/navigator/nav'
 import { QuickRunMenu } from './QuickRunMenu'
 import { NavGlyph } from './icons'
 import { NeonPromo } from './NeonPromo'
+import { LanguageSwitcher } from './LanguageSwitcher'
 import { useT } from '../i18n'
 
 /** Nhãn + icon của các tab CÔNG CỤ (tab không giữ session; xem TOOL_TAB_KINDS). */
@@ -394,6 +395,8 @@ export function TabsBar() {
       {/* Báo có theme Neon cho người đang dùng Tối/Sáng — tự ẩn khi đã thử, đã tắt, hoặc đang ở Neon */}
       <NeonPromo />
 
+      {/* Đổi ngôn ngữ: ở cả ba bố cục, mép phải ngoài cùng để chỗ của nó không xê dịch */}
+      <LanguageSwitcher className="mr-1 ml-0.5" />
     </div>
   )
 }

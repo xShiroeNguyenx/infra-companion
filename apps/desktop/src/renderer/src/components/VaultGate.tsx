@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useVaultStore } from '../stores/vault'
 import { useT } from '../i18n'
 import { Button, Field, TextInput } from './ui'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
 /** Màn hình chặn toàn app khi vault chưa khởi tạo hoặc đang khoá. */
 export function VaultGate() {
@@ -34,7 +35,11 @@ export function VaultGate() {
   return (
     <div className="bg-app flex h-screen items-center justify-center">
       <div className="border-edge bg-elevated w-[380px] rounded-xl border p-6 shadow-2xl">
-        <div className="text-content mb-1 text-lg font-semibold">Infra Companion</div>
+        {/* Chọn ngôn ngữ ngay từ màn hình đầu: lần đầu mở app là lúc đặt master password, chưa vào được Cài đặt */}
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <div className="text-content text-lg font-semibold">Infra Companion</div>
+          <LanguageSwitcher />
+        </div>
         <p className="text-subtle mb-5 text-xs">
           {isSetup ? t('vault.setupDesc') : t('vault.unlockDesc')}
         </p>

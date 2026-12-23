@@ -533,7 +533,7 @@ them, so changing a variable restyles every place that uses it):
 
 | Area | Classes |
 |---|---|
-| Window | `ui-app`, `ui-bg-image`, `ui-tabsbar`, `ui-tab`, `ui-tab-home`, `ui-navrail`, `ui-navrail-item`, `ui-sidebar`, `ui-side-head`, `ui-side-row`, `ui-statusbar` |
+| Window | `ui-app`, `ui-bg-image`, `ui-tabsbar`, `ui-tab`, `ui-tab-home`, `ui-market-btn`, `ui-lang-btn` and its menu `ui-lang-menu` (since 0.15.7), `ui-navrail`, `ui-navrail-item`, `ui-sidebar`, `ui-side-head`, `ui-side-row`, `ui-statusbar` |
 | Surfaces | `ui-card`, `ui-card-head`, `ui-panel`, `ui-well`, `ui-tile`, `ui-row`, `ui-dialog`, `ui-menu`, `ui-toast` |
 | Controls | `ui-btn`, `ui-btn-primary`, `ui-btn-default`, `ui-tbtn`, `ui-field`, `ui-input`, `ui-seg`, `ui-switch`, `ui-pill`, `ui-chiprow`, `ui-status`, `ui-progress`, `ui-meter` |
 | Terminal | `ui-termframe`, `ui-termbar`, `ui-termbtn`, `ui-termseg` |
