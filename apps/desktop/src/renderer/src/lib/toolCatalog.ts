@@ -121,7 +121,8 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'processes', menuKey: 'menu.processes', descKey: 'features.dProcesses', category: 'diagnostics', tab: 'processes', common: false },
   // Phòng service vẽ trên ảnh nền rộng + cột phải → chỉ mở TAB, không còn bản popup
   { id: 'services', menuKey: 'menu.services', descKey: 'features.dServices', category: 'diagnostics', tab: 'services', common: false },
-  { id: 'disk-usage', menuKey: 'menu.diskUsage', descKey: 'features.dDiskUsage', category: 'diagnostics', modal: 'disk-usage', common: false },
+  // Trang phân tích ổ đĩa có treemap + cột thư mục rộng → chỉ mở TAB, không còn bản popup
+  { id: 'disk-usage', menuKey: 'menu.diskUsage', descKey: 'features.dDiskUsage', category: 'diagnostics', tab: 'disk-usage', common: false },
   { id: 'cron', menuKey: 'menu.cron', descKey: 'features.dCron', category: 'diagnostics', modal: 'cron', common: false },
   { id: 'replication', menuKey: 'menu.replication', descKey: 'features.dReplication', category: 'diagnostics', tab: 'replication', common: false },
   // Chuỗi chặn + bảng kết nối rộng → TAB ngay từ đầu

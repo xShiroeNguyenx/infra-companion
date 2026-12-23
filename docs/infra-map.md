@@ -239,9 +239,16 @@ Cấu hình sơ đồ (vị trí, node/đường tự vẽ, phần sửa cụm) 
 
 ## 7. Trạng thái
 
-**Đang ẩn ở bản phát hành** (`INFRA_MAP_RELEASED = false`, xem mục 8). Cờ này chặn: mục trong danh mục công cụ + Ctrl+K,
-hai công cụ AI/MCP (không có trong danh sách, gọi thẳng thì như công cụ lạ, prompt không nhắc), quét nền, và nút lọc nguồn
-"Sơ đồ" trong trung tâm thông báo. `pnpm dev` (renderer `import.meta.env.DEV`, main `!app.isPackaged`) vẫn hiện đủ để thử.
+**Bật từ v0.16.0** (`INFRA_MAP_RELEASED = true`). Muốn ẩn lại thì đổi cờ về `false`: nó chặn mục trong danh mục công
+cụ + Ctrl+K, hai công cụ AI/MCP (không có trong danh sách, gọi thẳng thì như công cụ lạ, prompt không nhắc), quét nền, và
+nút lọc nguồn "Sơ đồ" trong trung tâm thông báo; `pnpm dev` (renderer `import.meta.env.DEV`, main `!app.isPackaged`) vẫn hiện.
+
+**Quét thử trên server thật trước khi bật (2026-12-23, qua MCP chỉ-đọc):** AlmaLinux 8/9 (`ss` iproute2 5.15, 6.2, 6.17),
+một máy web bận (~3300 dòng socket, phần lớn TIME-WAIT: khúc chính còn ~990 dòng, bảng web 59 dòng, khúc lưu lượng ~1650 dòng,
+đều dưới trần), và CentOS 7.9. Trên CentOS 7, kênh exec của user thường có PATH chỉ `/usr/local/bin:/usr/bin`, còn `ss` nằm
+ở `/usr/sbin` → lệnh lặng lẽ rơi về `netstat` và khúc lưu lượng rỗng. Đã sửa: mọi lần gọi `ss` thử thêm `/usr/sbin/ss` và
+`/sbin/ss` (test giữ ở `connScan.test.ts`). Đường `netstat` cũng đã kiểm bằng output thật. Chưa thử: `sudo -n` thật, host
+qua login script (cần `sshpass` trên gate), thông báo khay, và toàn bộ giao diện trong app thật.
 
 | Đợt | Nội dung | Trạng thái |
 |---|---|---|
@@ -256,11 +263,10 @@ Sau đợt 6: nút **Dừng** cho lượt quét bấm tay (`INFRAMAP_CANCEL`): m
 
 Cùng đợt (v0.15.6, vẫn ẩn): ma trận cụm có thêm bố cục **Danh sách** bên cạnh **Bảng** (`ClusterMatrix.tsx`): mỗi cụm gọi đi là một thẻ, mỗi dòng là một cụm nó gọi kèm service, thanh tỉ lệ và số kết nối. Khi có từ 4 cụm gọi đi trở xuống thì mặc định là Danh sách (bảng lúc đó phần lớn là ô rỗng); lựa chọn của user nhớ ở localStorage `infra.infraMap.mxLayout`. Ô của bảng tô đậm hơn (14–60% màu nhấn, trước là 10–44%). CHƯA test GUI app thật.
 
-## 8. Ghi chú phát hành soạn sẵn (tính năng đang ẩn)
+## 8. Ghi chú phát hành
 
-Bản phát hành đang ẩn tính năng này (`INFRA_MAP_RELEASED = false` ở `packages/shared/src/infraMap.ts`; `pnpm dev` vẫn thấy).
-Khi bật: đổi cờ thành `true`, rồi chép khối dưới vào CHANGELOG.md ở version **sẽ thật sự ship nó** (kiểm `git tag` trước).
-CHANGELOG là thứ người dùng thấy (thẻ "Có gì mới" + trang release), nên không để mục này ở đó khi tính năng còn ẩn.
+Đã chuyển vào CHANGELOG.md mục **[0.16.0]** (bản ở đó là bản chuẩn, có thêm đợt 6: tập trung một máy, "giả sử cả cụm hỏng",
+xuất SVG ở mọi chế độ xem). Khối dưới là bản soạn lúc tính năng còn ẩn, giữ để đối chiếu.
 
 ### Added
 

@@ -4901,3 +4901,223 @@ button.kh-tile:hover {
 .ui-grp-head:last-child {
   border-radius: 0.65rem;
 }
+
+/* ── Disk Analyzer (components/disk) ─────────────────────────────────────────
+   Cảnh trang trí = 3 mảnh rời nền trong suốt ở góc, không phủ kín trang: nền vẫn là nền của app
+   (theme hoặc ảnh nền user tự đặt). Đứng yên khi cuộn, nằm DƯỚI nội dung. Không dùng
+   backdrop-filter: nhiều thẻ mờ chồng lên vùng cuộn làm cuộn giật (bài học theme Băng tuyết). */
+.dk-scene {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  height: auto;
+}
+.dk-scene-top {
+  top: 6px;
+  right: 24px;
+  width: min(38%, 560px);
+}
+.dk-scene-left {
+  left: 0;
+  bottom: 0;
+  width: clamp(150px, 16%, 250px);
+}
+.dk-scene-right {
+  right: 0;
+  bottom: 0;
+  width: clamp(150px, 16%, 250px);
+}
+:root[data-theme='light'] .dk-scene {
+  opacity: 0.75;
+}
+.dk-head {
+  padding-right: min(38%, 560px);
+}
+.dk-title {
+  letter-spacing: -0.01em;
+}
+:root[data-theme='neon'] .dk-title {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--c-accent) 55%, transparent);
+}
+.dk-card {
+  border: 1px solid color-mix(in srgb, var(--c-accent) 22%, var(--c-edge));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c-panel) 84%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+:root[data-theme='neon'] .dk-card {
+  border-color: color-mix(in srgb, var(--c-accent) 38%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 0 22px -6px color-mix(in srgb, var(--c-accent) 35%, transparent);
+}
+.dk-card-warn {
+  border-color: color-mix(in srgb, var(--c-warning) 55%, transparent);
+  background: color-mix(in srgb, var(--c-warning) 9%, color-mix(in srgb, var(--c-panel) 84%, transparent));
+}
+.dk-card-critical {
+  border-color: color-mix(in srgb, var(--c-danger) 60%, transparent);
+  background: color-mix(in srgb, var(--c-danger) 10%, color-mix(in srgb, var(--c-panel) 84%, transparent));
+}
+.dk-divider {
+  border-top: 1px solid color-mix(in srgb, var(--c-accent) 18%, var(--c-edge));
+}
+.dk-field {
+  border: 1px solid color-mix(in srgb, var(--c-accent) 32%, var(--c-edge-strong));
+  border-radius: 10px;
+  background: var(--c-input);
+  color: var(--c-content);
+}
+button.dk-field:not(:disabled):hover {
+  background: color-mix(in srgb, var(--c-accent) 14%, var(--c-input));
+  border-color: var(--c-accent);
+}
+/* Khoá thì mờ CHỮ chứ không mờ cả nút: nút trong suốt để lộ ảnh nền phía sau trông như vỡ */
+.dk-field:disabled {
+  color: color-mix(in srgb, var(--c-content) 35%, transparent);
+  border-color: var(--c-edge);
+  cursor: not-allowed;
+}
+.dk-field:focus-within {
+  border-color: var(--c-accent);
+}
+.dk-icon-btn {
+  display: inline-flex;
+  height: 2.5rem;
+  width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+}
+.dk-primary {
+  border: 1px solid color-mix(in srgb, var(--c-accent) 70%, white);
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c-accent) 85%, #ec4899), var(--c-accent));
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+.dk-primary:not(:disabled):hover {
+  filter: brightness(1.1);
+}
+.dk-primary:disabled {
+  color: rgb(255 255 255 / 0.55);
+  background: color-mix(in srgb, var(--c-accent) 40%, var(--c-input));
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.dk-cta {
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--c-accent) 12%, transparent),
+    0 0 28px -2px color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+.dk-pop {
+  border: 1px solid color-mix(in srgb, var(--c-accent) 35%, var(--c-edge-strong));
+  border-radius: 12px;
+  background: var(--c-elevated);
+  box-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.6);
+}
+.dk-track,
+.dk-ring-track {
+  background: color-mix(in srgb, var(--c-content) 9%, transparent);
+  stroke: color-mix(in srgb, var(--c-content) 10%, transparent);
+}
+.dk-bar {
+  background: linear-gradient(90deg, #e879f9, #a78bfa 55%, #60a5fa);
+}
+.dk-ring-arc {
+  transition: stroke-dasharray 0.6s ease;
+}
+:root[data-theme='neon'] .dk-ring-arc {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c-accent) 60%, transparent));
+}
+.dk-ico-free {
+  color: #60a5fa;
+}
+.dk-fs {
+  border: 1px solid var(--c-edge);
+  background: color-mix(in srgb, var(--c-input) 70%, transparent);
+}
+button.dk-fs:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--c-accent) 60%, var(--c-edge));
+}
+.dk-fs-current {
+  border-color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 16%, var(--c-input));
+  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--c-accent) 60%, transparent);
+}
+.dk-code {
+  border: 1px solid var(--c-edge);
+  background: color-mix(in srgb, var(--c-app) 70%, transparent);
+}
+.dk-rowbtn {
+  border-bottom: 1px solid color-mix(in srgb, var(--c-edge) 55%, transparent);
+}
+.dk-rowbtn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--c-accent) 10%, transparent);
+}
+.dk-map {
+  background: color-mix(in srgb, var(--c-app) 50%, transparent);
+}
+/* Ô treemap: màu của ô trộn với chàm đậm để chữ trắng đọc được ở MỌI theme */
+.dk-tile {
+  --tile: #8b5cf6;
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--tile) 70%, #fff);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tile) 82%, #1e1b4b), color-mix(in srgb, var(--tile) 42%, #1e1b4b));
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+button.dk-tile:not(:disabled):hover {
+  filter: brightness(1.15);
+}
+.dk-tile:disabled {
+  cursor: default;
+}
+.dk-tile-loose {
+  border-color: color-mix(in srgb, var(--c-content) 30%, transparent);
+  background: repeating-linear-gradient(135deg, #3b3266 0 7px, #2a2350 7px 14px);
+}
+.dk-tile-other {
+  border-color: color-mix(in srgb, var(--c-content) 18%, transparent);
+  background: #2a2648;
+  color: #d4d0ee;
+}
+.dk-row-top {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.dk-row-main {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+@media (max-width: 1100px) {
+  .dk-row-top,
+  .dk-row-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Nhân vật ngồi = hình nền ngồi trên mảnh pha lê góc dưới phải, nằm dưới nội dung (thẻ che được) */
+.dk-mascot-bg {
+  right: 2%;
+  bottom: 6px;
+  width: clamp(130px, 12%, 200px);
+}
+.dk-mascot-lie {
+  width: min(460px, 70%);
+  height: auto;
+  user-select: none;
+}
+.dk-spark {
+  color: var(--c-accent);
+  font-size: 0.6em;
+}
+.dk-breathe {
+  animation: dk-breathe 3.2s ease-in-out infinite;
+}
+@keyframes dk-breathe {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-breathe {
+    animation: none;
+  }
+}

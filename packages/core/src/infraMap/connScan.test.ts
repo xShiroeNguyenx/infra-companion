@@ -30,6 +30,20 @@ describe('CONN_SCAN_COMMAND', () => {
     expect(CONN_SCAN_COMMAND).not.toMatch(/>\s*\/(?!dev\/null)/)
   })
 
+  it('tìm ss ở /usr/sbin và /sbin khi PATH của kênh exec thiếu chúng (user thường trên CentOS 7)', () => {
+    for (const cmd of [CONN_SCAN_COMMAND, connScanCommand({ root: true })]) {
+      // Mọi chỗ gọi ss trần đều có hai bản đường dẫn tuyệt đối đi sau, trước khi rơi về netstat
+      for (const args of ['-tanp', '-tan', '-tin state established']) {
+        const plain = cmd.split(`ss ${args} 2>/dev/null`).length - 1
+        if (plain === 0) continue
+        expect(cmd.split(`/usr/sbin/ss ${args} 2>/dev/null`).length - 1).toBeGreaterThan(0)
+        expect(cmd.split(`/sbin/ss ${args} 2>/dev/null`).length - 1).toBeGreaterThan(0)
+      }
+      expect(cmd).toMatch(/\(ss -tin state established 2>\/dev\/null \|\| \/usr\/sbin\/ss -tin/)
+      expect(cmd).toMatch(/\|\| \/sbin\/ss -tan 2>\/dev\/null \|\| netstat -tan/)
+    }
+  })
+
   it('có fallback netstat và có trần dòng', () => {
     expect(CONN_SCAN_COMMAND).toContain('netstat -tan')
     expect(CONN_SCAN_COMMAND).toContain(`head -n ${CONN_SCAN_MAX_LINES}`)
@@ -59,7 +73,7 @@ describe('connScanCommand — lưu lượng + sudo', () => {
 
   it('đoạn @@ti: ss -tin, bỏ kết nối vào web bằng grep -A1 (giữ cặp), trần dòng', () => {
     expect(CONN_SCAN_COMMAND).toContain('echo @@ti')
-    expect(CONN_SCAN_COMMAND).toMatch(/ss -tin state established 2>\/dev\/null \| tr -s " " \| grep -E -A1 /)
+    expect(CONN_SCAN_COMMAND).toMatch(/\/sbin\/ss -tin state established 2>\/dev\/null\) \| tr -s " " \| grep -E -A1 /)
     expect(CONN_SCAN_COMMAND).toMatch(/grep -o -E "[^"]*bytes_\(acked\|received\)/)
     expect(CONN_SCAN_COMMAND).toContain('head -n 9000')
   })

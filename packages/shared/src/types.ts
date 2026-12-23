@@ -1304,6 +1304,13 @@ export interface DiskUsageResultDto {
   ok: boolean
   usage: DiskUsageDto | null
   filesystems: FilesystemDto[]
+  /**
+   * `du` bị dừng vì hết thời gian đo: `usage` chỉ gồm các thư mục con ĐÃ đo xong, `totalKb` là
+   * tổng của chúng (thiếu file rời và các thư mục chưa tới lượt).
+   */
+  partial?: boolean
+  /** Thời gian đo đã dùng, giây (một trong `DISK_BUDGETS_SEC`). */
+  budgetSec?: number
   error?: string
 }
 
@@ -1320,6 +1327,8 @@ export interface DiskFilesResultDto {
   files: DiskFileDto[]
   /** Ngưỡng đã lọc, để UI nói "không có file nào ≥ X". */
   minKb: number
+  /** `find` bị dừng vì hết thời gian: danh sách chỉ gồm phần đã tìm thấy. */
+  partial?: boolean
   error?: string
 }
 
@@ -2906,9 +2915,10 @@ export interface InfraApi {
   }
   diag: {
     /** Liệt kê MỘT cấp dưới `path` (drill-down từng bước) + dung lượng còn trống các phân vùng. */
-    disk(hostId: string, path: string): Promise<DiskUsageResultDto>
+    /** `budgetSec`: thời gian đo tối đa phía server (90/300/900), quá thì trả phần đã đo. */
+    disk(hostId: string, path: string, budgetSec?: number): Promise<DiskUsageResultDto>
     /** Các file lớn nhất dưới `path` (cả cây, `-xdev`). Chỉ chạy khi user bấm — có thể chậm. */
-    diskFiles(hostId: string, path: string): Promise<DiskFilesResultDto>
+    diskFiles(hostId: string, path: string, budgetSec?: number): Promise<DiskFilesResultDto>
     /** Liệt kê bản cập nhật đang chờ. CHỈ ĐỌC — không chạy `apt update`, không cài gì. */
     updates(hostId: string): Promise<HostUpdatesDto>
     /** Mô tả CVE (đọc cache `updateinfo info`, chỉ đọc) — output dài nên tách khỏi lần quét. */

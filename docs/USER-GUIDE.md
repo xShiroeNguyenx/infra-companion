@@ -129,14 +129,14 @@ Under the search box there is a row of chips and a sort menu, for when the list 
 
 - **All n** shows how many machines you have. It is lit while no filter is on, and clicking it turns every filter off.
 - **★** lists only the machines you starred. The number next to it counts the starred machines that also match the search box and the labels you picked. While it is on, the ★ Favorites block is hidden, because the list below already is your favourites.
-- **Tags ▾** opens a menu of the labels in use (§2), each with the number of machines that carry it, and a box to search them. Tick one or more: a machine must have **every** label you ticked, so *Production* plus *db* gives the production databases, not everything that is one or the other. A machine in a PRODUCTION group counts as *Production*. **Clear** at the bottom unticks them all. The chip only appears once at least one label is in use.
+- **Labels ▾** (called *Tags* in v0.15.6 and v0.15.7) opens a menu of the labels in use (§2), each with the number of machines that carry it, and a box to search them. Tick one or more: a machine must have **every** label you ticked, so *Production* plus *db* gives the production databases, not everything that is one or the other. A machine in a PRODUCTION group counts as *Production*. **Clear** at the bottom unticks them all. The chip only appears once at least one label is in use.
 - **The sort menu** orders the machines **inside each group**: *Name (A → Z)*, *Name (Z → A)* or *Recently connected*. The order of the groups themselves stays yours. The sort is remembered on this computer; the filters are not, so the app always starts with the full list.
 
 While a filter is on, every group opens and groups with no match are hidden, the same as when you search. If nothing matches, the list says so and offers **Clear filters**.
 
 Each group is now a **card** with its colour on the left edge and behind its name. A group you marked PRODUCTION (§1) carries a red **PROD** badge next to its name, so you see it before you type a command.
 
-**Test**: open ⚙ → tick **Tunnels** on and drag it above **Host groups** → the tunnels block appears at the top with working Start/Stop; restart the app → the layout is still yours; type in the search box → every group opens; clear it → your folded groups come back folded. Star two machines and click **★** → only those two are listed and the ★ Favorites block is gone; click **All** → the full list is back. Label one machine *Staging*, open **Tags ▾** and tick it → only that machine shows; tick a second label it does not have → *No machine matches the filter*, then **Clear filters**. Pick *Recently connected* in the sort menu → the machine you opened last moves to the top of its group, and the choice survives a restart.
+**Test**: open ⚙ → tick **Tunnels** on and drag it above **Host groups** → the tunnels block appears at the top with working Start/Stop; restart the app → the layout is still yours; type in the search box → every group opens; clear it → your folded groups come back folded. Star two machines and click **★** → only those two are listed and the ★ Favorites block is gone; click **All** → the full list is back. Label one machine *Staging*, open **Labels ▾** and tick it → only that machine shows; tick a second label it does not have → *No machine matches the filter*, then **Clear filters**. Pick *Recently connected* in the sort menu → the machine you opened last moves to the top of its group, and the choice survives a restart.
 
 ---
 
@@ -1102,9 +1102,20 @@ It runs one machine at a time so you can stop as soon as something looks wrong. 
 
 Still: try it on an unimportant machine first, and keep a session open to it while you do.
 
-### 15D. What is filling the disk — `⋯` → What is filling the disk
+### 15D. Disk Analyzer — `⋯` → What is filling the disk
 
-Pick a host. The top strip lists every filesystem with how full it is (red past 90%) and how much is left — that is the question you actually have first: *which partition is running out*. Below it, the directory you're in, one row per child, with a bar sized to its share of that level. Click a row to go down, **↑** to go back up, **↻** to rescan.
+It opens as a tab (since v0.16.0 there is no popup first). Press **Choose a server**, or the server box at the top left; the scan starts at `/` as soon as you pick one. Only SSH hosts can be picked.
+
+- **Top left:** a ring with how full the filesystem holding the current directory is, plus its total, used and free space. **Top right:** every real filesystem as a card, fullest first, with the one you are in highlighted; click one to scan it. `tmpfs` and other virtual filesystems are folded behind *+N virtual filesystems*.
+- **Quick analysis:** the verdict described below, with a button for the next step. When the next step is a command, it appears under **Suggested command** with a **Copy** button.
+- **Directory map** (tile area = size) and **Directory details** (one row per child, with a bar). Click a tile or a row to go down, **↑** to go back up, **↻** or **Rescan** to read the same directory again. You can also type a path in the path box and press Enter.
+- **Large files** tab: see *Largest files* below.
+
+**Long scans.** `du` stops **on the server** after the time set under **Settings** (90 seconds by default, or 5 or 15 minutes), so a slow scan never ends in an empty timeout. When it stops early you see the subdirectories it finished, a note that the files sitting directly in the directory and the directories not reached yet are missing (so percentages only compare the rows shown), and **Measure again, up to 5 / 15 minutes**. A directory with millions of files on a cold cache is the usual case; the second run is often much faster because the cache is warm. Machines without the `timeout` command still work, but without the server-side limit.
+
+**Test:** open the tab with no server chosen (you should see the empty page with the three cards), choose a staging server and check the ring matches `df -h /`. Set **Settings → 90 seconds**, open a large directory such as `/usr` on a slow server, and check that you get partial rows and the *Measure again* buttons instead of an error.
+
+The rest of this section describes what the verdict and the lists mean.
 
 **The verdict, above the list.** A row of numbers tells you what is big; it doesn't tell you what to do. So the scan is summarised into which filesystem this directory sits on, how full that is, what share of the used space this directory accounts for, and **one sentence on the next move** — with a button that makes it:
 
@@ -1120,7 +1131,7 @@ Pick a host. The top strip lists every filesystem with how full it is (red past 
 
 The commands are **only shown, never run** by the app: they need `sudo`, and what to restart is the decision of whoever is on call.
 
-**Filesystems mounted below.** When other disks are mounted somewhere under the current directory, they get their own box above the list, fullest first; click one to scan it. The row that contains them is tagged *+1 filesystem · 495 GB*, red when one of them is nearly full. `tmpfs`, Docker `overlay` mounts, snap loop devices (always 100%) and bind mounts of the same disk are left out. Real filesystems in the top strip can be clicked too. Inode usage appears next to a filesystem once it reaches 75%.
+**Filesystems mounted below.** When other disks are mounted somewhere under the current directory, the row that contains them in *Directory details* is tagged *+1 filesystem · 495 GB* under its name, red when one of them is nearly full; the disks themselves are cards in *Filesystems*, and clicking one scans it. `tmpfs`, Docker `overlay` mounts and snap loop devices (always 100%) count as virtual and are folded away. Inode usage appears on a filesystem once it reaches 75%.
 
 **Largest files.** *Find largest files* lists the 20 biggest files of 50 MB or more anywhere under the current directory, on the same filesystem only (`find -xdev`). Each shows when it was last modified — a big file touched minutes ago is usually the one still growing. Click a row to copy its full path. It only runs when you press it, because `find` over a large disk can take a while. BusyBox `find` has no `-printf`, so on those systems the list comes back empty.
 
@@ -1224,6 +1235,41 @@ The result reads top-down, widest first:
 **Choosing the machines** (since v0.15.6). Nothing is ticked when the page opens, and **Collect** stays off until you pick at least one machine. Before, every SSH machine was ticked, so one click could scan the whole fleet. The **Choose machines ▾** button opens a picker with a **search box** (machine or group name), the machines listed under their group, and a checkbox on each group that ticks all of it (a dash means only part of the group is ticked, and each group shows `ticked/total`). The bottom line counts what you picked, with **Select all** (**Select shown** while you search, which ticks only the machines the search left) and **Select none**. The picker stays inside the window and scrolls, however many machines you have. Once you have picked, the button reads the number of machines. The card view shows **15 machines per page** (12 before), three rows of five on a wide window.
 
 **Test**: **Choose machines ▾** → the button says so and Collect is off; type part of a group name → only that group, **Select shown** → the button reads its number of machines; **Select none**, then tick two hosts → Collect → progress `1/2`, `2/2` → both rows appear; type `php` → only hosts with PHP remain; upgrade a package on one host and collect again → the changed version cell turns yellow and the tooltip shows `old → new`; Export CSV → a file with one row per host.
+
+### 15T. Infrastructure map — *All features* → 🗺️ Infrastructure map (since v0.16.0)
+
+**What it is**: your servers drawn as a diagram, with a line for every service one server uses on another, and an answer to *what breaks if this one fails*. It opens as a tab (also in `Ctrl+K`).
+
+**Where the lines come from.** Before any scan, the map already holds what the app knows: hosts and groups, SSH jump paths, tunnels, replication clusters and URL checks. **Scan N hosts** then reads the open TCP connections on each SSH host over its usual path, jump host and login script included, with `hostname -I` and `ss` (or `netstat` where `ss` is missing). The command only reads, needs no root and installs nothing; it also looks for `ss` in `/usr/sbin` and `/sbin`, because a plain SSH command on CentOS 7 does not have those folders on its PATH. Up to 4 hosts are scanned at a time; **Stop** skips the hosts not reached yet. Each line is named after the service and the number of connections, such as `MySQL ×24`. Visitors from the internet are folded into one **Internet** node, outside services are grouped by service, and SSH itself is left out.
+
+**Three views**, switched above the map:
+
+- **Matrix** (the default): servers that do the same job are grouped into clusters, Production and Staging kept apart. Rows call, columns are called, each cell counts the connections and gets darker with more. ▲ = stuck connections, ✕ = lost connection or a server that is down, ⇄ = a link between environments, such as staging using the production database. Click a cell for the server-to-server links behind it. With few clusters it shows as a **List** of cards instead; the List / Table switch keeps your choice.
+- **Clusters**: the same clusters in fixed columns (entry → apps → data → external), one line per pair. Expand a cluster to see its servers; click one to open it in *Every host*.
+- **Every host**: every server and connection. Drag nodes to arrange them (positions are kept on this computer, not synced), zoom with the wheel, pick a **Group** and switch line types on or off when it gets busy.
+
+**Fix the clusters.** Open a cluster to rename it, set its environment or column, move a server to another cluster or into a new one, or merge two. **Back to the suggestion** drops your changes. Only your changes are stored, so clusters still follow new scans.
+
+**What breaks.** A server that stops answering Monitoring outlines in orange everything that depends on it, directly or through other servers, and a banner counts them. **What if this fails** on any node, and **What if this whole cluster fails** on a cluster, show the same without anything being down; **Undo simulation** ends it. **Focus on this node** shows only one server and its neighbours one or two steps away; the impact is still worked out on the whole map.
+
+**What it warns about.**
+
+- Orange line: connection attempts nobody answers (`SYN-SENT`), or 20+ connections the other side closed that this server never finished closing (`CLOSE-WAIT`, usually a connection leak).
+- Red dashed line: a connection the server kept open scan after scan is missing from the last two scans. Connections that come and go, such as a nightly job, are never reported.
+- Dashed node in the suggestions list: a private address your servers talk to that is not in your host list. **Add as host** opens the host editor pre-filled from the server that saw it (group, jump path, user, key; never a password). A port that started listening in the last 24 hours is marked **NEW**.
+- Each of these becomes an event under the **Map** source in 🔔 Notifications, and a tray notification if OS notifications are on. Many at once are grouped into one notification.
+
+**Keeping it fresh.** **Auto rescan** reads the hosts that scanned fine every 2 minutes while the tab is visible. **Watch in background** keeps doing it while the tab is closed, but only for hosts that have Monitoring on, answer it and were scanned for the map before, two at a time, and only while the vault is unlocked. A host that needs a typed password or has an unknown host key is skipped rather than prompting you.
+
+**Traffic and sudo.** From the second scan, lines also show the data rate (`MySQL ×24 · 1.3 MB/s`), averaged between the last two scans from the byte counters of `ss`; click a line for each direction. If a machine's `ss` has no byte counters, its details panel says so. **Scan with sudo** in a host's details uses `sudo -n` to see the process names of every user. It never asks for a password: if sudo wants one, the normal scan runs and the panel tells you. Each sudo scan may add a line to the server's authentication log.
+
+**Draw what the app cannot see.** **+ Node** adds a load balancer, CDN, firewall or outside API; drag from the dot under one node to another to say *this calls that*. Drawn lines count when working out what breaks. Select a drawn line and press `Delete` to remove it.
+
+**Export SVG** saves the current view as an image: the whole host map as you arranged it, including what is off screen, or the cluster matrix / columns.
+
+**For AI and MCP.** The AI assistant and MCP clients get two read-only tools, `get_infra_map` and `impact_of`. They see only the hosts you shared and never an address: an unknown machine is `unknown-1`, an outside service `external-443`.
+
+**Test**: open the tab → the intro says the map is drawn from what the app knows, and your hosts, jump paths and tunnels are there → **Scan** two hosts where one uses the other's database → progress `1/2`, `2/2`, then a line `MySQL ×N` between them, and both land in clusters in **Matrix** → click the cell → the host-to-host link is listed → **What if this fails** on the database → the app server is outlined orange and the banner counts it → **Undo simulation** → scan the app server again a minute later → the line shows a data rate → **Export SVG** → a file that opens in a browser. On a CentOS 7 host the data rate should appear too, not *not supported*.
 
 ### 15C. Trusted fingerprints — `⋯` → Trusted fingerprints
 

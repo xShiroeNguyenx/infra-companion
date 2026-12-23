@@ -10,8 +10,98 @@ import {
   parseBigFiles,
   parseDf,
   parseDfWithInodes,
-  parseDu
+  parseDu,
+  clampDiskBudget,
+  diskScanCommand,
+  parseDiskScan,
+  withServerTimeout,
+  DEFAULT_DISK_BUDGET_SEC
 } from './diskUsage'
+
+describe('diskScanCommand — df + du trong MỘT kênh exec, du có hạn giờ ở server', () => {
+  test('df đi trước du (df nhanh, vẫn có ích khi du bị cắt), du bọc timeout + stdbuf', () => {
+    const cmd = diskScanCommand('/var', 300)
+    expect(cmd.indexOf('df -k -P')).toBeLessThan(cmd.indexOf('du -x'))
+    expect(cmd).toContain("timeout 300 stdbuf -oL du -x -k -d 1 '/var'")
+    // Có nhánh không timeout cho máy không có lệnh đó
+    expect(cmd).toContain("else du -x -k -d 1 '/var' 2>/dev/null; fi")
+  })
+
+  test('không dùng $, $(…), backtick hay heredoc (host qua login script)', () => {
+    for (const cmd of [diskScanCommand('/var'), bigFilesCommand('/var', 20, 90), withServerTimeout('du /', 90)]) {
+      expect(cmd).not.toContain('$')
+      expect(cmd).not.toContain('`')
+      expect(cmd).not.toContain('<<')
+    }
+  })
+
+  test('dò timeout bằng cách chạy thử, không bằng command -v (BusyBox cũ đòi -t N)', () => {
+    expect(withServerTimeout('du /', 90)).toContain('timeout 5 true')
+    expect(withServerTimeout('du /', 90)).not.toContain('command -v')
+  })
+
+  test('find file lớn cũng có hạn giờ, sort/head nằm NGOÀI để phần đã tìm vẫn được xếp', () => {
+    const cmd = bigFilesCommand('/var', 20, 90)
+    expect(cmd).toContain('timeout 90 stdbuf -oL find')
+    expect(cmd.endsWith('fi | sort -rn | head -n 20')).toBe(true)
+  })
+
+  test('clampDiskBudget chỉ nhận các mức có sẵn', () => {
+    expect(clampDiskBudget(300)).toBe(300)
+    expect(clampDiskBudget(12345)).toBe(DEFAULT_DISK_BUDGET_SEC)
+    expect(clampDiskBudget('900')).toBe(DEFAULT_DISK_BUDGET_SEC)
+    expect(clampDiskBudget(undefined)).toBe(DEFAULT_DISK_BUDGET_SEC)
+  })
+})
+
+describe('parseDiskScan', () => {
+  const DF = [
+    'Filesystem     1024-blocks     Used Available Capacity Mounted on',
+    '/dev/sda1        100000000 60000000  40000000      60% /',
+    '@@INFRA_DF_INODES@@',
+    'Filesystem      Inodes  IUsed   IFree IUse% Mounted on',
+    '/dev/sda1      6000000 600000 5400000   10% /'
+  ].join('\n')
+
+  test('đo xong: có dòng tổng của chính thư mục', () => {
+    const out = `${DF}\n@@INFRA_DU@@\n3000\t/var/log\n1000\t/var/lib\n5000\t/var\n`
+    const scan = parseDiskScan(out, '/var')
+    expect(scan.complete).toBe(true)
+    expect(scan.usage?.totalKb).toBe(5000)
+    expect(scan.usage?.entries.map((e) => e.name)).toEqual(['log', 'lib'])
+    expect(scan.filesystems[0]?.inodeUsePercent).toBe(10)
+  })
+
+  test('bị cắt giữa chừng: giữ các thư mục con đã đo, tổng = cộng các con, df vẫn còn', () => {
+    const out = `${DF}\n@@INFRA_DU@@\n3000\t/var/log\n1000\t/var/lib\n`
+    const scan = parseDiskScan(out, '/var/')
+    expect(scan.complete).toBe(false)
+    expect(scan.usage?.totalKb).toBe(4000)
+    expect(scan.usage?.entries[0]).toMatchObject({ name: 'log', percent: 75 })
+    expect(scan.filesystems).toHaveLength(1)
+  })
+
+  test('du không in gì: usage null nhưng df vẫn dùng được', () => {
+    const scan = parseDiskScan(`${DF}\n@@INFRA_DU@@\n`, '/var')
+    expect(scan.usage).toBeNull()
+    expect(scan.complete).toBe(false)
+    expect(scan.filesystems).toHaveLength(1)
+  })
+
+  test('ở gốc: dòng tổng là "/" chứ không phải chuỗi rỗng', () => {
+    const out = `${DF}\n@@INFRA_DU@@\n100\t/boot\n900\t/\n`
+    const scan = parseDiskScan(out, '/')
+    expect(scan.complete).toBe(true)
+    expect(scan.usage?.totalKb).toBe(900)
+  })
+
+  test('marker du nằm trong tên thư mục không làm lệch: chỉ lấy lần xuất hiện đầu', () => {
+    const out = `${DF}\n@@INFRA_DU@@\n10\t/x/@@INFRA_DU@@\n20\t/x\n`
+    const scan = parseDiskScan(out, '/x')
+    expect(scan.complete).toBe(true)
+    expect(scan.usage?.entries[0]?.name).toBe('@@INFRA_DU@@')
+  })
+})
 
 describe('duCommand', () => {
   test('có -x (không vượt filesystem), -k (ép KB), -d 1 (một cấp)', () => {

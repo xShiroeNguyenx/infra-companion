@@ -567,18 +567,24 @@ export type { CopyIdOutcome } from './keys/authorizedKeys'
 // F36 / F37 — chẩn đoán đọc-thuần trên host: đĩa đầy ở đâu, máy nào cần vá gì.
 export {
   BIG_FILE_MIN_KB,
+  DEFAULT_DISK_BUDGET_SEC,
+  DISK_BUDGETS_SEC,
   bigFilesCommand,
+  clampDiskBudget,
   dfCommand,
   dfWithInodesCommand,
+  diskScanCommand,
   duCommand,
   formatKb,
   parentPath,
   parseBigFiles,
   parseDf,
   parseDfWithInodes,
-  parseDu
+  parseDiskScan,
+  parseDu,
+  withServerTimeout
 } from './diag/diskUsage'
-export type { BigFile, DiskEntry, DiskUsage, Filesystem } from './diag/diskUsage'
+export type { BigFile, DiskEntry, DiskScan, DiskUsage, Filesystem } from './diag/diskUsage'
 export {
   detectManagerCommand,
   parseManager,

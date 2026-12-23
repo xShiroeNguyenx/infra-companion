@@ -7,7 +7,7 @@ import { ServicesPage } from './ServicesPage'
 import { TunnelsModal } from './TunnelsModal'
 import { CronModal } from './CronModal'
 import { KeyRotatePage } from './keyRotate/KeyRotatePage'
-import { DiskUsageModal } from './DiskUsageModal'
+import { DiskAnalyzerPage } from './disk/DiskAnalyzerPage'
 import { PackageUpdatesView } from './PackageUpdatesModal'
 import { KnownHostsModal } from './KnownHostsModal'
 import { NotificationsModal } from './NotificationsModal'
@@ -41,7 +41,9 @@ import type { ToolTabKind } from '../stores/tabs'
  * Ẩn bằng `hidden` khi tab không active (khuôn của các tab view khác) — KHÔNG unmount, để phiên
  * chẩn đoán AI đang chạy hoặc bộ lọc tiến trình không mất khi user nhảy sang tab khác.
  */
-const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; render: (active: boolean) => ReactNode }>> = {
+const TOOLS: Partial<
+  Record<ToolTabKind, { icon: string; titleKey: I18nKey; bare?: boolean; render: (active: boolean) => ReactNode }>
+> = {
   tunnels: { icon: '🔀', titleKey: 'tunnel.title', render: () => <TunnelsModal embedded /> },
   processes: { icon: '📃', titleKey: 'procs.title', render: (active) => <ProcessesPage active={active} /> },
   services: { icon: '🧰', titleKey: 'svc.title', render: (active) => <ServicesPage active={active} /> },
@@ -50,7 +52,8 @@ const TOOLS: Partial<Record<ToolTabKind, { icon: string; titleKey: I18nKey; rend
   help: { icon: '❓', titleKey: 'help.title', render: () => <HelpModal embedded /> },
   cron: { icon: '⏰', titleKey: 'cron.title', render: () => <CronModal embedded /> },
   'key-rotate': { icon: '♻️', titleKey: 'rotate.title', render: () => <KeyRotatePage /> },
-  'disk-usage': { icon: '💾', titleKey: 'disk.title', render: () => <DiskUsageModal host={null} embedded /> },
+  // Trang có đầu trang riêng (icon + tiêu đề + phụ đề) → không vẽ thanh tiêu đề chung
+  'disk-usage': { icon: '💾', titleKey: 'disk.title', bare: true, render: () => <DiskAnalyzerPage /> },
   'pkg-updates': { icon: '📦', titleKey: 'pkg.title', render: () => <PackageUpdatesView /> },
   'known-hosts': { icon: '🔏', titleKey: 'knownHosts.title', render: () => <KnownHostsModal embedded /> },
   notifications: { icon: '🔔', titleKey: 'events.title', render: () => <NotificationsModal embedded /> },
@@ -82,11 +85,13 @@ export function ToolTabView({ kind, active }: { kind: ToolTabKind; active: boole
   if (!tool) return null
   return (
     <div className={`bg-app absolute inset-0 flex flex-col ${active ? '' : 'hidden'}`}>
-      <div className="border-edge bg-panel flex shrink-0 items-center gap-2 border-b px-4 py-2">
-        <span className="text-content text-sm font-medium">
-          {tool.icon} {t(tool.titleKey)}
-        </span>
-      </div>
+      {!tool.bare && (
+        <div className="border-edge bg-panel flex shrink-0 items-center gap-2 border-b px-4 py-2">
+          <span className="text-content text-sm font-medium">
+            {tool.icon} {t(tool.titleKey)}
+          </span>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col">{tool.render(active)}</div>
     </div>
   )

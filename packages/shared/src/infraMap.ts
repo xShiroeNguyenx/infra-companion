@@ -115,7 +115,7 @@ export interface HostScanDto {
  * công cụ AI/MCP, quét nền, bộ lọc nguồn "Sơ đồ" trong thông báo); `pnpm dev` vẫn thấy để thử tiếp.
  * Bật lên: đổi thành `true` + đưa ghi chú phát hành soạn sẵn ở docs/infra-map.md vào CHANGELOG.
  */
-export const INFRA_MAP_RELEASED = false
+export const INFRA_MAP_RELEASED = true
 
 /** Mở tab: mọi lần quét đã lưu + cấu hình sơ đồ. */
 export interface InfraMapListDto {

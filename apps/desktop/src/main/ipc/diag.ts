@@ -7,18 +7,17 @@ import {
   detectManagerCommand,
   BIG_FILE_MIN_KB,
   bigFilesCommand,
-  dfWithInodesCommand,
-  duCommand,
+  clampDiskBudget,
+  diskScanCommand,
   execOnce,
   parseBigFiles,
-  parseDfWithInodes,
+  parseDiskScan,
   parseCveDescriptions,
   parseInstalledVersions,
   parseOsName,
   parseSecurityInfo,
   parseVulns,
   securityListCommand,
-  parseDu,
   parseManager,
   parseUpdates,
   readCrontabCommand,
@@ -45,8 +44,11 @@ import {
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { getVault, touchActivity } from './vault'
 
-/** `du` trên cây lớn có thể lâu — nới hơn 30s mặc định của các lệnh chẩn đoán khác. */
-const DU_TIMEOUT_MS = 120_000
+/**
+ * App chờ thêm bao lâu sau ngân sách của `du`/`find` (lệnh tự dừng ở server). Khoảng này dành
+ * cho đăng nhập qua gate + login script và `df`; nếu app cắt trước server thì mất hết output.
+ */
+const DISK_GRACE_MS = 60_000
 /** Dò package manager + đọc/ghi crontab: đều là lệnh nhanh, không cần nới. */
 const PKG_TIMEOUT_MS = 60_000
 /**
@@ -89,36 +91,56 @@ export function registerDiagIpc(): void {
     }
   }
 
-  ipcMain.handle(IPC.DIAG_DISK, async (event, hostId: string, path: string): Promise<DiskUsageResultDto> => {
-    touchActivity()
-    try {
-      const [du, df] = await Promise.all([
-        run(event, hostId, duCommand(path), DU_TIMEOUT_MS),
-        run(event, hostId, dfWithInodesCommand(), DU_TIMEOUT_MS)
-      ])
-      if (!du.ok) {
-        return { ok: false, usage: null, filesystems: [], error: du.error ?? `Không đọc được ${path}` }
+  ipcMain.handle(
+    IPC.DIAG_DISK,
+    async (event, hostId: string, path: string, budget?: number): Promise<DiskUsageResultDto> => {
+      touchActivity()
+      const budgetSec = clampDiskBudget(budget)
+      try {
+        const started = Date.now()
+        // MỘT kênh exec cho cả df và du; du tự dừng ở server sau `budgetSec`, app chờ thêm một
+        // khoảng cho đăng nhập (gate + login script) để không cắt trước server.
+        const res = await run(event, hostId, diskScanCommand(path, budgetSec), budgetSec * 1000 + DISK_GRACE_MS)
+        if (!res.stdout.trim()) {
+          return { ok: false, usage: null, filesystems: [], budgetSec, error: res.error ?? `Không đọc được ${path}` }
+        }
+        const scan = parseDiskScan(res.stdout, path)
+        // Thiếu dòng tổng mà đã chạy hết ngân sách = bị cắt; chưa hết giờ mà vẫn thiếu = du không
+        // đọc được thư mục (không tồn tại, không đủ quyền)
+        const timedOut = !scan.complete && Date.now() - started >= budgetSec * 1000
+        if (scan.usage === null && !timedOut) {
+          return { ok: false, usage: null, filesystems: scan.filesystems, budgetSec, error: res.error || `Không đọc được ${path}` }
+        }
+        return {
+          ok: true,
+          usage: scan.usage ?? { path: path.replace(/\/+$/, '') || '/', totalKb: 0, entries: [] },
+          filesystems: scan.filesystems,
+          partial: !scan.complete,
+          budgetSec
+        }
+      } catch (error) {
+        return { ok: false, usage: null, filesystems: [], budgetSec, error: error instanceof Error ? error.message : String(error) }
       }
-      return {
-        ok: true,
-        usage: parseDu(du.stdout, path),
-        filesystems: df.ok ? parseDfWithInodes(df.stdout) : []
-      }
-    } catch (error) {
-      return { ok: false, usage: null, filesystems: [], error: error instanceof Error ? error.message : String(error) }
     }
-  })
+  )
 
-  ipcMain.handle(IPC.DIAG_DISK_FILES, async (event, hostId: string, path: string): Promise<DiskFilesResultDto> => {
+  ipcMain.handle(IPC.DIAG_DISK_FILES, async (event, hostId: string, path: string, budget?: number): Promise<DiskFilesResultDto> => {
     touchActivity()
+    const budgetSec = clampDiskBudget(budget)
     try {
-      const res = await run(event, hostId, bigFilesCommand(path), DU_TIMEOUT_MS)
+      const started = Date.now()
+      const res = await run(event, hostId, bigFilesCommand(path, 20, budgetSec), budgetSec * 1000 + DISK_GRACE_MS)
       // stdout rỗng là HỢP LỆ (không có file nào vượt ngưỡng) — chỉ hỏng khi kênh exec hỏng.
       // `run` coi rỗng là !ok nên phải tự phân biệt ở đây.
       if (!res.ok && res.error) {
         return { ok: false, files: [], minKb: BIG_FILE_MIN_KB, error: res.error }
       }
-      return { ok: true, files: parseBigFiles(res.stdout, path), minKb: BIG_FILE_MIN_KB }
+      return {
+        ok: true,
+        files: parseBigFiles(res.stdout, path),
+        minKb: BIG_FILE_MIN_KB,
+        partial: Date.now() - started >= budgetSec * 1000
+      }
     } catch (error) {
       return {
         ok: false,

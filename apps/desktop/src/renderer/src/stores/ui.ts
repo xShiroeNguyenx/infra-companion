@@ -16,7 +16,6 @@ export type AppModal =
   | 'do-import'
   | 'known-hosts'
   | 'cron'
-  | 'disk-usage'
   | 'tunnels'
   | 'keys'
   | 'net'

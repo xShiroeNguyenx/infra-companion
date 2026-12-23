@@ -42,7 +42,6 @@ import { SyncModal } from './components/SyncModal'
 import { ExportHostsModal } from './components/ExportHostsModal'
 import { CloudImportModal } from './components/CloudImportModal'
 import { KnownHostsModal } from './components/KnownHostsModal'
-import { DiskUsageModal } from './components/DiskUsageModal'
 import { CronModal } from './components/CronModal'
 import { AiDockHost } from './components/AiDock'
 import { ReloadGuardModal } from './components/ReloadGuardModal'
@@ -616,7 +615,7 @@ export default function App() {
     { id: 'export-hosts', label: t('menu.export'), run: () => setModal('export-hosts') },
     { id: 'do-import', label: t('menu.doImport'), run: () => setModal('do-import') },
     { id: 'known-hosts', label: t('menu.knownHosts'), run: () => setModal('known-hosts') },
-    { id: 'disk-usage', label: t('menu.diskUsage'), run: () => setModal('disk-usage') },
+    { id: 'disk-usage', label: t('menu.diskUsage'), run: () => useTabsStore.getState().openToolTab('disk-usage') },
     { id: 'cron', label: t('menu.cron'), run: () => setModal('cron') },
     { id: 'key-rotate', label: t('menu.keyRotate'), run: () => useTabsStore.getState().openToolTab('key-rotate') },
     { id: 'pkg-updates', label: t('menu.pkgUpdates'), run: () => useTabsStore.getState().openToolTab('pkg-updates') },
@@ -840,7 +839,6 @@ export default function App() {
       {modal === 'export-hosts' && <ExportHostsModal onClose={() => setModal(null)} />}
       {modal === 'do-import' && <CloudImportModal onClose={() => setModal(null)} />}
       {modal === 'known-hosts' && <KnownHostsModal onClose={() => setModal(null)} />}
-      {modal === 'disk-usage' && <DiskUsageModal host={null} onClose={() => setModal(null)} />}
       {modal === 'cron' && <CronModal onClose={() => setModal(null)} />}
       {modal === 'recordings' && <RecordingsModal onClose={() => setModal(null)} />}
       {modal === 'settings' && <SettingsModal onClose={() => setModal(null)} />}

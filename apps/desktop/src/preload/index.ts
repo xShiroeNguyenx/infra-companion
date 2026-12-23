@@ -276,8 +276,8 @@ const api: InfraApi = {
     onEvent: (cb) => subscribe<LogTailEvent>(IPC.LOG_TAIL_EVENT, cb)
   },
   diag: {
-    disk: (hostId, path) => ipcRenderer.invoke(IPC.DIAG_DISK, hostId, path),
-    diskFiles: (hostId, path) => ipcRenderer.invoke(IPC.DIAG_DISK_FILES, hostId, path),
+    disk: (hostId, path, budgetSec) => ipcRenderer.invoke(IPC.DIAG_DISK, hostId, path, budgetSec),
+    diskFiles: (hostId, path, budgetSec) => ipcRenderer.invoke(IPC.DIAG_DISK_FILES, hostId, path, budgetSec),
     updates: (hostId) => ipcRenderer.invoke(IPC.DIAG_UPDATES, hostId),
     cveInfo: (hostId, manager) => ipcRenderer.invoke(IPC.DIAG_CVE_INFO, hostId, manager),
     patchScanSave: (results, labelOf) => ipcRenderer.invoke(IPC.PATCH_SCAN_SAVE, results, labelOf),

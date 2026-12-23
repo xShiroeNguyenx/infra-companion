@@ -100,6 +100,92 @@ export function parseDfWithInodes(stdout: string): Filesystem[] {
   })
 }
 
+/**
+ * Ngân sách thời gian (giây) cho phần `du`, do user chọn. Mặc định đủ cho hầu hết thư mục; hai
+ * mức sau dành cho gốc phân vùng nhiều triệu file lúc cache inode còn nguội.
+ */
+export const DISK_BUDGETS_SEC = [90, 300, 900] as const
+export const DEFAULT_DISK_BUDGET_SEC = 90
+
+/** Kẹp về một mức hợp lệ, để IPC không nhận số tuỳ ý từ renderer. */
+export function clampDiskBudget(sec: unknown): number {
+  return typeof sec === 'number' && (DISK_BUDGETS_SEC as readonly number[]).includes(sec) ? sec : DEFAULT_DISK_BUDGET_SEC
+}
+
+/**
+ * Bọc `cmd` bằng `timeout` phía server nếu máy có, kèm `stdbuf -oL` nếu có.
+ *
+ * Vì sao phải dừng ở SERVER chứ không chỉ ở app: khi app hết giờ, kênh exec bị đóng và mọi thứ
+ * đã in ra mất sạch, còn `du` thì có thể vẫn chạy tiếp trên máy. Dừng ở server thì lệnh kết
+ * thúc gọn và phần đã đo vẫn về tới app.
+ *
+ * `stdbuf -oL`: stdout của `du` đi vào pipe nên bị đệm theo khối 4 KB — `du -d 1` vài chục dòng
+ * nằm trọn trong bộ đệm, bị giết là mất hết. Đệm theo dòng thì mỗi thư mục con đo xong là về ngay.
+ *
+ * Thử bằng `timeout 5 true` chứ không `command -v`: `timeout` của BusyBox cũ đòi `-t N`, có lệnh
+ * mà sai cú pháp thì `du` không chạy luôn. Không dùng `$?`/`$(...)` (host qua login script).
+ */
+export function withServerTimeout(cmd: string, budgetSec: number): string {
+  const s = Math.max(1, Math.round(budgetSec))
+  return (
+    `if timeout 5 stdbuf -oL true >/dev/null 2>&1; then timeout ${s} stdbuf -oL ${cmd}; ` +
+    `elif timeout 5 true >/dev/null 2>&1; then timeout ${s} ${cmd}; ` +
+    `else ${cmd}; fi`
+  )
+}
+
+/** Ranh giới phần `df` và phần `du` trong output của `diskScanCommand`. */
+const DU_MARKER = '@@INFRA_DU@@'
+
+/**
+ * `df` (dung lượng + inode) rồi `du` một cấp, trong MỘT kênh exec.
+ *
+ * Bản cũ chạy hai lệnh song song = hai kết nối SSH (qua gate + login script là hai lần đăng
+ * nhập), và khi `du` hết giờ thì bỏ luôn cả `df` đã có. `df` đi TRƯỚC vì nó nhanh và luôn có ích
+ * kể cả khi `du` bị cắt.
+ */
+export function diskScanCommand(path: string, budgetSec: number = DEFAULT_DISK_BUDGET_SEC): string {
+  return `${dfWithInodesCommand()}; echo ${DU_MARKER}; ${withServerTimeout(duCommand(path), budgetSec)}`
+}
+
+export interface DiskScan {
+  filesystems: Filesystem[]
+  /** null khi `du` không in ra dòng nào. */
+  usage: DiskUsage | null
+  /**
+   * `du` in được dòng tổng của chính thư mục = đo xong. false = bị dừng giữa chừng: `totalKb` khi
+   * đó là tổng các thư mục con ĐÃ đo xong (thiếu file rời và các thư mục chưa tới lượt).
+   */
+  complete: boolean
+}
+
+/** Parse output của `diskScanCommand`. */
+export function parseDiskScan(stdout: string, path: string): DiskScan {
+  const idx = stdout.indexOf(DU_MARKER)
+  const dfPart = idx >= 0 ? stdout.slice(0, idx) : stdout
+  const duPart = idx >= 0 ? stdout.slice(idx + DU_MARKER.length) : ''
+  const filesystems = parseDfWithInodes(dfPart)
+  const self = path.replace(/\/+$/, '') || '/'
+  const hasSelf = duPart.split('\n').some((line) => {
+    const m = line.match(/^\d+\s+(.+)$/)
+    return m !== null && (m[1]!.replace(/\/+$/, '') || '/') === self
+  })
+  const parsed = parseDu(duPart, path)
+  if (hasSelf) return { filesystems, usage: parsed, complete: true }
+  if (parsed.entries.length === 0) return { filesystems, usage: null, complete: false }
+  // Thiếu dòng tổng → lấy tổng các con đã đo làm mẫu số, để thanh % vẫn so được với nhau
+  const sum = parsed.entries.reduce((n, e) => n + e.sizeKb, 0)
+  return {
+    filesystems,
+    complete: false,
+    usage: {
+      path: parsed.path,
+      totalKb: sum,
+      entries: parsed.entries.map((e) => ({ ...e, percent: sum > 0 ? Math.round((e.sizeKb / sum) * 1000) / 10 : 0 }))
+    }
+  }
+}
+
 /** Ngưỡng "file lớn" khi liệt kê — dưới mức này thì không phải thứ làm đầy đĩa. */
 export const BIG_FILE_MIN_KB = 50 * 1024
 
@@ -111,8 +197,11 @@ export const BIG_FILE_MIN_KB = 50 * 1024
  * triệu dòng. `%T@` (mtime) để thấy file nào còn đang lớn lên. `-printf` là của GNU find —
  * BusyBox không có, khi đó output rỗng và UI nói rõ khả năng đó.
  */
-export function bigFilesCommand(path: string, limit = 20): string {
-  return `find ${shq(path)} -xdev -type f -size +${BIG_FILE_MIN_KB}k -printf '%k %T@ %p\\n' 2>/dev/null | sort -rn | head -n ${limit}`
+export function bigFilesCommand(path: string, limit = 20, budgetSec?: number): string {
+  const find = `find ${shq(path)} -xdev -type f -size +${BIG_FILE_MIN_KB}k -printf '%k %T@ %p\\n' 2>/dev/null`
+  // Có ngân sách thì dừng `find` ở server: phần đã tìm thấy vẫn được xếp và trả về
+  const body = budgetSec === undefined ? find : withServerTimeout(find, budgetSec)
+  return `${body} | sort -rn | head -n ${limit}`
 }
 
 export interface BigFile {

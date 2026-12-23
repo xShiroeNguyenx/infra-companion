@@ -30,9 +30,17 @@ export const CONN_SCAN_WEB_TOP = 60
 export const CONN_SCAN_MAX_BYTES = 1_500_000
 
 export const CONN_SCAN_TI_MAX_LINES = 9000
-const SS_P = '(ss -tanp 2>/dev/null || netstat -tan 2>/dev/null)'
-const SS_P_ROOT = '(sudo -n ss -tanp 2>/dev/null && echo ROOT-OK || ss -tanp 2>/dev/null || netstat -tan 2>/dev/null)'
-const SS = '(ss -tan 2>/dev/null || netstat -tan 2>/dev/null)'
+/**
+ * `ss` thử theo PATH rồi tới ĐƯỜNG DẪN TUYỆT ĐỐI: kênh exec không phải login shell, nên user thường
+ * trên CentOS 7 có PATH chỉ `/usr/local/bin:/usr/bin` trong khi `ss` nằm ở `/usr/sbin`. Thiếu bước
+ * này thì quét lặng lẽ rơi về `netstat` (mất tên tiến trình) và khúc lưu lượng rỗng ("không hỗ trợ")
+ * dù máy có `ss`. Cùng cách với `detectManagerCommand` (diag/packageUpdates.ts).
+ */
+const ssAny = (args: string): string => `ss ${args} 2>/dev/null || /usr/sbin/ss ${args} 2>/dev/null || /sbin/ss ${args} 2>/dev/null`
+const SS_P = `(${ssAny('-tanp')} || netstat -tan 2>/dev/null)`
+/** `sudo` dùng `secure_path` riêng (có /usr/sbin) nên `sudo -n ss` không cần đường dẫn tuyệt đối. */
+const SS_P_ROOT = `(sudo -n ss -tanp 2>/dev/null && echo ROOT-OK || ${ssAny('-tanp')} || netstat -tan 2>/dev/null)`
+const SS = `(${ssAny('-tan')} || netstat -tan 2>/dev/null)`
 /** Dòng có cổng local 80/443 và đầu kia có cổng số = kết nối VÀO web (dòng LISTEN có đầu kia `*:*`). */
 const WEB_IN = '"[^ ]:(80|443) [^ ]*:[0-9]"'
 /** Cổng KHÁC 80 và 443 (ERE không có lookahead nên liệt kê theo số chữ số). */
@@ -54,7 +62,7 @@ export function connScanCommand(opts: { root?: boolean } = {}): string {
     'echo @@webtotal',
     `${SS} | tr -s " " | grep -E "ESTAB" | grep -c -E ${WEB_IN}`,
     'echo @@ti',
-    `ss -tin state established 2>/dev/null | tr -s " " | grep -E -A1 ${TI_SOCKET_NOT_WEB} | grep -o -E ${TI_KEEP} | head -n ${CONN_SCAN_TI_MAX_LINES}`,
+    `(${ssAny('-tin state established')}) | tr -s " " | grep -E -A1 ${TI_SOCKET_NOT_WEB} | grep -o -E ${TI_KEEP} | head -n ${CONN_SCAN_TI_MAX_LINES}`,
     'echo @@end'
   ].join('; ')
 }
