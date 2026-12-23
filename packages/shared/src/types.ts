@@ -2587,6 +2587,11 @@ export interface InfraApi {
      */
     onThemeResetRequested(cb: () => void): () => void
     /**
+     * User bấm ⭐ một tunnel trên menu khay: renderer đổi ghim của tunnel đó (danh sách ghim nằm ở
+     * localStorage của renderer). Trả về hàm unsubscribe.
+     */
+    onTrayPinToggle(cb: (ruleId: string) => void): () => void
+    /**
      * User vừa bấm Ctrl+R / F5. Phím đã bị chặn ở main; renderer hỏi lại rồi quyết định.
      *
      * Nạp lại đóng sạch mọi tab terminal đang mở — mất phiên SSH và lệnh đang chạy dở, không
@@ -3028,6 +3033,8 @@ export interface InfraApi {
     list(): Promise<InfraMapListDto>
     /** Quét các host (tối đa 4 cùng lúc; host đang quét dở bị bỏ qua); tiến độ qua onProgress. */
     scan(hostIds: string[]): Promise<HostScanDto[]>
+    /** Dừng lượt quét bấm tay đang chạy: máy chưa tới lượt thì bỏ qua, máy đang quét dở thì thôi không chờ nữa. */
+    cancelScan(): Promise<void>
     saveConfig(config: InfraMapConfigDto): Promise<InfraMapConfigDto>
     /** Tiến độ + kết quả từng host — cả lượt bấm tay lẫn quét nền (`background: true`). */
     onProgress(cb: (p: InfraMapScanProgressDto) => void): () => void
@@ -3223,6 +3230,8 @@ export interface InfraApi {
     remove(id: string): Promise<boolean>
     read(id: string): Promise<import('./vrm').VrmReadResult>
     getSettings(): Promise<import('./vrm').VrmSettingsDto>
+    /** Con trỏ đang ở đâu trong trang (px CSS); null = ngoài cửa sổ. Dùng khi con trỏ nằm trên iframe, nơi trang không nhận pointermove. */
+    cursor(): Promise<{ x: number; y: number } | null>
     setSettings(patch: Partial<import('./vrm').VrmSettingsDto>): Promise<import('./vrm').VrmSettingsDto>
     /** Chọn file `.vrma` và trả luôn bytes — file animation nhỏ nên không cần tách 2 lượt. */
     pickAnimation(): Promise<import('./vrm').VrmAnimationPickResult>

@@ -5,6 +5,7 @@ import {
   applyHostTagChange,
   detectEnv,
   filterHosts,
+  hostHasAllTags,
   hostHasTag,
   hostTagCounts,
   hostTagInfo,
@@ -97,6 +98,11 @@ describe('hiện và đếm nhãn', () => {
   test('lọc theo nhãn gồm cả host kế thừa từ nhóm', () => {
     expect(hostHasTag({ groupId: 'g-db' }, groups, 'production')).toBe(true)
     expect(hostHasTag({ groupId: null, tags: ['Web'] }, groups, 'web')).toBe(true)
+    // Lọc nhiều nhãn: phải có TẤT CẢ; hoa thường không quan trọng; nhãn kế thừa từ nhóm production vẫn tính
+    expect(hostHasAllTags({ groupId: null, tags: ['Web', 'db'] }, groups, ['web', 'DB'])).toBe(true)
+    expect(hostHasAllTags({ groupId: null, tags: ['Web'] }, groups, ['web', 'db'])).toBe(false)
+    expect(hostHasAllTags({ groupId: 'g-db', tags: ['db'] }, groups, ['production', 'db'])).toBe(true)
+    expect(hostHasAllTags({ groupId: null }, groups, [])).toBe(true)
     expect(hostHasTag({ groupId: null, tags: ['web'] }, groups, 'production')).toBe(false)
   })
 

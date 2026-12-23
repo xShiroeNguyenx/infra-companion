@@ -28,7 +28,17 @@ const STRINGS = {
     noticeUnpin: 'Bỏ ghim',
     noticeClose: 'Đóng',
     noticeOpen: 'Bấm để mở lại cửa sổ',
-    defaultTheme: 'Dùng theme mặc định'
+    defaultTheme: 'Dùng theme mặc định',
+    startAll: 'Khởi động tất cả',
+    stopAllShort: 'Dừng tất cả',
+    restartAll: 'Khởi động lại tất cả',
+    search: 'Tìm tunnel…',
+    noMatch: 'Không có tunnel nào khớp',
+    pin: 'Ghim lên khay',
+    unpin: 'Bỏ ghim khỏi khay',
+    clickStart: 'Bấm để bật',
+    clickStop: 'Bấm để dừng',
+    connecting: 'Đang nối…'
   },
   en: {
     open: 'Open Infra Companion',
@@ -49,7 +59,17 @@ const STRINGS = {
     noticeUnpin: 'Unpin',
     noticeClose: 'Close',
     noticeOpen: 'Click to reopen the window',
-    defaultTheme: 'Use the default theme'
+    defaultTheme: 'Use the default theme',
+    startAll: 'Start all',
+    stopAllShort: 'Stop all',
+    restartAll: 'Restart all',
+    search: 'Search tunnels…',
+    noMatch: 'No matching tunnel',
+    pin: 'Pin to the tray',
+    unpin: 'Unpin from the tray',
+    clickStart: 'Click to start',
+    clickStop: 'Click to stop',
+    connecting: 'Connecting…'
   },
   ja: {
     open: 'Infra Companion を開く',
@@ -70,7 +90,17 @@ const STRINGS = {
     noticeUnpin: 'ピン留めを解除',
     noticeClose: '閉じる',
     noticeOpen: 'クリックでウィンドウを再表示',
-    defaultTheme: 'デフォルトのテーマに戻す'
+    defaultTheme: 'デフォルトのテーマに戻す',
+    startAll: 'すべて開始',
+    stopAllShort: 'すべて停止',
+    restartAll: 'すべて再起動',
+    search: 'トンネルを検索…',
+    noMatch: '一致するトンネルはありません',
+    pin: 'トレイにピン留め',
+    unpin: 'トレイのピン留めを解除',
+    clickStart: 'クリックで開始',
+    clickStop: 'クリックで停止',
+    connecting: '接続中…'
   }
 } as const
 

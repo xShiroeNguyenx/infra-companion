@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   INV_WARN,
   VERSION_KEYS,
@@ -22,6 +22,7 @@ import {
   type InvStatus,
   type InventoryRowDto
 } from '@infra/shared'
+import { MultiHostPicker } from './MultiHostPicker'
 import { useDataStore } from '../stores/data'
 import { useInventoryStore } from '../stores/inventory'
 import { useMonitorStore } from '../stores/monitor'
@@ -34,7 +35,7 @@ import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 
 const LOCALES = { vi: 'vi-VN', en: 'en-US', ja: 'ja-JP' } as const
-const PAGE_SIZE = 12
+const PAGE_SIZE = 15
 /** Trạng thái "Thu x phút trước" và độ cũ của số Monitoring tính lại theo nhịp này. */
 const TICK_MS = 30_000
 const LS_VIEW = 'inv.view'
@@ -124,27 +125,11 @@ export function InventoryPage({ active = true }: { active?: boolean }) {
   const [selId, setSelId] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const [pickerOpen, setPickerOpen] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
-  /** Host đã từng đi qua bước tick-mặc-định — chỉ host MỚI xuất hiện mới được tự tick, còn user bỏ tick thì giữ nguyên. */
-  const seenRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     if (!loaded) void load()
   }, [loaded, load])
-
-  // Mặc định tick MỌI host SSH lần đầu thấy; host thêm sau cũng tự vào danh sách. Host user đã
-  // bỏ tick KHÔNG bị tick lại — đó là việc của user, không phải của effect.
-  useEffect(() => {
-    const fresh = hosts.filter((h) => !seenRef.current.has(h.id))
-    if (fresh.length === 0) return
-    for (const h of fresh) seenRef.current.add(h.id)
-    setPicked((prev) => {
-      const next = new Set(prev)
-      for (const h of fresh) next.add(h.id)
-      return next
-    })
-  }, [hosts])
 
   // Tab ẩn thì không cần nhịp: "Thu x phút trước" chỉ cần đúng lúc đang nhìn
   useEffect(() => {
@@ -353,41 +338,7 @@ export function InventoryPage({ active = true }: { active?: boolean }) {
           </button>
         ))}
       </div>
-      <div className="relative">
-        <Button type="button" className="!px-2 !py-1 !text-xs" onClick={() => setPickerOpen((v) => !v)} disabled={busy}>
-          {t('inv.hostsPicked', { n: pickedIds.length })} ▾
-        </Button>
-        {pickerOpen && (
-          <div className="ui-menu border-edge bg-elevated absolute top-full right-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded border p-1 shadow-xl">
-            {hosts.map((h) => (
-              <label key={h.id} className="hover:bg-hover flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs">
-                <input
-                  type="checkbox"
-                  checked={picked.has(h.id)}
-                  onChange={() =>
-                    setPicked((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(h.id)) next.delete(h.id)
-                      else next.add(h.id)
-                      return next
-                    })
-                  }
-                  className="accent-accent"
-                />
-                <span className="text-content min-w-0 flex-1 truncate">{h.label}</span>
-              </label>
-            ))}
-            <div className="border-edge mt-1 flex justify-between border-t px-1 pt-1 text-[11px]">
-              <button type="button" className="text-accent hover:text-content" onClick={() => setPicked(new Set(hosts.map((h) => h.id)))}>
-                {t('clientImport.selectAll')}
-              </button>
-              <button type="button" className="text-subtle hover:text-content" onClick={() => setPicked(new Set())}>
-                {t('clientImport.selectNone')}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <MultiHostPicker hosts={hosts} groups={groups} picked={picked} onChange={setPicked} disabled={busy} />
       <Button variant="primary" className="!py-1 !text-xs" disabled={busy || pickedIds.length === 0} onClick={() => void collect(pickedIds)}>
         {progress ? t('inv.collecting', { done: progress.done, total: progress.total }) : `▶ ${t('inv.collect')}`}
       </Button>

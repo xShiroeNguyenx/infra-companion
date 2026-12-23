@@ -63,7 +63,7 @@ export function connScale(conns: number, max: number): number {
 
 /** Nền ô: một màu (màu nhấn) từ nhạt tới đậm, trộn trên nền panel — không dùng accent-soft (màu nhấn tự chọn làm nó đặc). */
 export function cellBackground(conns: number, max: number): string {
-  const pct = conns > 0 ? Math.round(10 + 34 * connScale(conns, max)) : 6
+  const pct = conns > 0 ? Math.round(14 + 46 * connScale(conns, max)) : 6
   return `color-mix(in srgb, var(--c-accent) ${pct}%, var(--c-panel))`
 }
 

@@ -20,7 +20,7 @@ let current: BrowserWindow | null = null
 let iconCache: string | null = null
 
 /** Icon app thu về 64px rồi mới nhúng: file gốc 1024px ~1 MB, nhúng nguyên thì trang nặng vô ích. */
-function appIconDataUrl(): string {
+export function appIconDataUrl(): string {
   if (iconCache !== null) return iconCache
   const file = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(__dirname, '../../build/icon.png')
   const img = nativeImage.createFromPath(file)

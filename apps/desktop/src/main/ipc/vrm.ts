@@ -4,11 +4,12 @@ import { open, readdir, readFile, rm, rename, stat, mkdir, writeFile } from 'nod
 import { basename, isAbsolute, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron'
 import { VRM_PROBE_BYTES, probeVrm } from '@infra/core'
 import {
   cleanFolderMotions,
   cleanMiniSize,
+  cursorToClient,
   cleanPos,
   DEFAULT_VRM_FOLDER_MOTIONS,
   DEFAULT_VRM_SETTINGS,
@@ -776,6 +777,11 @@ export function registerVrmIpc(): () => void {
   )
 
   ipcMain.handle(IPC.VRM_GET_SETTINGS, (): Promise<VrmSettingsDto> => readSettings())
+  ipcMain.handle(IPC.VRM_CURSOR, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null
+    return cursorToClient(screen.getCursorScreenPoint(), win.getContentBounds(), event.sender.getZoomFactor())
+  })
 
   ipcMain.handle(IPC.VRM_SET_SETTINGS, async (_e, patch: Partial<VrmSettingsDto>): Promise<VrmSettingsDto> => {
     const next: VrmSettingsDto = { ...(await readSettings()), ...patch }

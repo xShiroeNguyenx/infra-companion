@@ -763,7 +763,6 @@ export function VrmSpeechBubble({
   text,
   severity,
   anchor,
-  opaque,
   tone: toneKind,
   actions,
   onHover
@@ -784,62 +783,67 @@ export function VrmSpeechBubble({
   readonly opaque?: boolean
 }) {
   // Kẹp trong cửa sổ: nhân vật đứng sát mép phải nên bong bóng căn giữa theo khung sẽ tràn ra
-  const W = actions?.length ? 240 : 220
-  const left = Math.min(Math.max(8, anchor.left + anchor.width / 2 - W / 2), Math.max(8, window.innerWidth - W - 8))
-  /**
-   * Đáy bong bóng đặt sát đỉnh đầu theo chiều cao ĐO ĐƯỢC. Bản cũ trừ cứng 56px (vừa một bong bóng
-   * hai dòng); có hàng nút thì bong bóng cao gần gấp đôi và đè lên mặt nhân vật.
-   */
+  // Khung ảnh cắt 9 mảnh: ở tỉ lệ 0,13 nó tự nhiên rộng ~282px, vừa cửa sổ nhân vật (300px)
+  const W = 284
+  // Mũi nhọn của khung nằm ở ~66% chiều ngang: đặt sao cho nó chỉ xuống giữa nhân vật
+  const left = Math.min(Math.max(8, anchor.left + anchor.width / 2 - W * 0.66), Math.max(8, window.innerWidth - W - 8))
+  /** Đáy khung (chính là mũi nhọn) đặt sát đỉnh đầu theo chiều cao ĐO ĐƯỢC: có hàng nút thì bong bóng cao hơn. */
   const boxRef = useRef<HTMLDivElement | null>(null)
-  const [height, setHeight] = useState(48)
+  const [height, setHeight] = useState(80)
   useLayoutEffect(() => {
     const h = boxRef.current?.offsetHeight
     if (h && Math.abs(h - height) > 1) setHeight(h)
   })
-  const tone = toneKind === 'success'
-    ? opaque
-      ? 'border-success bg-success text-white'
-      : 'border-success/70 bg-success/20 text-content'
-    : opaque
-    ? severity === 'critical'
-      ? 'border-danger bg-danger text-white'
-      : severity === 'warning'
-        ? 'border-warning bg-warning text-white'
-        : 'border-accent bg-elevated text-content'
-    : severity === 'critical'
-      ? 'border-danger/70 bg-danger/20 text-content'
-      : severity === 'warning'
-        ? 'border-warning/70 bg-warning/20 text-content'
-        : 'border-accent/60 bg-elevated/95 text-content'
+  const kind = toneKind === 'success' ? 'success' : severity === 'critical' ? 'critical' : severity === 'warning' ? 'warning' : 'info'
 
   return (
     <div
       ref={boxRef}
-      style={{ left, top: Math.max(8, anchor.top - 8 - height), width: W }}
+      style={{ left, top: Math.max(8, anchor.top - 2 - height), width: W }}
       data-vrm-overlay
       onPointerEnter={actions?.length ? () => onHover?.(true) : undefined}
       onPointerLeave={actions?.length ? () => onHover?.(false) : undefined}
-      className={`${actions?.length ? 'pointer-events-auto' : 'pointer-events-none'} fixed z-50 rounded-2xl border px-3 py-2 text-[11px] leading-snug shadow-2xl ${opaque ? '' : 'backdrop-blur'} ${tone}`}
+      className={`vrm-say is-${kind} ${actions?.length ? 'pointer-events-auto' : 'pointer-events-none'} fixed z-50`}
     >
-      <div className={actions?.length ? 'line-clamp-4' : 'line-clamp-3'}>{text}</div>
-      {actions && actions.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {actions.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              onClick={a.onClick}
-              className="border-edge bg-elevated text-content hover:border-accent hover:bg-accent/15 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors"
-            >
-              {a.label}
-            </button>
-          ))}
+      {/* Khung vẽ sẵn (mèo, hoa anh đào, vòng sáng, mũi nhọn) — chỉ để trang trí */}
+      <div aria-hidden className="vrm-say-frame" />
+      <div className="vrm-say-body">
+        <span className="vrm-say-icon" aria-hidden>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            {kind === 'success' && <path d="M3 8.5l3.2 3.2L13 4.8" />}
+            {kind === 'info' && (
+              <>
+                <path d="M8 7v5" />
+                <circle cx="8" cy="4" r="0.6" fill="currentColor" />
+              </>
+            )}
+            {kind === 'warning' && (
+              <>
+                <path d="M8 3.5v5.5" />
+                <circle cx="8" cy="12" r="0.6" fill="currentColor" />
+              </>
+            )}
+            {kind === 'critical' && <path d="M4 4l8 8M12 4l-8 8" />}
+          </svg>
+        </span>
+        <div className="vrm-say-text">
+          <div className={actions?.length ? 'line-clamp-4' : 'line-clamp-3'}>{text}</div>
+          {actions && actions.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {actions.map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={a.onClick}
+                  className="vrm-say-btn rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors"
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-      {/* Mũi nhọn chỉ xuống nhân vật — hình thoi xoay 45° cho ra góc nhọn */}
-      <div
-        className={`absolute -bottom-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-r border-b ${tone}`}
-      />
+      </div>
     </div>
   )
 }

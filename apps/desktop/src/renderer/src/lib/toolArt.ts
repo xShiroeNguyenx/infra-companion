@@ -1,5 +1,7 @@
 import type { Tone } from '../components/surface'
 import artAi from '../assets/tools/tool-ai.webp?inline'
+import artCodex from '../assets/tools/tool-codex.webp?inline'
+import artVrm from '../assets/tools/tool-vrm.webp?inline'
 import artBulk from '../assets/tools/tool-bulk.webp?inline'
 import artCmdHistory from '../assets/tools/tool-cmd-history.webp?inline'
 import artCompare from '../assets/tools/tool-compare.webp?inline'
@@ -87,9 +89,9 @@ export const TOOL_ART: Readonly<Record<string, { art?: string; tone: Tone }>> = 
   'client-import': { tone: 'violet' },
   // Ứng dụng
   ai: { art: artAi, tone: 'pink' },
-  'codex-dock': { tone: 'violet' },
+  'codex-dock': { art: artCodex, tone: 'violet' },
   plugins: { tone: 'pink' },
-  vrm: { tone: 'pink' },
+  vrm: { art: artVrm, tone: 'pink' },
   settings: { art: artSettings, tone: 'blue' },
   help: { art: artHelp, tone: 'pink' },
   localdev: { tone: 'cyan' },

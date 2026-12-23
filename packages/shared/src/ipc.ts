@@ -155,6 +155,7 @@ export const IPC = {
   INFRAMAP_LIST: 'infra-map:list',
   INFRAMAP_SCAN: 'infra-map:scan',
   INFRAMAP_PROGRESS: 'infra-map:progress',
+  INFRAMAP_CANCEL: 'infra-map:cancel',
   INFRAMAP_SAVE_CONFIG: 'infra-map:save-config',
   INFRAMAP_EXPORT_SVG: 'infra-map:export-svg',
   HTOOLS_KILL: 'htools:kill',
@@ -491,6 +492,8 @@ export const IPC = {
   APP_UNLOCK_REQUESTED: 'app:unlock-requested',
   /** Main báo renderer: user bấm "Dùng theme mặc định" trên menu khay → bỏ theme plugin. */
   APP_THEME_RESET_REQUESTED: 'app:theme-reset-requested',
+  /** Main báo renderer: user bấm ⭐ một tunnel trên menu khay → đổi ghim (payload: ruleId). */
+  APP_TRAY_PIN_TOGGLE: 'app:tray-pin-toggle',
 
   // ── Trung tâm thông báo + đánh dấu sự kiện ───────────────────────────────
   EVENTS_LIST: 'events:list',
@@ -579,6 +582,8 @@ export const IPC = {
   /** Đọc trọn bytes của một model để renderer dựng scene. Tách khỏi LIST vì đây là hàng chục MB. */
   VRM_READ: 'vrm:read',
   VRM_GET_SETTINGS: 'vrm:get-settings',
+  /** Vị trí con trỏ trong toạ độ client của cửa sổ gọi (null = ngoài cửa sổ) — cho nhân vật mờ khi con trỏ ở trên iframe plugin. */
+  VRM_CURSOR: 'vrm:cursor',
   VRM_SET_SETTINGS: 'vrm:set-settings',
   /** Chọn file animation `.vrma` và đọc luôn bytes — file nhỏ (vài trăm KB), không cần 2 lượt. */
   VRM_PICK_ANIMATION: 'vrm:pick-animation',

@@ -84,6 +84,31 @@ export function pointInBoxNdc(
   return { nx: ((x - r.left) / r.width) * 2 - 1, ny: 1 - ((y - r.top) / r.height) * 2 }
 }
 
+/**
+ * Vị trí con trỏ trong toạ độ client của trang, tính từ toạ độ màn hình do main cho.
+ * `null` = con trỏ nằm ngoài vùng nội dung cửa sổ.
+ *
+ * Vì sao cần: plugin chạy trong iframe sandbox tách tiến trình, nên khi con trỏ ở TRÊN iframe thì
+ * trang chính không nhận `pointermove` nào (và `mouseout` báo `relatedTarget = null` như thể con
+ * trỏ đã ra khỏi cửa sổ). Chỉ main mới biết con trỏ ở đâu: `screen.getCursorScreenPoint()` cho
+ * toạ độ màn hình (DIP), trừ gốc vùng nội dung, chia cho hệ số zoom để ra pixel CSS.
+ */
+export function cursorToClient(
+  cursor: { readonly x: number; readonly y: number },
+  content: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  zoom: number
+): { x: number; y: number } | null {
+  if (!(content.width > 0) || !(content.height > 0)) return null
+  const dx = cursor.x - content.x
+  const dy = cursor.y - content.y
+  if (dx < 0 || dy < 0 || dx >= content.width || dy >= content.height) return null
+  const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1
+  return { x: dx / z, y: dy / z }
+}
+
+/** Hỏi main vị trí con trỏ mỗi chừng này ms, chỉ khi trang có iframe và không có `pointermove` nào gần đây. */
+export const CURSOR_POLL_MS = 120
+
 /** Câu nhân vật nói khi user bật / tắt — bật mà không nói thì user không biết đường mở menu nữa. */
 export const CLICK_THROUGH_ON_LINE =
   'Giờ Onii~ bấm xuyên qua em được rồi nha~ Muốn gọi em thì giữ Ctrl rồi click phải lên người em 👻'

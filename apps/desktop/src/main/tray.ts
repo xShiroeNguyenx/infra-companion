@@ -3,15 +3,20 @@ import { app, ipcMain, Menu, nativeImage, Notification, Tray, type BrowserWindow
 import {
   IPC,
   trayMenuModel,
+  trayPanelState,
+  trayRestartAllTargets,
+  trayStartAllTargets,
   trayStrings,
   trayTooltip,
   type TrayMenuItem,
+  type TrayPanelCommand,
   type TrayPrefsDto,
   type TunnelRuleDto
 } from '@infra/shared'
 import { getTunnelService, onTunnelRulesChanged, startTunnelById } from './ipc/tunnels'
 import { getVault } from './ipc/vault'
 import { showTrayNotice } from './trayNotice'
+import { closeTrayPanel, isTrayPanelOpen, openTrayPanel, updateTrayPanel } from './trayPanel'
 
 /**
  * F53 — icon khay hệ thống + "đóng cửa sổ là thu vào khay".
@@ -145,11 +150,105 @@ function buildMenu(): Menu {
   return Menu.buildFromTemplate(model.map(toTemplate))
 }
 
+/** Trạng thái panel khay tự vẽ, đọc tươi mỗi lần (vault có thể vừa khoá / mở). */
+function panelState(): ReturnType<typeof trayPanelState> {
+  return trayPanelState(rulesOrNull(), getTunnelService().states(), prefs.pinnedTunnelIds, pluginThemeActive)
+}
+
+/** Rule có thật trong vault đang mở: id từ trang panel chỉ mới được kiểm hình dạng. */
+function knownRule(id: string): boolean {
+  return rulesOrNull()?.some((r) => r.id === id) ?? false
+}
+
+/** Bật nhiều rule song song (mỗi tunnel một kết nối SSH riêng); lỗi thật đã vào state của từng rule. */
+function startMany(ids: readonly string[]): void {
+  for (const id of ids) toggleTunnel(id, false)
+}
+
+/**
+ * Ghim / bỏ ghim một tunnel từ khay. Danh sách ghim thuộc renderer (localStorage), nên main đổi
+ * tạm bản của mình để panel đổi ⭐ ngay, rồi báo renderer đổi bản thật; renderer gửi lại
+ * `setTrayPrefs` như mọi lần đổi ghim khác.
+ */
+function togglePin(id: string): void {
+  const has = prefs.pinnedTunnelIds.includes(id)
+  prefs = { ...prefs, pinnedTunnelIds: has ? prefs.pinnedTunnelIds.filter((x) => x !== id) : [...prefs.pinnedTunnelIds, id] }
+  const win = deps?.getWindow()
+  if (win && !win.isDestroyed()) win.webContents.send(IPC.APP_TRAY_PIN_TOGGLE, id)
+  refresh()
+}
+
+/** Khởi động lại: dừng trước, đợi cổng cũ đóng hẳn rồi mới bật, kẻo rule L báo EADDRINUSE. */
+const RESTART_GAP_MS = 400
+
+function runPanelCommand(cmd: Exclude<TrayPanelCommand, { cmd: 'size' | 'close' }>): void {
+  const service = getTunnelService()
+  switch (cmd.cmd) {
+    case 'open':
+      closeTrayPanel()
+      deps?.showWindow()
+      return
+    case 'quit':
+      closeTrayPanel()
+      deps?.quit()
+      return
+    case 'unlock':
+      closeTrayPanel()
+      requestUnlock()
+      return
+    case 'theme-reset':
+      closeTrayPanel()
+      requestThemeReset()
+      return
+    case 'toggle':
+      if (knownRule(cmd.id)) toggleTunnel(cmd.id, service.isRunning(cmd.id))
+      return
+    case 'pin':
+      if (knownRule(cmd.id)) togglePin(cmd.id)
+      return
+    case 'stop-all':
+      service.stopAll()
+      return
+    case 'start-all': {
+      const rules = rulesOrNull()
+      if (rules) startMany(trayStartAllTargets(rules, service.states()))
+      return
+    }
+    case 'restart-all': {
+      const rules = rulesOrNull()
+      if (!rules) return
+      const ids = trayRestartAllTargets(rules, service.states())
+      for (const id of ids) service.stop(id)
+      setTimeout(() => startMany(ids), RESTART_GAP_MS)
+      return
+    }
+  }
+}
+
+/** Chuột phải icon khay: panel tự vẽ; dựng hỏng thì rơi về menu gốc (đường duy nhất để Thoát khi cửa sổ ẩn). */
+function openMenu(): void {
+  if (!tray || tray.isDestroyed()) return
+  if (isTrayPanelOpen()) {
+    closeTrayPanel()
+    return
+  }
+  const opened = openTrayPanel({
+    theme: prefs.theme ?? 'dark',
+    lang: prefs.language,
+    state: panelState(),
+    onCommand: (cmd) => {
+      if (cmd.cmd !== 'close') runPanelCommand(cmd)
+    }
+  })
+  if (!opened) tray.popUpContextMenu(buildMenu())
+}
+
 /** Dựng lại tooltip + menu (Linux: gán menu tĩnh vì AppIndicator không phát sự kiện click). */
 function refresh(): void {
   if (!tray || tray.isDestroyed()) return
   tray.setToolTip(trayTooltip(rulesOrNull(), getTunnelService().states(), prefs.language))
   if (process.platform === 'linux') tray.setContextMenu(buildMenu())
+  else if (isTrayPanelOpen()) updateTrayPanel(panelState())
 }
 
 export function createTray(d: TrayDeps): void {
@@ -164,10 +263,13 @@ export function createTray(d: TrayDeps): void {
   tray = new Tray(image)
   // Windows/mac: dựng menu MỚI ngay lúc bấm để trạng thái tunnel luôn tươi (không setContextMenu,
   // nếu không Windows tự mở menu cũ song song với menu ta popup).
-  tray.on('right-click', () => tray?.popUpContextMenu(buildMenu()))
+  tray.on('right-click', () => openMenu())
   tray.on('click', () => {
-    if (process.platform === 'darwin') tray?.popUpContextMenu(buildMenu())
-    else deps?.showWindow()
+    if (process.platform === 'darwin') openMenu()
+    else {
+      closeTrayPanel()
+      deps?.showWindow()
+    }
   })
   tray.on('double-click', () => deps?.showWindow())
 

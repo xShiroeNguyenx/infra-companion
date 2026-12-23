@@ -44,7 +44,8 @@ function safeImage(url: string): string | null {
   return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url) ? url : null
 }
 
-const THEMES: Record<TrayNoticeTheme, Record<string, string>> = {
+/** Dùng chung với panel menu khay (`trayPanel.ts`), để hai cửa sổ của khay cùng một bảng màu. */
+export const TRAY_THEMES: Record<TrayNoticeTheme, Record<string, string>> = {
   // Bảng màu lấy từ styles/main.css của renderer (biến --c-*), để popup khớp app.
   neon: {
     bg: 'linear-gradient(160deg, #241c55 0%, #14123a 62%, #0e0f27 100%)',
@@ -98,7 +99,7 @@ function js(value: string): string {
 
 /** Trang HTML hoàn chỉnh của popup — chuỗi tĩnh, mọi chữ đều đã escape. */
 export function trayNoticeHtml(input: TrayNoticeInput): string {
-  const c = THEMES[input.theme] ?? THEMES.dark
+  const c = TRAY_THEMES[input.theme] ?? TRAY_THEMES.dark
   const icon = safeImage(input.iconDataUrl)
   const e = escapeHtml
   const ms = Math.max(1000, Math.round(input.autoCloseMs))

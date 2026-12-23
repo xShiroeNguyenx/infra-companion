@@ -831,6 +831,11 @@ function InfraMapInner({ active }: { active: boolean }) {
         <Button className="!px-2 !py-1 !text-[12px]" disabled={viewMode === 'hosts' ? graph.nodes.length === 0 : visibleClusters.size === 0} onClick={() => void exportSvg()} title={t('imap.exportTip')}>
           {t('imap.export')}
         </Button>
+        {scanning && (
+          <Button className="!px-2 !py-1 !text-[12px]" onClick={() => void window.infra.infraMap.cancelScan()}>
+            {t('imap.stop')}
+          </Button>
+        )}
         <Button variant="primary" className="!px-2 !py-1 !text-[12px]" disabled={scanning || sshHostIds.length === 0} onClick={() => scanNow(sshHostIds)}>
           {t('imap.scan', { n: sshHostIds.length })}
         </Button>

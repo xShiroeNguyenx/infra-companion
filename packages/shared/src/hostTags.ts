@@ -163,6 +163,17 @@ export function hostHasTag(host: TaggedHost, groups: readonly TagGroup[], tag: s
   return hostTagViews(host, groups).some((v) => hostTagKey(v.id) === key)
 }
 
+/**
+ * Lọc nhiều nhãn cùng lúc (ô lọc ở sidebar): host phải mang TẤT CẢ nhãn đã chọn — chọn "prod" rồi
+ * "db" là để thu hẹp thành "DB production", không phải nới ra thành "prod hoặc db". Danh sách rỗng
+ * = không lọc.
+ */
+export function hostHasAllTags(host: TaggedHost, groups: readonly TagGroup[], tags: readonly string[]): boolean {
+  if (tags.length === 0) return true
+  const have = new Set(hostTagViews(host, groups).map((v) => hostTagKey(v.id)))
+  return tags.every((tag) => have.has(hostTagKey(tag)))
+}
+
 /** Nhãn đang dùng kèm số host mang nó: nhãn có sẵn theo thứ tự cố định, rồi nhãn tự đặt theo chữ cái. */
 export function hostTagCounts(hosts: readonly TaggedHost[], groups: readonly TagGroup[]): Array<HostTagInfo & { count: number }> {
   const counts = new Map<string, HostTagInfo & { count: number }>()

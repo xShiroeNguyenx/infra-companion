@@ -104,16 +104,16 @@ export const TOOLS: readonly ToolEntry[] = [
   ...(INFRA_MAP_VISIBLE
     ? [{ id: 'infra-map', menuKey: 'menu.infraMap', descKey: 'features.dInfraMap', category: 'fleet', tab: 'infra-map', common: false } satisfies ToolEntry]
     : []),
-  { id: 'pkg-updates', menuKey: 'menu.pkgUpdates', descKey: 'features.dPkgUpdates', category: 'fleet', tab: 'pkg-updates', common: false },
-  { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'fleet', tab: 'key-rotate', common: false },
+  { id: 'pkg-updates', menuKey: 'menu.pkgUpdates', descKey: 'features.dPkgUpdates', category: 'security', tab: 'pkg-updates', common: false },
+  { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'security', tab: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
-  { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'fleet', tab: 'mcp', common: false },
-  { id: 'setup', menuKey: 'menu.setup', descKey: 'features.dSetup', category: 'fleet', tab: 'setup', common: false },
-  { id: 'remote', menuKey: 'menu.remote', descKey: 'features.dRemote', category: 'fleet', tab: 'remote', common: false },
+  { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'app', tab: 'mcp', common: false },
+  { id: 'setup', menuKey: 'menu.setup', descKey: 'features.dSetup', category: 'app', tab: 'setup', common: false },
+  { id: 'remote', menuKey: 'menu.remote', descKey: 'features.dRemote', category: 'app', tab: 'remote', common: false },
   // Bảng container rộng + lưới cả fleet → TAB ngay từ đầu, không có bản popup
   // Mặt bằng phòng/bàn của cả fleet — cần bề ngang của tab
   { id: 'office', menuKey: 'menu.office', descKey: 'features.dOffice', category: 'fleet', tab: 'office', common: false },
-  { id: 'docker', menuKey: 'menu.docker', descKey: 'features.dDocker', category: 'fleet', tab: 'docker', common: false },
+  { id: 'docker', menuKey: 'menu.docker', descKey: 'features.dDocker', category: 'diagnostics', tab: 'docker', common: false },
 
   // --- Chẩn đoán ---
   // Sổ tay vận hành ở LẠI menu `⋯`: đây là thứ người ta cần đúng lúc đang ở tab terminal
@@ -128,7 +128,7 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'db-locks', menuKey: 'menu.dbLocks', descKey: 'features.dDbLocks', category: 'diagnostics', tab: 'db-locks', common: false },
   { id: 'compare', menuKey: 'menu.compare', descKey: 'features.dCompare', category: 'diagnostics', modal: 'compare', common: false },
   { id: 'net', menuKey: 'menu.net', descKey: 'features.dNet', category: 'diagnostics', modal: 'net', common: false },
-  { id: 'hostmap', menuKey: 'menu.hostmap', descKey: 'features.dHostmap', category: 'diagnostics', modal: 'hostmap', common: false },
+  { id: 'hostmap', menuKey: 'menu.hostmap', descKey: 'features.dHostmap', category: 'session', modal: 'hostmap', common: false },
 
   // --- Bí mật & an ninh ---
   { id: 'keys', menuKey: 'menu.keys', descKey: 'features.dKeys', category: 'security', modal: 'keys', common: false },

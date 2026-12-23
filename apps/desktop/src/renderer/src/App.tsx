@@ -300,6 +300,15 @@ export default function App() {
     window.infra.app.setTrayPrefs({ closeToTray, language, pinnedTunnelIds, theme })
   }, [closeToTray, language, pinnedTunnelIds, theme])
 
+  // ⭐ trên menu khay: đổi ghim ở đây (nguồn thật); effect trên gửi lại danh sách cho main
+  useEffect(
+    () =>
+      window.infra.app.onTrayPinToggle((ruleId) => {
+        if (typeof ruleId === 'string' && ruleId) useTunnelFavoritesStore.getState().toggle(ruleId)
+      }),
+    []
+  )
+
   // Workbench: Monitoring bật lên là vào panel đáy (thay cho dock nổi góc phải ở hai theme kia).
   // Chỉ chạy khi cờ ĐỔI — user đóng panel trong lúc đang theo dõi thì không bị mở lại.
   useEffect(() => {

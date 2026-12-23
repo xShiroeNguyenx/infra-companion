@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   clickThroughActive,
   ctrlMenuWanted,
+  cursorToClient,
   DEFAULT_VRM_SETTINGS,
   pointInBoxNdc,
   SEE_THROUGH_LEAVE_MS,
@@ -105,5 +106,37 @@ describe('pointInBoxNdc', () => {
     expect(pointInBoxNdc(100, 50, { left: 100, top: 50, width: 0, height: 400 })).toBeNull()
     expect(pointInBoxNdc(100, 50, { left: 100, top: 50, width: 200, height: 0 })).toBeNull()
     expect(pointInBoxNdc(100, 50, { left: 100, top: 50, width: Number.NaN, height: 400 })).toBeNull()
+  })
+})
+
+describe('cursorToClient', () => {
+  const content = { x: 100, y: 50, width: 1000, height: 700 }
+
+  it('đổi toạ độ màn hình sang toạ độ client của trang', () => {
+    expect(cursorToClient({ x: 100, y: 50 }, content, 1)).toEqual({ x: 0, y: 0 })
+    expect(cursorToClient({ x: 600, y: 400 }, content, 1)).toEqual({ x: 500, y: 350 })
+  })
+
+  it('chia cho hệ số zoom để ra pixel CSS', () => {
+    expect(cursorToClient({ x: 600, y: 400 }, content, 1.25)).toEqual({ x: 400, y: 280 })
+    expect(cursorToClient({ x: 600, y: 400 }, content, 0.5)).toEqual({ x: 1000, y: 700 })
+  })
+
+  it('ngoài vùng nội dung → null (thanh tiêu đề, cửa sổ khác, màn hình khác)', () => {
+    expect(cursorToClient({ x: 99, y: 400 }, content, 1)).toBeNull()
+    expect(cursorToClient({ x: 600, y: 49 }, content, 1)).toBeNull()
+    expect(cursorToClient({ x: 1100, y: 400 }, content, 1)).toBeNull()
+    expect(cursorToClient({ x: 600, y: 750 }, content, 1)).toBeNull()
+    expect(cursorToClient({ x: -500, y: 400 }, content, 1)).toBeNull()
+  })
+
+  it('vùng nội dung chưa có kích thước → null', () => {
+    expect(cursorToClient({ x: 0, y: 0 }, { x: 0, y: 0, width: 0, height: 0 }, 1)).toBeNull()
+  })
+
+  it('zoom hỏng (0, NaN, âm) thì coi như 1 thay vì ra Infinity', () => {
+    for (const z of [0, Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+      expect(cursorToClient({ x: 600, y: 400 }, content, z)).toEqual({ x: 500, y: 350 })
+    }
   })
 })

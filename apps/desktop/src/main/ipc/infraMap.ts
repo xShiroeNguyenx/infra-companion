@@ -168,22 +168,45 @@ function dispatchMapEvents(): void {
 }
 
 /** Chạy một lượt quét (bấm tay hoặc nền). Tiến độ + kết quả từng host gửi tới MỌI cửa sổ. */
+/** Các lượt quét BẤM TAY đang chạy, để nút Dừng cắt được. Quét nền không đăng ký (không có nút nào dừng nó). */
+interface ScanRun {
+  stopped: boolean
+  stop: () => void
+  whenStopped: Promise<null>
+}
+const manualRuns = new Set<ScanRun>()
+
 async function runScan(ids: string[], sender: WebContents | null, concurrency: number): Promise<HostScanDto[]> {
   const background = sender === null
+  let stop = (): void => {}
+  const run: ScanRun = {
+    stopped: false,
+    stop: () => {
+      run.stopped = true
+      stop()
+    },
+    whenStopped: new Promise<null>((resolve) => {
+      stop = () => resolve(null)
+    })
+  }
+  if (!background) manualRuns.add(run)
   for (const id of ids) inFlight.add(id)
   const results: HostScanDto[] = []
   const queue = [...ids]
   let done = 0
   const worker = async (): Promise<void> => {
     for (;;) {
+      if (run.stopped) return
       const hostId = queue.shift()
       if (hostId === undefined) return
       let result: HostScanDto | null = null
       try {
-        result = await scanOne(sender, hostId)
+        // Dừng giữa chừng: bỏ việc đang chờ (kết nối treo không tự dừng), không ghi kết quả của máy đó
+        result = await Promise.race([scanOne(sender, hostId), run.whenStopped])
       } finally {
         inFlight.delete(hostId)
       }
+      if (run.stopped && !result) return
       done += 1
       if (result) results.push(result)
       const progress: InfraMapScanProgressDto = {
@@ -199,6 +222,9 @@ async function runScan(ids: string[], sender: WebContents | null, concurrency: n
   try {
     await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker))
   } finally {
+    manualRuns.delete(run)
+    // Máy chưa kịp lấy khỏi hàng đợi không còn "đang quét"
+    for (const id of ids) inFlight.delete(id)
     if (ids.length > 0) {
       try {
         getStore().flush()
@@ -296,6 +322,10 @@ export function registerInfraMapIpc(): () => void {
     // Người dùng đã tự bấm quét (có hộp hỏi mật khẩu / host key) → cho quét nền thử lại host đó
     for (const id of ids) watchBlocked.delete(id)
     return runScan(ids, event.sender, CONCURRENCY)
+  })
+
+  ipcMain.handle(IPC.INFRAMAP_CANCEL, (): void => {
+    for (const run of manualRuns) run.stop()
   })
 
   ipcMain.handle(IPC.INFRAMAP_SAVE_CONFIG, (_e, config: unknown): InfraMapConfigDto => getStore().saveConfig(config))

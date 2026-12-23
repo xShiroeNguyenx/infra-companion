@@ -15,6 +15,7 @@ import {
   CLICK_THROUGH_OFF_LINE,
   CLICK_THROUGH_ON_LINE,
   clickThroughActive,
+  CURSOR_POLL_MS,
   ctrlMenuWanted,
   pointInBoxNdc,
   SEE_THROUGH_LEAVE_MS,
@@ -1383,6 +1384,9 @@ function VrmStageShell({
     let leave = 0
     let hovering = false
     let last: { x: number; y: number } | null = null
+    let lastMoveAt = 0
+    /** Có iframe plugin trên trang? Chỉ khi đó `pointermove` mới có thể "biến mất" dưới con trỏ. */
+    const hasFrames = (): boolean => document.querySelector('iframe') !== null
     const over = (x: number, y: number): boolean => {
       const box = boxRef.current
       if (!box) return false
@@ -1408,6 +1412,7 @@ function VrmStageShell({
       }, SEE_THROUGH_LEAVE_MS)
     }
     const onMove = (e: PointerEvent): void => {
+      lastMoveAt = Date.now()
       last = { x: e.clientX, y: e.clientY }
       setHover(over(e.clientX, e.clientY))
     }
@@ -1419,9 +1424,30 @@ function VrmStageShell({
     const recheck = window.setInterval(() => {
       if (hovering && last) setHover(over(last.x, last.y))
     }, 400)
+    /**
+     * Con trỏ ở TRÊN iframe plugin (tiến trình khác): trang này không nhận `pointermove` nào, nên
+     * hỏi main con trỏ đang ở đâu. Chỉ hỏi khi có iframe và đã vài trăm ms không có `pointermove`.
+     */
+    let polling = false
+    const poll = window.setInterval(() => {
+      if (polling || document.hidden || !hasFrames() || Date.now() - lastMoveAt < CURSOR_POLL_MS * 2) return
+      polling = true
+      void window.infra.vrm
+        .cursor()
+        .then((p) => {
+          last = p
+          setHover(p !== null && over(p.x, p.y))
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          polling = false
+        })
+    }, CURSOR_POLL_MS)
     // Con trỏ ra khỏi cửa sổ (sang app khác): từ đó không còn `pointermove` nào → coi như đã rời người
     const onOut = (e: MouseEvent): void => {
       if (e.relatedTarget !== null) return
+      // Vào iframe plugin cũng báo relatedTarget null: để vòng hỏi main quyết định con trỏ còn trong cửa sổ không
+      if (hasFrames()) return
       last = null
       setHover(false)
     }
@@ -1455,6 +1481,7 @@ function VrmStageShell({
     return () => {
       clearTimeout(leave)
       clearInterval(recheck)
+      clearInterval(poll)
       window.removeEventListener('pointermove', onMove, { capture: true })
       window.removeEventListener('mouseout', onOut, true)
       for (const t of SWALLOW) window.removeEventListener(t, swallow, true)

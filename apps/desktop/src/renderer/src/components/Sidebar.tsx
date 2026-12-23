@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import {
   filterHosts,
   groupHostSections,
+  hostHasAllTags,
   isGroupCollapsed,
   unseenHistory,
   visibleSidebarBlocks,
@@ -41,6 +42,7 @@ import { MenuRow } from './pageParts'
 import { GroupEditorModal } from './GroupEditorModal'
 import { HostEditorModal } from './HostEditorModal'
 import { HostTagChips } from './HostTags'
+import { SidebarFilterBar, SIDEBAR_SORTS, type SidebarSort } from './SidebarFilters'
 import { NotesModal } from './NotesModal'
 import { Button, ConfirmModal } from './ui'
 import { useT, type I18nKey } from '../i18n'
@@ -50,6 +52,7 @@ const QUICK_PORT_PATTERN = /^[^@\s]+@.+:\d+$/
 
 /** Khu nút "Thêm / Nhập / Xuất / Quét mạng" đầu cột đang gập (nhớ qua localStorage). */
 const ACTIONS_KEY = 'infra.sidebar.actionsCollapsed'
+const SORT_KEY = 'infra.sidebar.sort'
 
 /** Menu ▾ cạnh "Thêm máy chủ": mở hộp thêm host với giao thức chọn sẵn. */
 const ADD_TYPES: readonly { protocol: HostProtocol; labelKey: I18nKey; glyph: string }[] = [
@@ -120,6 +123,13 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
   const toggleBlockCollapsed = useSidebarGroupsStore((s) => s.toggleBlockCollapsed)
   const [layoutOpen, setLayoutOpen] = useState(false)
   const [query, setQuery] = useState('')
+  // Bộ lọc nhanh dưới ô tìm: chỉ ghim, nhãn (host phải có TẤT CẢ), và cách sắp xếp (nhớ qua localStorage)
+  const [onlyFav, setOnlyFav] = useState(false)
+  const [tagSel, setTagSel] = useState<string[]>([])
+  const [sort, setSort] = useState<SidebarSort>(() => {
+    const v = localStorage.getItem(SORT_KEY)
+    return SIDEBAR_SORTS.includes(v as SidebarSort) ? (v as SidebarSort) : 'az'
+  })
   const [modal, setModal] = useState<OpenModal>(null)
   const [deletingGroup, setDeletingGroup] = useState<GroupDto | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -157,14 +167,24 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
 
   const isQuick = QUICK_PATTERN.test(query.trim()) || QUICK_PORT_PATTERN.test(query.trim())
 
-  const filtered = useMemo(() => filterHosts(hosts, query), [hosts, query])
+  const filtersOn = onlyFav || tagSel.length > 0
+  const filtered = useMemo(() => {
+    let list = filterHosts(hosts, query)
+    if (onlyFav) list = list.filter((h) => favIds.includes(h.id))
+    if (tagSel.length > 0) list = list.filter((h) => hostHasAllTags(h, groups, tagSel))
+    // Sắp xếp CHỈ trong từng nhóm (thứ tự nhóm do user đặt, không đổi)
+    const byName = (a: HostDto, b: HostDto): number => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' })
+    return [...list].sort(
+      sort === 'za' ? (a, b) => byName(b, a) : sort === 'recent' ? (a, b) => (b.lastConnectedAt ?? 0) - (a.lastConnectedAt ?? 0) || byName(a, b) : byName
+    )
+  }, [hosts, groups, query, onlyFav, tagSel, sort, favIds])
 
   // Khi KHÔNG tìm kiếm: hiện cả group RỖNG (để đổi tên/xoá được — trước đây group không host
   // bị ẩn hoàn toàn nên kẹt luôn). Khi đang tìm kiếm thì chỉ hiện group có host khớp cho gọn.
   // Cùng hàm thuần với trang Hosts của theme Navigator — hai chỗ không lệch nhau.
   const sections = useMemo(
-    () => groupHostSections(groups, filtered, !query.trim()),
-    [filtered, groups, query]
+    () => groupHostSections(groups, filtered, !query.trim() && !filtersOn),
+    [filtered, groups, query, filtersOn]
   )
 
   // Host đã ghim (tôn trọng cả ô tìm kiếm); hiện ở mục "Yêu thích" đầu danh sách.
@@ -174,7 +194,7 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
    * Đang tìm kiếm thì MỌI mục mở hết, bỏ qua trạng thái gập: tìm ra một host rồi lại giấu nó
    * trong một group đang gập là biến ô tìm thành vô dụng đúng lúc cần nó nhất.
    */
-  const searching = query.trim() !== ''
+  const searching = query.trim() !== '' || filtersOn
   const groupsWithHosts = useMemo(() => groups.filter((g) => hosts.some((h) => h.groupId === g.id)), [groups, hosts])
   const allCollapsed = groupsWithHosts.length > 0 && groupsWithHosts.every((g) => collapsedIds.includes(g.id))
 
@@ -189,7 +209,17 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
     [history, filtered]
   )
 
-  const blocks = useMemo(() => visibleSidebarBlocks(blockOrder, blockEnabled), [blockOrder, blockEnabled])
+  // Đang lọc "chỉ ghim" thì cả danh sách ĐÃ là máy ghim: khối "Yêu thích" chỉ lặp lại y nguyên
+  const blocks = useMemo(
+    () => visibleSidebarBlocks(blockOrder, blockEnabled).filter((b) => !(onlyFav && b === 'favorites')),
+    [blockOrder, blockEnabled, onlyFav]
+  )
+  // Số trên chip ★ = máy ghim KHỚP các bộ lọc khác (ô tìm + nhãn); đếm cả kho thì chip ghi 2 mà danh sách chỉ ra 1
+  const favMatching = useMemo(() => {
+    let list = filterHosts(hosts, query).filter((h) => favIds.includes(h.id))
+    if (tagSel.length > 0) list = list.filter((h) => hostHasAllTags(h, groups, tagSel))
+    return list.length
+  }, [hosts, groups, query, tagSel, favIds])
 
   const snippets = useDataStore((s) => s.snippets)
   const tunnels = useDataStore((s) => s.tunnels)
@@ -438,6 +468,25 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
           </button>
         </div>
         {layoutOpen && <SidebarLayoutPanel onClose={() => setLayoutOpen(false)} />}
+        <SidebarFilterBar
+          hosts={hosts}
+          groups={groups}
+          total={hosts.length}
+          onlyFav={onlyFav}
+          favCount={favMatching}
+          tags={tagSel}
+          sort={sort}
+          onClear={() => {
+            setOnlyFav(false)
+            setTagSel([])
+          }}
+          onToggleFav={() => setOnlyFav((v) => !v)}
+          onTags={setTagSel}
+          onSort={(s) => {
+            setSort(s)
+            localStorage.setItem(SORT_KEY, s)
+          }}
+        />
         {isQuick && (
           <button
             className="border-accent/40 bg-accent-soft/40 text-accent-fg hover:bg-accent-soft/60 mt-1.5 flex w-full items-center gap-1.5 rounded border px-2.5 py-1.5 text-left text-xs"
@@ -606,11 +655,15 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
           const collapsed = !searching && isGroupCollapsed(collapsedIds, section.group?.id ?? null)
           const canCollapse = section.group !== null && !searching
           return (
-          <div key={section.group?.id ?? '__ungrouped__'} className="mb-2">
+          <div
+            key={section.group?.id ?? '__ungrouped__'}
+            className="ui-grp"
+            style={section.group?.color ? ({ '--grp': section.group.color } as CSSProperties) : undefined}
+          >
             {/* ⚠️ Header là <div> chứ KHÔNG phải <button>: nó đã chứa 3 nút con (mở nhóm/sửa/xoá)
                 và <button> lồng <button> là HTML không hợp lệ — trình duyệt tự gỡ lồng, mất nút
                 con. Phần bấm-để-gập là nút riêng chiếm khoảng tên. */}
-            <div className="group/header hover:bg-hover/60 flex items-center gap-1 rounded-md px-1 py-1.5">
+            <div className="ui-grp-head group/header flex items-center gap-1">
               {canCollapse ? (
                 <button
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -621,9 +674,10 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
                   <Chevron open={!collapsed} />
                   {/* Thư mục tô màu nhận diện group (đặt trong group editor) */}
                   <GroupFolderIcon color={section.group?.color} />
-                  <span className="text-content min-w-0 flex-1 truncate text-[11.5px] font-semibold tracking-wide uppercase">
+                  <span className="ui-grp-name min-w-0 flex-1 truncate">
                     {section.group?.name}
                   </span>
+                  {section.group?.production && <span className="ui-grp-env">PROD</span>}
                   <CountBadge n={section.hosts.length} />
                 </button>
               ) : (
@@ -631,7 +685,7 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
                   {/* Chỗ của mũi tên gập — mục "Khác" không gập được nhưng vẫn thẳng cột với nhóm */}
                   <span className="w-[9px] shrink-0" />
                   <GroupFolderIcon color={section.group?.color} />
-                  <span className="text-content min-w-0 flex-1 truncate text-[11.5px] font-semibold tracking-wide uppercase">
+                  <span className="ui-grp-name min-w-0 flex-1 truncate">
                     {section.group?.name ?? (groups.length > 0 ? t('sidebar.other') : t('sidebar.global'))}
                   </span>
                   <CountBadge n={section.hosts.length} />
@@ -660,19 +714,21 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
               )}
             </div>
             {collapsed ? null : section.group && section.hosts.length === 0 ? (
-              <p className="text-subtle px-2 py-1 text-[10px] italic">{t('sidebar.groupEmpty')}</p>
+              <p className="text-subtle px-3 py-2 text-[10px] italic">{t('sidebar.groupEmpty')}</p>
             ) : (
-              <TreeGuide color={section.group?.color ?? null}>
-                {section.hosts.map((host) => (
-                  <HostRow
-                    key={host.id}
-                    host={host}
-                    color={section.group?.color ?? null}
-                    onEdit={openHostEditor}
-                    onNotes={openNotes}
-                  />
-                ))}
-              </TreeGuide>
+              <div className="ui-grp-body">
+                <TreeGuide color={section.group?.color ?? null}>
+                  {section.hosts.map((host) => (
+                    <HostRow
+                      key={host.id}
+                      host={host}
+                      color={section.group?.color ?? null}
+                      onEdit={openHostEditor}
+                      onNotes={openNotes}
+                    />
+                  ))}
+                </TreeGuide>
+              </div>
             )}
           </div>
           )
@@ -682,6 +738,21 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
           <p className="text-subtle px-2 py-6 text-center text-[11px] leading-relaxed">
             {t('sidebar.empty')}
           </p>
+        )}
+        {hosts.length > 0 && filtered.length === 0 && filtersOn && (
+          <div className="text-subtle px-2 py-6 text-center text-[11px] leading-relaxed">
+            {t('sidebar.f.noMatch')}
+            <button
+              type="button"
+              className="text-accent mt-1 block w-full hover:underline"
+              onClick={() => {
+                setOnlyFav(false)
+                setTagSel([])
+              }}
+            >
+              {t('sidebar.f.reset')}
+            </button>
+          </div>
         )}
       </>
     )

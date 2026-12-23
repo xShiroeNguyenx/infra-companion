@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.15.6] — 2026-12-23
+
+### Added
+
+- **The server list on the left is easier to search when you have many machines.** Groups are now cards, and a filter bar sits under the search box: **All**, **★** (favourites) and **Tags ▾** (pick labels, a machine must have all of them), plus a sort menu (name, or most recently connected) that orders the machines inside each group. A group marked as production carries a **PROD** badge, so you notice it before you type a command.
+- **A right-click menu on the tray icon that matches your theme.** It lists your starred tunnels with their state, **All tunnels** with a search box, a ⭐ next to each tunnel to pin it to the tray, and **Start all**, **Stop all** and **Restart all**. Click a tunnel to start or stop it. On macOS a click on the icon opens it. On Linux the system menu stays, because the tray there does not report right-clicks.
+- **The 3D character speaks in a drawn speech bubble.** The bubble is now an image frame that stretches to the text instead of a plain box.
+- **New icons** for the AI assistant, Codex and the 3D character cards, in the Neon theme.
+
+### Changed
+
+- **Tools sit in the group that matches what they do.** *Rotate SSH keys* and *What needs patching* moved to **Secrets & security**; *MCP server*, *MCP Installer* and the phone remote to **Application**; *Docker* to **Diagnostics**; *Domain → server* (it edits your local hosts file) to **Your session**. The ⋯ menu, the Dashboard and All features all follow the same list.
+- **Fleet inventory starts with no machine selected.** Before, every SSH machine was ticked, so one click could scan the whole fleet. The new picker has a search box, groups you can tick as a whole, a count of what you picked, **Select all** (**Select shown** while you search) and **Select none**, and it stays within the window however many machines you have.
+- **Fleet inventory shows 15 machines per page** instead of 12, so a full page fills three rows of five on a wide window.
+
+### Fixed
+
+- **The 3D character fades again when you point at it over a plugin tab.** With *click through* on, the character turns see-through under the pointer so you can click what is behind it. Over a plugin page that stopped working, because a plugin runs in a separate process and the app never heard the pointer there. The app now asks for the real pointer position while a plugin page is open.
+
+---
+
 ## [0.15.5] — 2026-12-22
 
 ### Added
