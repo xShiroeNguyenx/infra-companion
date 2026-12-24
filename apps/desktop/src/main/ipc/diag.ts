@@ -43,6 +43,7 @@ import {
 } from '@infra/shared'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * App chờ thêm bao lâu sau ngân sách của `du`/`find` (lệnh tự dừng ở server). Khoảng này dành
@@ -95,6 +96,7 @@ export function registerDiagIpc(): void {
     IPC.DIAG_DISK,
     async (event, hostId: string, path: string, budget?: number): Promise<DiskUsageResultDto> => {
       touchActivity()
+      recordDailyActivity('disk', { hostIds: [hostId] })
       const budgetSec = clampDiskBudget(budget)
       try {
         const started = Date.now()
@@ -153,6 +155,7 @@ export function registerDiagIpc(): void {
 
   ipcMain.handle(IPC.CRON_READ, async (event, hostId: string, scope: CronScope = 'user'): Promise<CronReadResult> => {
     touchActivity()
+    recordDailyActivity('cron', { hostIds: [hostId] })
     try {
       const res = await run(event, hostId, readCrontabCommand(scope), PKG_TIMEOUT_MS)
       // `sudo -n` bị từ chối thì output là câu giải thích của sudo, KHÔNG phải nội dung crontab.
@@ -188,6 +191,7 @@ export function registerDiagIpc(): void {
 
   ipcMain.handle(IPC.DIAG_UPDATES, async (event, hostId: string): Promise<HostUpdatesDto> => {
     touchActivity()
+    recordDailyActivity('updates', { hostIds: [hostId] })
     try {
       const detected = await run(event, hostId, detectManagerCommand(), PKG_TIMEOUT_MS)
       // Lệnh dò KHÔNG chạy được (stdout rỗng: shell đăng nhập lạ, login-script nuốt output, mất

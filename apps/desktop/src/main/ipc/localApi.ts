@@ -39,6 +39,7 @@ import {
 import { getEventStore, recordEvent } from './events'
 import { getLatestSample } from './monitor'
 import { getVault } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * API cho công cụ ngoài — phần main: giữ cấu hình + token (chỉ bản băm), mở / đóng cổng, giữ hàng
@@ -402,6 +403,7 @@ export function registerLocalApiIpc(): () => void {
     }
     // Cả lượt hoặc không gì cả (transaction trong vault)
     const saved = vault.addHostsBatch(plan.hosts)
+    recordDailyActivity('hosts', { hostLabels: saved.map((h) => h.label), detail: record.tokenName, count: saved.length })
     proposals = proposals.map((p) =>
       p.id === record.id ? { ...p, status: 'accepted', decidedAt: Date.now(), added: saved.map((h) => ({ id: h.id, label: h.label })), skipped: plan.skipped } : p
     )

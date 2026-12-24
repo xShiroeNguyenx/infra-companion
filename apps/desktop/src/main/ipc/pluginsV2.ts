@@ -66,6 +66,7 @@ import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { askRenderer } from './prompts'
 import type { TerminalBridge } from './terminal'
 import { getVault, onVaultLocked, onVaultUnlocked, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * Plugin v2 ở main (docs/PLUGIN-V2.md): quét thư mục plugins, giữ `state-v2.json`, phục vụ scheme
@@ -280,6 +281,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
 
   const adapters: PluginBrokerAdapters = {
     appVersion: app.getVersion(),
+    onJobStart: ({ pluginName, hostId, command }) => recordDailyActivity('plugin', { hostIds: [hostId], detail: pluginName, command }),
     locale: () => uiLanguage(),
     listHosts,
     pickHost: async (req) => {

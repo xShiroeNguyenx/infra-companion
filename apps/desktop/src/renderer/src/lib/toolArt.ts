@@ -16,6 +16,7 @@ import artHostmap from '../assets/tools/tool-hostmap.webp?inline'
 import artHttpChecks from '../assets/tools/tool-http-checks.webp?inline'
 import artInventory from '../assets/tools/tool-inventory.webp?inline'
 import artJobs from '../assets/tools/tool-jobs.webp?inline'
+import artDailyReport from '../assets/tools/tool-daily-report.webp?inline'
 import artKeyRotate from '../assets/tools/tool-key-rotate.webp?inline'
 import artMcp from '../assets/tools/tool-mcp.webp?inline'
 import artMonitor from '../assets/tools/tool-monitor.webp?inline'
@@ -34,7 +35,7 @@ import artTunnels from '../assets/tools/tool-tunnels.webp?inline'
 import artWorkspaces from '../assets/tools/tool-workspaces.webp?inline'
 import artFeaturesBanner from '../assets/tools/features-banner.webp?inline'
 
-export { artFeatures, artFeaturesBanner }
+export { artDailyReport, artFeatures, artFeaturesBanner }
 
 /**
  * Hình + màu của từng công cụ ở theme Neon — dùng chung cho lưới công cụ trên Dashboard và tab
@@ -95,5 +96,6 @@ export const TOOL_ART: Readonly<Record<string, { art?: string; tone: Tone }>> = 
   settings: { art: artSettings, tone: 'blue' },
   help: { art: artHelp, tone: 'pink' },
   localdev: { tone: 'cyan' },
+  'daily-report': { art: artDailyReport, tone: 'violet' },
   'all-features': { art: artFeatures, tone: 'violet' }
 }

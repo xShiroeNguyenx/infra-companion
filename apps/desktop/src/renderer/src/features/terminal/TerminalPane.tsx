@@ -10,7 +10,20 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { readBufferTail, registerTermReader, saveTermSnapshot, subscribeTermData, takeTermSnapshot } from '../../lib/termBus'
 import { matchGuard } from '../../lib/commandGuard'
 import { matchesCombo } from '../../lib/shortcuts'
-import { commandSucceeded, formatDuration, guardScope, isProductionHost, parseOsc133, stripPrompt, typePhraseMatches, type CommandTarget, type GuardScope } from '@infra/shared'
+import {
+  commandSucceeded,
+  formatDuration,
+  guardScope,
+  isProductionHost,
+  parseOsc133,
+  prepareForStore,
+  shellPromptCommand,
+  shouldRecord,
+  stripPrompt,
+  typePhraseMatches,
+  type CommandTarget,
+  type GuardScope
+} from '@infra/shared'
 import { useShellMarksStore } from '../../stores/shellMarks'
 import { useTabsStore, type Pane } from '../../stores/tabs'
 import { useAiExplainStore } from '../../stores/aiExplain'
@@ -676,8 +689,24 @@ export function TerminalPane({ tabId, pane, paneActive, tabVisible, slot }: Term
           return
         }
       }
+      if (term) recordForDailyReport(term)
     }
     sendData(data)
+  }
+
+  /**
+   * Báo cáo hằng ngày cần biết đã làm gì trên máy. Phiên CÓ shell integration thì lệnh đã vào lịch
+   * sử lệnh (F24); phiên chưa có thì lấy dòng lệnh đang HIỆN trên màn hình, chỉ khi nó trông đúng là
+   * prompt shell (`shellPromptCommand`) — mật khẩu gõ ở prompt `Password:` không được echo nên không
+   * nằm trên dòng này. Theo công tắc "Lưu lịch sử lệnh": user tắt thì không ghi lệnh nào.
+   */
+  function recordForDailyReport(term: Terminal): void {
+    const hostId = pane.origin?.kind === 'host' ? pane.origin.hostId : null
+    if (!hostId || !useSettingsStore.getState().commandHistoryEnabled) return
+    if (useShellMarksStore.getState().panes[pane.sessionId]?.integrated) return
+    const command = shellPromptCommand(readCurrentCommand(term))
+    if (!command || !shouldRecord(command).record) return
+    void window.infra.dailyReport.recordCommand({ hostId, command: prepareForStore(command).command }).catch(() => undefined)
   }
 
   /** Xác nhận chạy lệnh nhạy cảm: gửi Enter đã bị hoãn rồi trả focus về terminal. */

@@ -120,6 +120,8 @@ export interface PluginBrokerAdapters {
   persistConsent(pluginId: string, consent: PluginConsent): void
   emit(pluginId: string, event: PluginEventMessage): void
   log?(pluginId: string, line: string): void
+  /** Một lượt chạy lệnh của plugin vừa bắt đầu (cho nhật ký Báo cáo hằng ngày). Không được ném. */
+  onJobStart?(req: { pluginId: string; pluginName: string; hostId: string; command: string }): void
 }
 
 export const EXEC_DEFAULT_TIMEOUT_MS = 120_000
@@ -405,6 +407,11 @@ export class PluginBroker {
     const job: Job = { pluginId, handle: null, bytes: 0, timedOut: false, truncated: false, cancelled: false, timer: null, done: false }
     this.jobs.set(jobId, job)
     const emit = (name: string, data: unknown): void => this.adapters.emit(pluginId, { v: 2, kind: 'event', name, data })
+    try {
+      this.adapters.onJobStart?.({ pluginId, pluginName: this.plugins.get(pluginId)?.name ?? pluginId, hostId, command })
+    } catch {
+      // nhật ký hỏng không được chặn lượt chạy
+    }
 
     try {
       job.handle = this.adapters.execStream(hostId, command, {

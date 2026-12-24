@@ -15,6 +15,7 @@ import {
 import { IPC, rotateBackupStamp, rotateHostKeyAction, type CopyIdRequest, type CopyIdResult, type RotateRequest, type RotateResult, type RotateStep } from '@infra/shared'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 const STEP_TIMEOUT_MS = 30_000
 
@@ -29,6 +30,7 @@ const STEP_TIMEOUT_MS = 30_000
 export function registerCopyIdIpc(): void {
   ipcMain.handle(IPC.KEY_COPY_ID, async (event: IpcMainInvokeEvent, req: CopyIdRequest): Promise<CopyIdResult> => {
     touchActivity()
+    recordDailyActivity('key-rotate', { hostIds: [req?.hostId] })
     try {
       const key = getVault()
         .listKeys()
@@ -105,6 +107,7 @@ export function registerCopyIdIpc(): void {
    */
   ipcMain.handle(IPC.KEY_ROTATE, async (event: IpcMainInvokeEvent, req: RotateRequest): Promise<RotateResult> => {
     touchActivity()
+    recordDailyActivity('key-rotate', { hostIds: [req?.hostId] })
     const label = (id: string): string => getVault().listHosts().find((h) => h.id === id)?.label ?? id
     const progress = (step: RotateStep): void => {
       if (!event.sender.isDestroyed()) event.sender.send(IPC.KEY_ROTATE_PROGRESS, { hostId: req.hostId, step })

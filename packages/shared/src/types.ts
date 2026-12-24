@@ -3489,6 +3489,32 @@ export interface InfraApi {
     onActivity(cb: (entry: import('./localApi').LocalApiActivityDto) => void): () => void
     onProposals(cb: (list: import('./localApi').HostProposalRecord[]) => void): () => void
   }
+  /** Báo cáo hằng ngày: tổng hợp việc đã làm trên tool, 3–4 dòng, lưu lịch sử. */
+  dailyReport: {
+    state(): Promise<import('./dailyReport').DailyReportStateDto>
+    setSettings(patch: Partial<import('./dailyReport').DailyReportSettings>): Promise<import('./dailyReport').DailyReportStateDto>
+    /** Mới nhất trước. Cần vault mở. */
+    list(): Promise<import('./dailyReport').DailyReportListItem[]>
+    get(dateKey: string): Promise<import('./dailyReport').DailyReportDto | null>
+    /** Tạo / làm mới báo cáo hôm nay ngay bây giờ. */
+    generate(): Promise<import('./dailyReport').DailyReportDto>
+    updateSummary(dateKey: string, lines: string[]): Promise<import('./dailyReport').DailyReportDto>
+    delete(dateKey: string): Promise<void>
+    /** Hộp lưu file .md; false = user huỷ. Markdown do renderer dựng (nhãn theo ngôn ngữ đang chọn). */
+    exportMarkdown(dateKey: string, markdown: string): Promise<boolean>
+    /**
+     * Lệnh đọc được trên màn hình ở phiên chưa có shell integration (đã che mật khẩu) — để báo cáo
+     * biết việc cụ thể. Không vào lịch sử lệnh.
+     */
+    recordCommand(input: { hostId: string; command: string }): Promise<void>
+    /** Nhờ AI viết bản rút gọn theo mẫu văn phong trong cài đặt. Lỗi: DAILY_REPORT_AI_NOT_CONFIGURED / _AI_FAILED / _AI_EMPTY / _BUSY. */
+    shorten(dateKey: string): Promise<import('./dailyReport').DailyReportDto>
+    /** Lưu bản rút gọn người dùng sửa; null = xoá. */
+    updateShort(dateKey: string, text: string | null): Promise<import('./dailyReport').DailyReportDto>
+    onState(cb: (state: import('./dailyReport').DailyReportStateDto) => void): () => void
+    /** Danh sách đổi (tạo / sửa / xoá) — kèm dateKey của báo cáo vừa đổi. */
+    onChanged(cb: (dateKey: string) => void): () => void
+  }
   /** MCP Installer: phiên agent cài server bằng root, người dùng duyệt + giám sát. */
   setup: {
     get(): Promise<import('./setup').SetupStateDto>

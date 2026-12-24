@@ -569,6 +569,7 @@ export default function App() {
     { id: 'open-office', label: t('menu.office'), run: () => useTabsStore.getState().openToolTab('office') },
     { id: 'open-db-locks', label: t('menu.dbLocks'), run: () => useTabsStore.getState().openToolTab('db-locks') },
     { id: 'open-skills', label: t('menu.skills'), hint: 'skill AI agent learn', run: () => useTabsStore.getState().openToolTab('skills') },
+    { id: 'open-daily-report', label: t('menu.dailyReport'), hint: 'daily report summary today work log', run: () => useTabsStore.getState().openToolTab('daily-report') },
     { id: 'open-local-api', label: t('menu.localApi'), hint: 'api rest token http cmdb terraform', run: () => useTabsStore.getState().openToolTab('api') },
     ...(INFRA_MAP_VISIBLE ? [{ id: 'open-infra-map', label: t('menu.infraMap'), run: () => useTabsStore.getState().openToolTab('infra-map') }] : []),
     { id: 'open-security', label: t('menu.security'), run: () => setModal('security') },

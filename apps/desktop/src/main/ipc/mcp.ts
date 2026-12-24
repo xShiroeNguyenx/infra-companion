@@ -33,6 +33,7 @@ import { getLatestSample } from './monitor'
 import { askRenderer } from './prompts'
 import type { SetupMcpExtension } from './setup'
 import { getVault } from './vault'
+import { recordDailyActivity, setDailyMcpActivitySource } from './dailyReport'
 import { revealWindow } from '../mainWindow'
 
 /**
@@ -160,6 +161,7 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
   let settings = readSettings()
   let status: McpStatusDto = { running: false, url: mcpUrl(settings.port) }
   const activity = readActivity()
+  setDailyMcpActivitySource(() => activity)
   let activityTimer: NodeJS.Timeout | null = null
 
   const saveActivitySoon = (): void => {
@@ -222,6 +224,16 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
     },
     log: (entry) => {
       activity.push(entry)
+      // Chỉ lời gọi đã chạy thật; lệnh bị chặn / bị từ chối / còn chờ duyệt không phải việc đã làm
+      if (entry.outcome === 'ok' || entry.outcome === 'error') {
+        recordDailyActivity('mcp', {
+          hostIds: [entry.hostId],
+          hostLabels: entry.hostLabel ? [entry.hostLabel] : [],
+          detail: entry.client,
+          samples: entry.command ? [entry.command] : [],
+          failed: entry.outcome === 'error' ? 1 : 0
+        })
+      }
       if (activity.length > MAX_ACTIVITY) activity.splice(0, activity.length - MAX_ACTIVITY)
       saveActivitySoon()
       broadcast(IPC.MCP_ACTIVITY_EVENT, entry)

@@ -493,6 +493,35 @@ const MIGRATIONS: string[] = [
     created_at   INTEGER NOT NULL
   );
   CREATE INDEX idx_agent_skill_proposals_time ON agent_skill_proposals(created_at DESC);
+  `,
+  // v29 — Báo cáo hằng ngày: nhật ký việc đã làm trên tool + báo cáo đã tạo mỗi ngày.
+  //
+  // Nhật ký chỉ ghi việc user chủ động làm ở những công cụ chưa có lịch sử riêng (mở SFTP, xem
+  // tiến trình, chạy lệnh hàng loạt…). Tên host và chi tiết mã hoá trong data_enc vì chúng vẽ ra
+  // ai đang làm gì trên máy nào; cột thường chỉ có thời điểm và loại việc. Giữ 90 ngày.
+  //
+  // Báo cáo giữ mãi (mỗi ngày một dòng, nhỏ). date_key duy nhất: tạo lại là cập nhật dòng cũ.
+  // Không sync: dữ liệu của máy này.
+  `
+  CREATE TABLE activity_log (
+    id       TEXT PRIMARY KEY,
+    ts       INTEGER NOT NULL,
+    kind     TEXT NOT NULL,
+    data_enc TEXT NOT NULL
+  );
+  CREATE INDEX idx_activity_log_time ON activity_log(ts);
+  CREATE TABLE daily_reports (
+    id             TEXT PRIMARY KEY,
+    date_key       TEXT NOT NULL UNIQUE,
+    window_start   INTEGER NOT NULL,
+    window_end     INTEGER NOT NULL,
+    activity_count INTEGER NOT NULL DEFAULT 0,
+    auto           INTEGER NOT NULL DEFAULT 0,
+    edited         INTEGER NOT NULL DEFAULT 0,
+    data_enc       TEXT NOT NULL,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+  );
   `
 ]
 

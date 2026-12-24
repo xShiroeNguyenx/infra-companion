@@ -110,6 +110,8 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'app', tab: 'mcp', common: false },
   // Token + hàng chờ đề xuất host + tài liệu → TAB ngay từ đầu, như MCP server
   { id: 'local-api', menuKey: 'menu.localApi', descKey: 'features.dLocalApi', category: 'app', tab: 'api', common: false },
+  // Lịch sử theo tháng + báo cáo đang chọn → TAB
+  { id: 'daily-report', menuKey: 'menu.dailyReport', descKey: 'features.dDailyReport', category: 'app', tab: 'daily-report', common: false },
   { id: 'setup', menuKey: 'menu.setup', descKey: 'features.dSetup', category: 'app', tab: 'setup', common: false },
   { id: 'remote', menuKey: 'menu.remote', descKey: 'features.dRemote', category: 'app', tab: 'remote', common: false },
   // Bảng container rộng + lưới cả fleet → TAB ngay từ đầu, không có bản popup

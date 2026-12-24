@@ -7,6 +7,7 @@ import { startForward, type ForwardHandle } from '@infra/core'
 import { IPC, type RdpOpenResultDto, type RdpSessionDto } from '@infra/shared'
 import { makeHostKeyVerifier, prepareForward } from './connection'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 interface ActiveRdp {
   sessionId: string
@@ -53,6 +54,7 @@ export function registerRdpIpc(): () => void {
     touchActivity()
     const host = getVault().getHost(hostId)
     if (!host) throw new Error('Host không tồn tại')
+    recordDailyActivity('remote-desktop', { hostIds: [hostId], detail: 'RDP' })
     const prepared = await prepareForward(event.sender, hostId)
     const forward = await startForward(
       prepared.jumps,

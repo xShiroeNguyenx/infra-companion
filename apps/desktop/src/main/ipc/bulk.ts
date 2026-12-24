@@ -3,6 +3,7 @@ import { ipcMain } from 'electron'
 import { BulkService, type BulkTarget } from '@infra/core'
 import { IPC, type BulkRunEvent } from '@infra/shared'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 
 /**
@@ -18,6 +19,7 @@ export function registerBulkIpc(): void {
   // resolve — nếu main tự sinh runId thì renderer chưa biết id, các event đó bị drop → UI kẹt.
   ipcMain.handle(IPC.BULK_RUN, async (event, runId: string, hostIds: string[], command: string): Promise<string> => {
     touchActivity()
+    recordDailyActivity('bulk', { hostIds: Array.isArray(hostIds) ? hostIds : [], command, count: 1 })
     const id = typeof runId === 'string' && runId ? runId : randomUUID()
     const controller = new AbortController()
     controllers.set(id, controller)

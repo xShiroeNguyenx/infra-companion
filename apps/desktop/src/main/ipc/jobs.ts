@@ -20,6 +20,7 @@ import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { recordEvent } from './events'
 import { collectInventoryFor } from './inventory'
 import { getVault } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * F40 — Lịch chạy tự động.
@@ -152,7 +153,7 @@ function finish(job: ScheduledJobDto, run: Omit<JobRunDto, 'id'>): JobRunDto {
  * đúng giờ, chỉ lượt còn tồn đọng của hôm nay là bỏ — đúng thứ người ta mong đợi sau khi vừa
  * chạy tay xong.
  */
-export async function runJob(job: ScheduledJobDto, _manual: boolean): Promise<JobRunDto | null> {
+export async function runJob(job: ScheduledJobDto, manual: boolean): Promise<JobRunDto | null> {
   if (running.has(job.id)) return null // lượt trước còn dở → bỏ, không chạy chồng
   running.add(job.id)
   const startedAt = Date.now()
@@ -168,6 +169,8 @@ export async function runJob(job: ScheduledJobDto, _manual: boolean): Promise<Jo
 
     const hosts: JobHostResultDto[] =
       job.kind === 'inventory' ? await runInventory(sender, hostIds) : await runCommand(job, sender, hostIds)
+    // Báo cáo hằng ngày chỉ ghi lượt người dùng bấm chạy — lượt tới giờ tự chạy là việc của app
+    if (manual) recordDailyActivity('job', { hostIds, detail: job.label, count: 1, failed: runFailed(hosts, job.failMode) ? 1 : 0 })
     return finish(job, {
       jobId: job.id,
       startedAt,

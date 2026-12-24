@@ -6,6 +6,7 @@ import { IPC, type InventoryCollectResultDto, type InventoryProgressDto, type In
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { HARD_TIMEOUT_MESSAGE, HOST_HARD_TIMEOUT_MS, withHardTimeout } from './hardTimeout'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * Kiểm kê fleet — phần main: chạy `FACTS_COMMAND` trên từng host qua kênh exec riêng (xuyên
@@ -81,6 +82,7 @@ export function registerInventoryIpc(): () => void {
 
   ipcMain.handle(IPC.INVENTORY_COLLECT, async (event, hostIds: string[]): Promise<InventoryCollectResultDto[]> => {
     touchActivity()
+    recordDailyActivity('inventory', { hostIds: Array.isArray(hostIds) ? hostIds : [], count: 1 })
     return collectInventoryFor(event.sender, Array.isArray(hostIds) ? hostIds : [], (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send(IPC.INVENTORY_PROGRESS, progress)
     })

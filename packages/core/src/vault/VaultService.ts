@@ -65,6 +65,7 @@ import {
 } from '@infra/shared'
 import { openDatabase } from './db'
 import { AgentSkillStore } from '../agent/skillStore'
+import { DailyReportStore } from '../dailyReport/store'
 import { PLUGIN_STORAGE_MAX_BYTES, PLUGIN_STORAGE_MAX_KEYS, PluginStorageQuotaError } from '../plugins/v2/rpc'
 
 /** Loại bí mật của phân phối plugin v2 (bảng `plugin_secrets`). */
@@ -1640,6 +1641,17 @@ export class VaultService {
       () => this.requireDek()
     )
     return this.skillStore
+  }
+
+  // Báo cáo hằng ngày (vault v29) — logic ở `dailyReport/store.ts`. Vault khoá thì ném.
+  private dailyReportStore: DailyReportStore | null = null
+
+  get dailyReports(): DailyReportStore {
+    this.dailyReportStore ??= new DailyReportStore(
+      () => this.ensureDb(),
+      () => this.requireDek()
+    )
+    return this.dailyReportStore
   }
 
   // -------------------------------------------------------------------------

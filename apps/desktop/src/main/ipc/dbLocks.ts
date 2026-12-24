@@ -4,6 +4,7 @@ import { IPC, type DbLockReportDto, type DbLocksScanInput } from '@infra/shared'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { ensureTunnelRunning } from './tunnels'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * "DB đang kẹt ở đâu" — main chỉ dựng đường vào MySQL rồi giao cho `collectDbLocks` (core, có test).
@@ -132,6 +133,7 @@ export function registerDbLocksIpc(): void {
   ipcMain.handle(IPC.DBLOCKS_SCAN, async (event, input: DbLocksScanInput): Promise<DbLockReportDto> => {
     touchActivity()
     if (!input || typeof input !== 'object' || !input.credential) throw new Error('Thiếu tham số quét')
+    recordDailyActivity('db-locks', { hostIds: [input.hostId] })
     const probe = await openProbe(event.sender, input)
     try {
       return await collectDbLocks(probe, { longSec: clampLongSec(input.longSec) })

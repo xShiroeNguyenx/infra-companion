@@ -689,6 +689,20 @@ export const IPC = {
   LOCAL_API_STATE_EVENT: 'local-api:state-event',
   LOCAL_API_ACTIVITY_EVENT: 'local-api:activity-event',
   LOCAL_API_PROPOSALS_EVENT: 'local-api:proposals-event',
+  /** Báo cáo hằng ngày: tự tổng hợp việc đã làm trên tool vào giờ user đặt, lưu lịch sử trong vault. */
+  DAILY_REPORT_STATE: 'daily-report:state',
+  DAILY_REPORT_SET_SETTINGS: 'daily-report:set-settings',
+  DAILY_REPORT_LIST: 'daily-report:list',
+  DAILY_REPORT_GET: 'daily-report:get',
+  DAILY_REPORT_GENERATE: 'daily-report:generate',
+  DAILY_REPORT_UPDATE_SUMMARY: 'daily-report:update-summary',
+  DAILY_REPORT_DELETE: 'daily-report:delete',
+  DAILY_REPORT_EXPORT: 'daily-report:export',
+  DAILY_REPORT_RECORD_COMMAND: 'daily-report:record-command',
+  DAILY_REPORT_SHORTEN: 'daily-report:shorten',
+  DAILY_REPORT_UPDATE_SHORT: 'daily-report:update-short',
+  DAILY_REPORT_STATE_EVENT: 'daily-report:state-event',
+  DAILY_REPORT_CHANGED_EVENT: 'daily-report:changed-event',
   /**
    * MCP Installer: agent cài server bằng root qua MCP, người dùng duyệt từng lệnh / cả danh sách và
    * giám sát trên một màn hình riêng. Phiên chỉ sống trong bộ nhớ main (ipc/setup.ts).

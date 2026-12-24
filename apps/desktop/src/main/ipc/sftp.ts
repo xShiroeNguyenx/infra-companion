@@ -24,6 +24,7 @@ import {
   type TransferEnqueueResult
 } from '@infra/shared'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 
 function broadcast(channel: string, payload: unknown): void {
@@ -103,6 +104,7 @@ export function registerSftpIpc(): () => void {
     touchActivity()
     const host = getVault().getHost(hostId)
     if (!host) throw new Error('Host không tồn tại')
+    recordDailyActivity('sftp', { hostIds: [hostId] })
     const prepared = await prepareConnection(event.sender, hostId)
     // Host dùng login script kiểu "ssh <đích>" → SFTP đi qua exec `ssh -s sftp` trên gate
     const viaExec = planSftpExecFromLoginSteps(prepared.loginSteps) ?? undefined

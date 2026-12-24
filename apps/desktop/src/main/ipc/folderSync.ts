@@ -26,6 +26,7 @@ import {
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { recordEvent } from './events'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * F28/F29 — So lệch thư mục local ↔ remote và tự đẩy khi file local đổi.
@@ -377,6 +378,7 @@ export function registerFolderSyncIpc(): () => void {
   ipcMain.handle(IPC.FOLDERSYNC_SCAN, async (event, pairId: string): Promise<FolderScanDto> => {
     touchActivity()
     const pair = requirePair(pairId)
+    recordDailyActivity('folder-sync', { hostIds: [pair.hostId], detail: pair.name })
     const sessionId = await ensureSession(event.sender, pair)
     const [local, remote] = await Promise.all([
       listLocal(pair.localRoot, pair.ignores),

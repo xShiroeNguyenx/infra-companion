@@ -31,6 +31,7 @@ import { SnippetsView } from './SnippetsView'
 import { PluginCenter } from './plugins/PluginCenter'
 import { AgentSkillsPage } from './skills/AgentSkillsPage'
 import { LocalApiPanel } from './localApi/LocalApiPanel'
+import { DailyReportPage } from './dailyReport/DailyReportPage'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import type { ToolTabKind } from '../stores/tabs'
@@ -82,7 +83,9 @@ const TOOLS: Partial<
   // Trang có đầu trang riêng (nút "Skill mới") → không vẽ thanh tiêu đề chung
   skills: { icon: '🧠', titleKey: 'skills.title', bare: true, render: () => <AgentSkillsPage /> },
   // Trang có đầu trang riêng (bật / tắt + trạng thái) → không vẽ thanh tiêu đề chung
-  api: { icon: '🔗', titleKey: 'lapi.title', bare: true, render: () => <LocalApiPanel /> }
+  api: { icon: '🔗', titleKey: 'lapi.title', bare: true, render: () => <LocalApiPanel /> },
+  // Trang có đầu trang riêng (giờ tự tạo + Tạo ngay) → không vẽ thanh tiêu đề chung
+  'daily-report': { icon: '📅', titleKey: 'drep.title', bare: true, render: () => <DailyReportPage /> }
 }
 
 export function ToolTabView({ kind, active }: { kind: ToolTabKind; active: boolean }) {

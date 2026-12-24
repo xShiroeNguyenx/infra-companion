@@ -12,6 +12,7 @@ import {
 } from '@infra/shared'
 import { askRenderer } from './prompts'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 import { loadShells } from './data'
 import { makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
 import { sessionLogger } from './sessionLog'
@@ -131,6 +132,7 @@ export function registerTerminalIpc(): { dispose: () => void; bridge: TerminalBr
         pendingHistory.delete(sessionId)
         try {
           getVault().addHistory(entry.target, entry.hostId)
+          recordDailyActivity('terminal', { hostIds: [entry.hostId], hostLabels: entry.hostId ? [] : [entry.target] })
           if (entry.hostId) getVault().touchHostConnected(entry.hostId)
         } catch {
           // vault vừa bị khoá — bỏ qua, không chặn phiên

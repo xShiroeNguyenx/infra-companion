@@ -44,6 +44,7 @@ import {
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { reauthorize } from './reveal'
 import { getVault, onVaultLocked } from './vault'
+import { recordDailyActivity } from './dailyReport'
 import { revealWindow } from '../mainWindow'
 
 /**
@@ -289,6 +290,7 @@ export function registerSetupIpc(mainWindow: () => BrowserWindow | null): { mcp:
     const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<SetupStartInput>
     if (manager.activeHostIds().length > 0) return { ok: false, code: 'busy' }
     const hostId = typeof input.hostId === 'string' ? input.hostId : ''
+    if (hostId) recordDailyActivity('setup', { hostIds: [hostId], count: 1 })
     const request = typeof input.request === 'string' ? input.request.trim() : ''
     const approvalMode: SetupApprovalMode | null = SETUP_APPROVAL_MODES.includes(input.approvalMode as SetupApprovalMode) ? (input.approvalMode as SetupApprovalMode) : null
     if (!hostId || !request || request.length > SETUP_REQUEST_MAX || !approvalMode) return { ok: false, code: 'invalid' }

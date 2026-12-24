@@ -24,6 +24,7 @@ import {
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { recordServiceTrend, serviceTrendOf } from './serviceTrend'
 import { touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /** Bọc chuỗi trong nháy đơn cho shell — đường dẫn file người dùng nhập có thể chứa ký tự đặc biệt. */
 function shq(s: string): string {
@@ -60,6 +61,7 @@ function toExecDto(res: ExecOnceResult): HostExecResultDto {
  */
 export function registerHostToolsIpc(): void {
   ipcMain.handle(IPC.HTOOLS_PROCS, async (event, hostId: string, sortBy: 'cpu' | 'mem'): Promise<ProcListResultDto> => {
+    recordDailyActivity('processes', { hostIds: [hostId] })
     // Lấy CẢ MÁY (kèm PID cha): cây cha–con và tổng theo user chỉ đúng khi có đủ. Sắp xếp và cắt
     // làm bằng hàm thuần ở `@infra/shared` thay vì `--sort | head` trên server. Cùng lượt đọc luôn
     // OS / uptime / /proc/stat / RAM / đĩa cho đầu trang (processScanCommand).
@@ -91,6 +93,7 @@ export function registerHostToolsIpc(): void {
   })
 
   ipcMain.handle(IPC.HTOOLS_SERVICES, async (event, hostId: string): Promise<ServiceListResultDto> => {
+    recordDailyActivity('services', { hostIds: [hostId] })
     // Một lệnh lấy cả service lẫn OS / uptime / load / RAM / ổ đĩa (xem serviceScanCommand).
     const res = await runOnHost(event, hostId, serviceScanCommand())
     if (res.status === 'error') return { ok: false, services: [], error: res.error, trend: serviceTrendOf(hostId) }
@@ -114,6 +117,7 @@ export function registerHostToolsIpc(): void {
   )
 
   ipcMain.handle(IPC.HTOOLS_SERVICE_LOGS, async (event, hostId: string, unit: string): Promise<HostExecResultDto> => {
+    recordDailyActivity('logs', { hostIds: [hostId], detail: typeof unit === 'string' ? unit.slice(0, 60) : null })
     const cmd = serviceLogsCommand(unit)
     if (!cmd) return { ok: false, stdout: '', stderr: '', error: 'Tên service không hợp lệ' }
     return toExecDto(await runOnHost(event, hostId, cmd))

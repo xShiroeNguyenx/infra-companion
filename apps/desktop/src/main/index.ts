@@ -22,6 +22,7 @@ import { disposeLogTails, registerLogTailIpc } from './ipc/logTail'
 import { registerMonitorIpc } from './ipc/monitor'
 import { registerMcpIpc } from './ipc/mcp'
 import { registerLocalApiIpc } from './ipc/localApi'
+import { registerDailyReportIpc } from './ipc/dailyReport'
 import { registerSetupIpc } from './ipc/setup'
 import { registerRemoteIpc } from './ipc/remote'
 import { registerEventsIpc } from './ipc/events'
@@ -388,6 +389,7 @@ const setupIpc = registerSetupIpc(() => mainWin)
 const disposeMcp = registerMcpIpc(() => mainWin, setupIpc.mcp)
 // API cho công cụ ngoài: cổng REST riêng, độc lập với MCP (token + quyền riêng)
 const disposeLocalApi = registerLocalApiIpc()
+const disposeDailyReport = registerDailyReportIpc()
 // Terminal đăng ký trước: điện thoại mở terminal qua cầu nối của nó
 const terminal = registerTerminalIpc()
 const disposeRemote = registerRemoteIpc(() => mainWin, terminal.bridge)
@@ -528,6 +530,7 @@ app.on('before-quit', (event) => {
   disposeMonitor()
   disposeMcp()
   disposeLocalApi()
+  disposeDailyReport()
   disposeRemote()
   disposeReplication()
   disposeWatcher()

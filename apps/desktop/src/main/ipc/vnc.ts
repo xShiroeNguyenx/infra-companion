@@ -6,6 +6,7 @@ import { startForward, type ForwardHandle } from '@infra/core'
 import { IPC, type VncOpenResultDto } from '@infra/shared'
 import { makeHostKeyVerifier, prepareForward } from './connection'
 import { getVault, touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 interface ActiveVnc {
   forward: ForwardHandle
@@ -41,6 +42,7 @@ export function registerVncIpc(): () => void {
     touchActivity()
     const host = getVault().getHost(hostId)
     if (!host) throw new Error('Host không tồn tại')
+    recordDailyActivity('remote-desktop', { hostIds: [hostId], detail: 'VNC' })
     const prepared = await prepareForward(event.sender, hostId)
     const forward = await startForward(
       prepared.jumps,

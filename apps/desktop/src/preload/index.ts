@@ -40,6 +40,7 @@ import {
   type McpApprovalQuestion,
   type McpStateDto,
   type LocalApiStateDto,
+  type DailyReportStateDto,
   type LocalApiActivityDto,
   type HostProposalRecord,
   type PasswordQuestion,
@@ -584,6 +585,21 @@ const api: InfraApi = {
     onState: (cb) => subscribe<LocalApiStateDto>(IPC.LOCAL_API_STATE_EVENT, cb),
     onActivity: (cb) => subscribe<LocalApiActivityDto>(IPC.LOCAL_API_ACTIVITY_EVENT, cb),
     onProposals: (cb) => subscribe<HostProposalRecord[]>(IPC.LOCAL_API_PROPOSALS_EVENT, cb)
+  },
+  dailyReport: {
+    state: () => ipcRenderer.invoke(IPC.DAILY_REPORT_STATE),
+    setSettings: (patch) => ipcRenderer.invoke(IPC.DAILY_REPORT_SET_SETTINGS, patch),
+    list: () => ipcRenderer.invoke(IPC.DAILY_REPORT_LIST),
+    get: (dateKey) => ipcRenderer.invoke(IPC.DAILY_REPORT_GET, dateKey),
+    generate: () => ipcRenderer.invoke(IPC.DAILY_REPORT_GENERATE),
+    updateSummary: (dateKey, lines) => ipcRenderer.invoke(IPC.DAILY_REPORT_UPDATE_SUMMARY, dateKey, lines),
+    delete: (dateKey) => ipcRenderer.invoke(IPC.DAILY_REPORT_DELETE, dateKey),
+    exportMarkdown: (dateKey, markdown) => ipcRenderer.invoke(IPC.DAILY_REPORT_EXPORT, dateKey, markdown),
+    recordCommand: (input) => ipcRenderer.invoke(IPC.DAILY_REPORT_RECORD_COMMAND, input),
+    shorten: (dateKey) => ipcRenderer.invoke(IPC.DAILY_REPORT_SHORTEN, dateKey),
+    updateShort: (dateKey, text) => ipcRenderer.invoke(IPC.DAILY_REPORT_UPDATE_SHORT, dateKey, text),
+    onState: (cb) => subscribe<DailyReportStateDto>(IPC.DAILY_REPORT_STATE_EVENT, cb),
+    onChanged: (cb) => subscribe<string>(IPC.DAILY_REPORT_CHANGED_EVENT, cb)
   },
   setup: {
     get: () => ipcRenderer.invoke(IPC.SETUP_GET),

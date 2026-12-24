@@ -4,6 +4,7 @@ import { IPC, type SecurityProgressDto, type SecurityScanDto } from '@infra/shar
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { HARD_TIMEOUT_MESSAGE, HOST_HARD_TIMEOUT_MS, withHardTimeout } from './hardTimeout'
 import { touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /**
  * F38 — Kiểm an ninh nhanh cả fleet. MỘT lệnh chỉ-đọc mỗi host qua kênh exec riêng (xuyên
@@ -42,6 +43,7 @@ export function registerSecurityIpc(): void {
   ipcMain.handle(IPC.SECURITY_SCAN, async (event, hostIds: string[], scanId?: string): Promise<SecurityScanDto[]> => {
     touchActivity()
     const ids = Array.isArray(hostIds) ? hostIds.filter((x): x is string => typeof x === 'string') : []
+    recordDailyActivity('security', { hostIds: ids, count: 1 })
     const results: SecurityScanDto[] = []
     let done = 0
     let cancelled = false

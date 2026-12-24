@@ -118,7 +118,9 @@ export const TOOL_TAB_KINDS = [
   /** Kỹ năng AI — duyệt đề xuất của AI (khác biệt cạnh nhau) + quản lý skill, cần bề ngang của tab. */
   'skills',
   /** API cho công cụ ngoài — token theo quyền, hàng chờ đề xuất host và tài liệu, cần bề ngang của tab. */
-  'api'
+  'api',
+  /** Báo cáo hằng ngày — lịch sử theo tháng bên trái, báo cáo đang chọn bên phải, cần bề ngang của tab. */
+  'daily-report'
 ] as const
 export type ToolTabKind = (typeof TOOL_TAB_KINDS)[number]
 

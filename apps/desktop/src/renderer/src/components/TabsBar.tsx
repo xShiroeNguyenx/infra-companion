@@ -53,7 +53,8 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   codex: { label: 'Codex', icon: '🤖' },
   plugins: { label: 'Market', icon: '🛍️' },
   skills: { label: 'AI skills', icon: '🧠' },
-  api: { label: 'API', icon: '🔗' }
+  api: { label: 'API', icon: '🔗' },
+  'daily-report': { label: 'Daily report', icon: '📅' }
 }
 
 function toolMeta(kind: AppTab['kind']): { label: string; icon: string } | undefined {

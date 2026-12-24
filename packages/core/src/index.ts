@@ -725,3 +725,16 @@ export { createProposalRecord, newProposalId, normalizeStoredProposals, pendingC
 export type { AcceptPlan } from './localApi/proposals'
 export { apiError, resolveLocalApiEndpoint, routeLocalApi } from './localApi/router'
 export type { LocalApiBackend, LocalApiCaller, LocalApiHostView, LocalApiRequest, LocalApiResponse, LocalApiSubmitResult } from './localApi/router'
+export {
+  aggregateDailyActivities,
+  commandTool,
+  dailyReportStats,
+  isDailyActivityKind,
+  mcpActivityEntries,
+  mergeDailySources,
+  topDailyKinds
+} from './dailyReport/aggregate'
+export { dailyShortPrompt, parseDailyShort } from './dailyReport/short'
+export { buildDailyReportData, dailyKindNoun, summarizeDailyRules } from './dailyReport/summarize'
+export { dailyAiPrompt, dueDailyReports, manualDailyTarget, parseDailyAiSummary } from './dailyReport/schedule'
+export { DailyReportStore } from './dailyReport/store'

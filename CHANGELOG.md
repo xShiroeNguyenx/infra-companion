@@ -5,6 +5,18 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.18.0] — 2026-12-24
+
+### Added
+
+- **Daily report.** At a time you choose (18:00 by default), the app writes down what you did in the tool that day in 3–4 lines, one line per piece of work, and keeps every report. Each line says which server and what was done, for example `web-01: read logs httpd/error_log, restarted httpd, checked httpd status`, `Had Claude Code (MCP) check app-01: checked load / CPU, read logs app/worker.log`, or `Asked AI about app-02: “Why does the worker use 100% CPU?”`. Open it from the Command Palette or the tools menu (`Daily report`). Each report lists the day's activity: SSH sessions, terminal commands (with what each one did), SFTP, bulk runs, scheduled jobs you run by hand, process / service / log / Docker / disk / cron checks, DB locks, patches, replication, security scans, SSH keys, folder sync, plugins, AI chats, AI assistants you let check servers over MCP, and new hosts. You can edit the summary, copy it as Markdown or export a `.md` file. Browse past reports by month or search them.
+  - Only what you did goes in. Things the app does on its own, such as monitoring alerts and scheduled jobs that start at their time, are left out.
+  - Each report covers the time from the cut-off the day before to the cut-off that day, so work done after the cut-off goes into the next report. Days with no work get no report. If the app was closed or locked at the cut-off, missed days (up to 7) are created the next time you unlock it. **Create now** makes today's report up to this moment; at the cut-off it is updated with the full day.
+  - To say what you did, the commands you ran are kept with passwords and tokens masked (the same masking as command history), and only the table name and kind of statement are taken from SQL passed to `mysql -e` / `psql -c`. On servers without shell integration, the command is read from the prompt line on screen when you press Enter, and only when that line looks like a shell prompt (`[deploy@app-01 ~]$ …`). A password typed at a `Password:` prompt is not shown on screen, so it is never read. Keystrokes are never recorded, and turning off **Save command history** stops this too. Checks that AI assistants ran over MCP are read from the MCP activity log, so they count even if they ran before the report was set up. Reports and the activity log are encrypted in the vault. The activity log is kept for 90 days; reports are kept until you delete them.
+  - A summary you edited by hand is never overwritten: creating the report again only refreshes the activity list.
+  - **Short version for your timesheet.** Under the summary, **Shorten with AI** rewrites the day into one short entry you can paste into a timesheet or work log. Paste a few entries you wrote before into **Writing style** (plus optional instructions such as "English, one line") and the AI copies how you write: language, length and how items are joined. It gets the report summary, the servers and what was done, but no commands. You can edit, copy or delete the short version; creating the report again keeps it and tells you when the report changed after it was written.
+  - Optional: **Let AI write the summary** (off by default) sends the activity list (host names, what was done, the masked commands and the questions you asked AI; no command output) to the AI provider you configured. If the AI fails, the automatic summary is used.
+
 ## [0.17.0] — 2026-12-24
 
 ### Added

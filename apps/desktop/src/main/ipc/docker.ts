@@ -19,6 +19,7 @@ import {
 import { startLogStream } from './logTail'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
 import { touchActivity } from './vault'
+import { recordDailyActivity } from './dailyReport'
 
 /** Chạy 1 lệnh trên host qua kênh exec riêng (login-script aware) — cùng đường với F33/F34. */
 async function runOnHost(event: IpcMainInvokeEvent, hostId: string, command: string, timeoutMs: number): Promise<ExecOnceResult> {
@@ -48,6 +49,7 @@ function toExecDto(res: ExecOnceResult): HostExecResultDto {
  */
 export function registerDockerIpc(): void {
   ipcMain.handle(IPC.DOCKER_LIST, async (event, hostId: string, sudo: boolean): Promise<DockerListResultDto> => {
+    recordDailyActivity('docker', { hostIds: [hostId] })
     // `docker stats --no-stream` lấy mẫu ~2 giây rồi mới in, nên trần thời gian rộng hơn F33/F34
     const res = await runOnHost(event, hostId, dockerListCommand(sudo === true), 45_000)
     if (res.status === 'error') return { ok: false, containers: [], error: res.error, errorCode: 'other' }
