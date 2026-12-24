@@ -7,9 +7,17 @@ import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isPrivateIp } from '@infra/shar
  *
  * Chống báo nhầm (kết nối HTTP ngắn hạn lúc có lúc không là chuyện thường):
  *  - chỉ kết nối RA (bên gọi) mới được coi là mất — đó là phụ thuộc của máy này;
- *  - phải ỔN ĐỊNH trước đã: thấy ở ≥ 3 lần quét VÀ ≥ 60% số lần quét kể từ lần đầu thấy;
+ *  - "thấy" = có ESTAB HOẶC có TIME-WAIT chiều ra tới đúng ip:cổng đó. Client đóng kết nối sau mỗi
+ *    request (`disablereuse=On`, không keep-alive) thì lúc quét hầu như chỉ còn TIME-WAIT; chỉ đếm
+ *    ESTAB là báo "mất" giả. TIME-WAIT chỉ làm mới mục ĐÃ có, không tự tạo mục (dòng TIME-WAIT của
+ *    service nghe ở cổng cao sẽ đẻ ra hàng trăm mục rác theo cổng ephemeral của client);
+ *  - phải ỔN ĐỊNH trước đã: thấy ở ≥ 3 lần quét VÀ ≥ 60% của tối đa 30 lần quét GẦN NHẤT. Tỉ lệ tính
+ *    trên cả đời thì một đợt báo giả dài (hay một lần đổi cấu hình) kéo tỉ lệ xuống và giữ nó ở đó
+ *    nhiều ngày;
  *  - phải vắng 2 lần quét LIÊN TIẾP (một lần vắng có thể là pool vừa đóng mở lại);
- *  - lần quét bị cắt (trần dòng) không tính là "vắng" — có thể dòng đó nằm ở phần bị cắt.
+ *  - lần quét bị cắt (trần dòng) không tính là "vắng" — có thể dòng đó nằm ở phần bị cắt;
+ *  - chống nảy: đã báo "mất" 2 lần trong 1 giờ thì các lần mất / nối lại tiếp theo của kết nối đó
+ *    chỉ đổi trạng thái (sơ đồ vẫn hiện), không bắn thêm sự kiện, cho tới khi yên được 1 giờ.
  *
  * Cũng ghi SYN-SENT kéo dài (bên kia không trả lời — tường lửa, máy chết, service chết) và CLOSE-WAIT
  * dồn (app không đóng socket — rò kết nối) khi chúng kéo dài 2 lần quét, mỗi đợt báo MỘT lần.
@@ -22,15 +30,24 @@ export interface ConnHistoryEntry {
   port: number
   process: string | null
   firstSeen: number
-  /** Lần cuối còn thấy ESTAB (null = chưa từng). */
+  /** Lần cuối còn thấy (ESTAB hoặc TIME-WAIT chiều ra; null = chưa từng). */
   lastSeen: number | null
-  /** Số lần quét có ESTAB. */
+  /** Số lần quét có thấy. */
   seen: number
   /** Số lần quét (không bị cắt) kể từ lần đầu thấy. */
   scans: number
-  /** Số lần quét liên tiếp gần nhất không có ESTAB. */
+  /** Số lần quét liên tiếp gần nhất không thấy. */
   miss: number
+  /** Có thấy ở từng lần quét gần nhất: bit 0 = lần mới nhất, tối đa `STABLE_WINDOW` bit. */
+  recent: number
+  /** Số lần quét đã ghi vào `recent` (0…`STABLE_WINDOW`). */
+  recentN: number
   lostAt: number | null
+  /** Các lần chuyển sang "mất" trong `FLAP_WINDOW_MS` gần nhất (chống nảy). */
+  lostLog: number[]
+  /** Lần mất hiện tại không được báo (đang nảy) → lần nối lại cũng im. */
+  quiet: boolean
+  /** Số kết nối ESTAB lần cuối có ESTAB. */
   lastCount: number
   synStreak: number
   synAlerted: boolean
@@ -49,8 +66,31 @@ export const LOST_FORGET_MS = 24 * 3600_000
 /** Mục không thấy lại trong 7 ngày thì quên. */
 export const HISTORY_FORGET_MS = 7 * 24 * 3600_000
 export const HISTORY_MAX_ENTRIES = 400
+/** Số lần quét gần nhất dùng để tính tỉ lệ ổn định (~1 giờ khi quét 2 phút một lần). */
+export const STABLE_WINDOW = 30
+const WINDOW_MOD = 2 ** STABLE_WINDOW
+export const FLAP_WINDOW_MS = 3600_000
+/** Số lần báo "mất" tối đa của một kết nối trong `FLAP_WINDOW_MS`. */
+export const FLAP_MAX_ALERTS = 2
 
-const isStable = (e: ConnHistoryEntry): boolean => e.seen >= LOST_MIN_SEEN && e.seen / Math.max(1, e.scans - e.miss) >= LOST_MIN_RATIO
+function popcount(n: number): number {
+  let c = 0
+  for (let v = n; v > 0; v = Math.floor(v / 2)) c += v % 2
+  return c
+}
+
+/** Ổn định = đủ số lần thấy, và trong cửa sổ gần đây (trừ chuỗi vắng hiện tại) thấy ≥ 60%. */
+export function isStable(e: Pick<ConnHistoryEntry, 'seen' | 'recent' | 'recentN' | 'miss'>): boolean {
+  if (e.seen < LOST_MIN_SEEN) return false
+  const scans = e.recentN - Math.min(e.miss, e.recentN)
+  return popcount(e.recent) / Math.max(1, scans) >= LOST_MIN_RATIO
+}
+
+/** Ghi một lần quét (không bị cắt) vào cửa sổ gần đây. */
+function pushRecent(e: ConnHistoryEntry, seen: boolean): void {
+  e.recent = (e.recent * 2 + (seen ? 1 : 0)) % WINDOW_MOD
+  e.recentN = Math.min(STABLE_WINDOW, e.recentN + 1)
+}
 
 interface Agg {
   dir: 'in' | 'out'
@@ -60,6 +100,8 @@ interface Agg {
   estab: number
   syn: number
   cw: number
+  /** TIME-WAIT chiều ra. */
+  tw: number
 }
 
 /**
@@ -87,11 +129,18 @@ export function updateConnHistory(
     // Kết nối vào: chỉ theo dõi CLOSE-WAIT từ máy nội bộ (client internet ra vào liên tục, không phải phụ thuộc)
     if (c.dir === 'in' && !isPrivateIp(c.peerIp)) continue
     const key = `${c.dir}|${c.peerIp}|${port}`
-    const a = agg.get(key) ?? { dir: c.dir, peerIp: c.peerIp, port, process: null, estab: 0, syn: 0, cw: 0 }
+    const a = agg.get(key) ?? { dir: c.dir, peerIp: c.peerIp, port, process: null, estab: 0, syn: 0, cw: 0, tw: 0 }
     a.process ??= c.process
     if (c.state === 'estab') a.estab += c.count
     else if (c.state === 'syn-sent') a.syn += c.count
     else a.cw += c.count
+    agg.set(key, a)
+  }
+  for (const t of scan.outTimeWait ?? []) {
+    if (MAP_IGNORED_PORTS.has(t.peerPort)) continue
+    const key = `out|${t.peerIp}|${t.peerPort}`
+    const a = agg.get(key) ?? { dir: 'out' as const, peerIp: t.peerIp, port: t.peerPort, process: null, estab: 0, syn: 0, cw: 0, tw: 0 }
+    a.tw += t.count
     agg.set(key, a)
   }
 
@@ -100,6 +149,11 @@ export function updateConnHistory(
     if (!e) {
       // Kết nối vào chỉ đáng nhớ khi có CLOSE-WAIT; kết nối ra thì nhớ hết (để biết khi nó mất)
       if (a.dir === 'in' && a.cw < MAP_CLOSE_WAIT_WARN) continue
+      // Chỉ có TIME-WAIT: không tạo mục mới (xem đầu file) — coi như lần quét này không có nó
+      if (a.estab === 0 && a.syn === 0 && a.cw === 0) {
+        agg.delete(key)
+        continue
+      }
       e = {
         dir: a.dir,
         peerIp: a.peerIp,
@@ -110,7 +164,11 @@ export function updateConnHistory(
         seen: 0,
         scans: 0,
         miss: 0,
+        recent: 0,
+        recentN: 0,
         lostAt: null,
+        lostLog: [],
+        quiet: false,
         lastCount: 0,
         synStreak: 0,
         synAlerted: false,
@@ -121,14 +179,17 @@ export function updateConnHistory(
     }
     e.scans += 1
     if (a.process) e.process = a.process
-    if (a.estab > 0) {
+    const seenNow = a.estab > 0 || a.tw > 0
+    pushRecent(e, seenNow)
+    if (seenNow) {
       e.seen += 1
       e.lastSeen = now
       e.miss = 0
-      e.lastCount = a.estab
+      if (a.estab > 0) e.lastCount = a.estab
       if (e.lostAt !== null) {
-        event('recovered', e, a.estab)
+        if (!e.quiet) event('recovered', e, a.estab || a.tw)
         e.lostAt = null
+        e.quiet = false
       }
     } else e.miss += 1
 
@@ -163,13 +224,18 @@ export function updateConnHistory(
     if (scan.truncated) continue // có thể nằm ở phần bị cắt
     e.scans += 1
     e.miss += 1
+    pushRecent(e, false)
   }
 
   for (const e of Object.values(history)) {
     if (e.dir !== 'out' || e.lostAt !== null || e.miss < LOST_MISSES || e.lastSeen === null) continue
     if (!isStable(e)) continue
     e.lostAt = now
-    event('lost', e, e.lastCount)
+    e.lostLog = e.lostLog.filter((t) => now - t < FLAP_WINDOW_MS)
+    // Đang nảy: vẫn ghi là mất (sơ đồ hiện đúng), nhưng không bắn thêm sự kiện
+    e.quiet = e.lostLog.length >= FLAP_MAX_ALERTS
+    e.lostLog.push(now)
+    if (!e.quiet) event('lost', e, e.lastCount)
   }
 
   // Quên: mất quá 24 giờ; không thấy lại trong 7 ngày; rồi cắt theo trần (bỏ mục cũ nhất, giữ mục đang mất)
@@ -199,6 +265,12 @@ export function lostFromHistory(history: ConnHistory): LostConnDto[] {
     .sort((a, b) => b.lostAt - a.lostAt || a.peerIp.localeCompare(b.peerIp))
 }
 
+/** Cửa sổ gần đây đọc từ file. Bản lưu cũ chưa có / sai hình → bắt đầu từ trống (thấy lại 3 lần mới ổn định). */
+function cleanWindow(recent: unknown, recentN: unknown): { recent: number; recentN: number } {
+  const isInt = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max
+  return isInt(recent, WINDOW_MOD - 1) && isInt(recentN, STABLE_WINDOW) ? { recent, recentN } : { recent: 0, recentN: 0 }
+}
+
 /** Lịch sử đọc từ file (ai cũng sửa tay được): giữ mục đúng hình. */
 export function cleanConnHistory(raw: unknown): ConnHistory {
   const out: ConnHistory = {}
@@ -224,7 +296,10 @@ export function cleanConnHistory(raw: unknown): ConnHistory {
       seen: num(o.seen) ?? 0,
       scans: num(o.scans) ?? 0,
       miss: num(o.miss) ?? 0,
+      ...cleanWindow(o.recent, o.recentN),
       lostAt: num(o.lostAt),
+      lostLog: Array.isArray(o.lostLog) ? o.lostLog.map(num).filter((t): t is number => t !== null).slice(-20) : [],
+      quiet: o.quiet === true,
       lastCount: num(o.lastCount) ?? 0,
       synStreak: num(o.synStreak) ?? 0,
       synAlerted: o.synAlerted === true,

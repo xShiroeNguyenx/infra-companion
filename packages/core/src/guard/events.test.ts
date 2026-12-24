@@ -1,10 +1,18 @@
 import { describe, expect, test } from 'vitest'
 import {
   EVENT_SOURCES,
+  EVENT_TONES,
   countUnread,
+  dailyToneCounts,
   dayKey,
   defaultSeverity,
+  eventDisplayTitle,
+  eventGroupKey,
+  eventTone,
+  filterEvents,
+  foldSearchText,
   groupEventsByDay,
+  groupSimilarEvents,
   markerX,
   toChartMarkers,
   type AppEventDto
@@ -103,5 +111,155 @@ describe('toChartMarkers / markerX', () => {
     expect(markerX(99, 100, 200)).toBeNull()
     expect(markerX(201, 100, 200)).toBeNull()
     expect(markerX(100, 100, 100)).toBeNull()
+  })
+})
+
+describe('eventTone', () => {
+  test('marker / recover theo loại, alert & info theo mức độ', () => {
+    expect(eventTone({ kind: 'marker', severity: 'critical' })).toBe('marker')
+    expect(eventTone({ kind: 'recover', severity: 'warning' })).toBe('recover')
+    expect(eventTone({ kind: 'alert', severity: 'critical' })).toBe('critical')
+    expect(eventTone({ kind: 'alert', severity: 'warning' })).toBe('warning')
+    expect(eventTone({ kind: 'alert', severity: 'info' })).toBe('info')
+    expect(eventTone({ kind: 'info', severity: 'info' })).toBe('info')
+    expect(EVENT_TONES).toEqual(['critical', 'warning', 'recover', 'marker', 'info'])
+  })
+})
+
+describe('eventDisplayTitle', () => {
+  test('bỏ emoji đầu câu và tiền tố [host], viết hoa chữ đầu', () => {
+    expect(eventDisplayTitle('🔴 [app-05] không kết nối được tới 203.0.113.10:80')).toBe('Không kết nối được tới 203.0.113.10:80')
+    expect(eventDisplayTitle('⚠ [app-07] 26 kết nối CLOSE-WAIT tới web-01:80')).toBe('26 kết nối CLOSE-WAIT tới web-01:80')
+    expect(eventDisplayTitle('✅ [app-08] đã kết nối lại tới db-tunnel:3306')).toBe('Đã kết nối lại tới db-tunnel:3306')
+  })
+
+  test('emoji có biến thể (U+FE0F) và emoji nằm sau [host] cũng bỏ', () => {
+    expect(eventDisplayTitle('⚠️ [app-01] ⚠ ổ đĩa đầy')).toBe('Ổ đĩa đầy')
+  })
+
+  test('từ đầu là tên máy / có số / có gạch thì không viết hoa', () => {
+    expect(eventDisplayTitle('[app-01] nginx-1 dừng')).toBe('nginx-1 dừng')
+    expect(eventDisplayTitle('app-01 offline')).toBe('app-01 offline')
+    expect(eventDisplayTitle('cpu.load cao')).toBe('cpu.load cao')
+  })
+
+  test('không có gì để bỏ → giữ nguyên; chỉ toàn emoji + host → trả nguyên văn, không rỗng', () => {
+    expect(eventDisplayTitle('Deploy v2.3')).toBe('Deploy v2.3')
+    expect(eventDisplayTitle('🔴 [app-01]')).toBe('🔴 [app-01]')
+  })
+
+  test('chữ số đầu câu không bị coi là emoji', () => {
+    expect(eventDisplayTitle('3 host mất kết nối')).toBe('3 host mất kết nối')
+  })
+})
+
+describe('eventGroupKey / groupSimilarEvents', () => {
+  test('cùng câu, khác host và khác số đếm → cùng khoá', () => {
+    const a = ev(1, { title: '⚠ [app-07] 26 kết nối CLOSE-WAIT tới web-01:80', hostId: 'h7' })
+    const b = ev(2, { title: '⚠ [app-08] 25 kết nối CLOSE-WAIT tới web-01:80', hostId: 'h8' })
+    expect(eventGroupKey(a)).toBe(eventGroupKey(b))
+  })
+
+  test('khác cổng, khác IP, khác đích → khác khoá (số dính vào chữ/dấu được giữ)', () => {
+    const base = { title: '⚠ [app-07] 26 kết nối CLOSE-WAIT tới web-01:80' }
+    expect(eventGroupKey(ev(1, base))).not.toBe(eventGroupKey(ev(2, { title: '⚠ [app-07] 26 kết nối CLOSE-WAIT tới web-01:8080' })))
+    expect(eventGroupKey(ev(1, { title: 'không kết nối được tới 203.0.113.10:80' }))).not.toBe(
+      eventGroupKey(ev(2, { title: 'không kết nối được tới 203.0.113.11:80' }))
+    )
+    expect(eventGroupKey(ev(1, base))).not.toBe(eventGroupKey(ev(2, { title: '⚠ [app-07] 26 kết nối CLOSE-WAIT tới web-02:80' })))
+  })
+
+  test('khác nguồn / loại / mức độ → khác khoá dù cùng câu', () => {
+    const base = ev(1, { title: 'x' })
+    expect(eventGroupKey(base)).not.toBe(eventGroupKey({ ...base, source: 'map' }))
+    expect(eventGroupKey(base)).not.toBe(eventGroupKey({ ...base, kind: 'recover' }))
+    expect(eventGroupKey(base)).not.toBe(eventGroupKey({ ...base, severity: 'critical' }))
+  })
+
+  test('gom theo thứ tự mới → cũ: lần mới nhất đại diện, host không trùng, đếm chưa đọc', () => {
+    const syn = (id: number, host: string, ackedAt: number | null = null): AppEventDto =>
+      ev(id, { title: `🔴 [${host}] không kết nối được tới 203.0.113.10:80`, hostId: host, severity: 'critical', ackedAt })
+    const groups = groupSimilarEvents([
+      syn(9, 'h6'),
+      ev(8, { title: 'khác hẳn', hostId: 'h1' }),
+      syn(7, 'h5', 100),
+      syn(6, 'h6'),
+      syn(5, 'h7')
+    ])
+    expect(groups).toHaveLength(2)
+    expect(groups[0]!.latest.id).toBe(9)
+    expect(groups[0]!.items.map((e) => e.id)).toEqual([9, 7, 6, 5])
+    expect(groups[0]!.hostIds).toEqual(['h6', 'h5', 'h7'])
+    expect(groups[0]!.unread).toBe(3)
+    expect(groups[1]!.latest.id).toBe(8)
+  })
+
+  test('marker không tính chưa đọc; sự kiện không gắn host không thêm host', () => {
+    const groups = groupSimilarEvents([
+      ev(2, { kind: 'marker', title: 'Deploy', hostId: null, ackedAt: null }),
+      ev(1, { kind: 'marker', title: 'Deploy', hostId: null, ackedAt: null })
+    ])
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.unread).toBe(0)
+    expect(groups[0]!.hostIds).toEqual([])
+  })
+})
+
+describe('foldSearchText / filterEvents', () => {
+  test('bỏ dấu tiếng Việt, cả đ/Đ, về chữ thường', () => {
+    expect(foldSearchText('Không Kết Nối ĐƯỢC')).toBe('khong ket noi duoc')
+  })
+
+  const events = [
+    ev(1, { title: '🔴 [app-05] không kết nối được tới 203.0.113.10:80', hostId: 'h5', severity: 'critical' }),
+    ev(2, { title: '⚠ [app-07] 26 kết nối CLOSE-WAIT tới web-01:446', hostId: 'h7', source: 'map', ackedAt: 3 }),
+    ev(3, { kind: 'recover', title: '✅ đã hồi phục', hostId: 'h7', severity: 'info' }),
+    ev(4, { kind: 'marker', title: 'Deploy v2', hostId: null, source: 'user', severity: 'info' })
+  ]
+  const label = (id: string): string | undefined => ({ h5: 'app-05', h7: 'app-07' })[id]
+
+  test('tìm không dấu, mọi từ đều phải có, tìm cả nhãn host', () => {
+    expect(filterEvents(events, { text: 'ket noi' }, label).map((e) => e.id)).toEqual([1, 2])
+    expect(filterEvents(events, { text: 'ket noi 446' }, label).map((e) => e.id)).toEqual([2])
+    expect(filterEvents(events, { text: '203.0.113.10' }, label).map((e) => e.id)).toEqual([1])
+    expect(filterEvents(events, { text: 'APP-07' }, label).map((e) => e.id)).toEqual([2, 3])
+    expect(filterEvents(events, { text: '   ' }, label)).toHaveLength(4)
+  })
+
+  test('lọc mức độ, nguồn, phạm vi host, chỉ chưa đọc', () => {
+    expect(filterEvents(events, { tones: new Set(['critical', 'recover'] as const) }).map((e) => e.id)).toEqual([1, 3])
+    expect(filterEvents(events, { sources: new Set(['map', 'user'] as const) }).map((e) => e.id)).toEqual([2, 4])
+    // Có phạm vi host thì sự kiện không gắn host (marker cả fleet) bị loại
+    expect(filterEvents(events, { hostIds: new Set(['h7']) }).map((e) => e.id)).toEqual([2, 3])
+    // Chưa đọc: bỏ đã ack và bỏ marker
+    expect(filterEvents(events, { unreadOnly: true }).map((e) => e.id)).toEqual([1, 3])
+    expect(filterEvents(events, { tones: null, sources: null, hostIds: null })).toHaveLength(4)
+  })
+})
+
+describe('dailyToneCounts', () => {
+  test('đủ số ngày, cũ → mới, ngày trống vẫn có mặt, đếm theo mức độ', () => {
+    const now = at(2026, 12, 24, 10)
+    const rows = dailyToneCounts(
+      [
+        ev(1, { ts: at(2026, 12, 24, 9), severity: 'critical' }),
+        ev(2, { ts: at(2026, 12, 24, 1) }),
+        ev(3, { ts: at(2026, 12, 22, 23), kind: 'recover', severity: 'info' }),
+        ev(4, { ts: at(2026, 12, 1, 12) }) // ngoài khoảng: không có cột nào
+      ],
+      3,
+      now
+    )
+    expect(rows.map((r) => r.key)).toEqual(['2026-12-22', '2026-12-23', '2026-12-24'])
+    expect(rows[0]!.counts.recover).toBe(1)
+    expect(rows[1]!.total).toBe(0)
+    expect(rows[2]!.counts).toEqual({ critical: 1, warning: 1, recover: 0, marker: 0, info: 0 })
+    expect(rows[2]!.total).toBe(2)
+    expect(dayKey(rows[2]!.noon)).toBe('2026-12-24')
+  })
+
+  test('qua ranh giới tháng / năm', () => {
+    const rows = dailyToneCounts([], 3, at(2027, 1, 1, 8))
+    expect(rows.map((r) => r.key)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01'])
   })
 })

@@ -59,6 +59,12 @@ export interface ConnScanDto {
   trafficState?: 'ok' | 'warming' | 'unsupported'
   /** Quét bằng `sudo -n`: true = chạy được (thấy tên mọi tiến trình), false = sudo đòi mật khẩu → quét thường, null = không yêu cầu / không biết. */
   root?: boolean | null
+  /**
+   * TIME-WAIT chiều RA theo đầu kia (top 200). Client đóng kết nối sau mỗi request thì lúc quét
+   * gần như không còn ESTAB: đây là bằng chứng phụ thuộc VẪN đang được dùng. Chỉ lịch sử kết nối
+   * đọc nó, sơ đồ không vẽ cạnh từ nó. Không có = bản quét cũ / không đọc được.
+   */
+  outTimeWait?: Array<{ peerIp: string; peerPort: number; count: number }>
 }
 
 /** Lưu lượng của MỘT nhóm kết nối, nhìn từ máy báo cáo: tx = máy này gửi đi, rx = máy này nhận về (byte/giây). */

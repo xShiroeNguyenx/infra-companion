@@ -23,6 +23,9 @@ Lệnh chỉ-đọc chạy qua đúng đường SSH của host (`CONN_SCAN_COMMA
 - `hostname -I`: các IP của máy, để ghép IP bên kia của kết nối về đúng host.
 - `ss -tanp` (không có `ss` thì `netstat -tan`): cổng đang nghe + kết nối đang mở.
   Bỏ `TIME-WAIT` ngay trên server.
+- `@@tw`: riêng `TIME-WAIT` **chiều ra** (cổng local thuộc dải ephemeral 32768–65535) được gộp sẵn
+  trên server thành "bao nhiêu cái tới mỗi `ip:cổng`", tối đa 200 dòng. Chỉ lịch sử kết nối đọc nó
+  (xem mục "Kết nối mất"), sơ đồ không vẽ cạnh từ nó.
 - Kết nối **vào cổng 80/443** bị lọc khỏi danh sách chính ngay trên server (máy web bận có hàng
   nghìn dòng), thay bằng bảng gộp "bao nhiêu kết nối từ mỗi IP", tối đa 60 IP, cộng một con số tổng.
 
@@ -70,9 +73,16 @@ Cái giá: mỗi lần quét có thể ghi một dòng vào auth log của serve
 `packages/core/src/infraMap/connHistory.ts` giữ lịch sử từng kết nối ra (theo đầu kia + cổng) qua các
 lần quét THÀNH CÔNG:
 
-- **Ổn định** = thấy ≥ 3 lần và ≥ 60% số lần quét. Kết nối chập chờn (cron, job theo giờ) không bao
-  giờ bị báo mất.
+- **Thấy** = có ESTAB **hoặc** có TIME-WAIT chiều ra tới đúng `ip:cổng` đó. Client đóng kết nối sau
+  mỗi request (Apache `ProxyPass … disablereuse=On`, HTTP không keep-alive) thì lúc quét hầu như chỉ
+  còn TIME-WAIT; chỉ đếm ESTAB sẽ báo "mất kết nối / đã kết nối lại" giả liên tục. TIME-WAIT chỉ làm
+  mới mục đã có, không tạo mục mới (service nghe ở cổng cao sẽ đẻ ra mục rác theo cổng của client).
+- **Ổn định** = thấy ≥ 3 lần và ≥ 60% của tối đa **30 lần quét gần nhất** (không tính chuỗi vắng
+  hiện tại). Kết nối chập chờn (cron, job theo giờ) không bao giờ bị báo mất. Trước đây tỉ lệ tính
+  trên cả đời mục: một đợt báo giả dài kéo tỉ lệ xuống và giữ nó ở đó nhiều ngày.
 - **Mất** = kết nối ổn định vắng mặt 2 lần quét liền. Lần quét bị cắt output không tính là vắng.
+- **Chống nảy**: một kết nối đã báo "mất" 2 lần trong 1 giờ thì các lần mất / nối lại sau đó chỉ đổi
+  trạng thái trên sơ đồ, không ghi thêm sự kiện, cho tới khi yên được 1 giờ.
 - **SYN-SENT** hoặc **CLOSE-WAIT ≥ 20** kéo dài 2 lần quét → một cảnh báo mỗi đợt (không lặp mỗi lần quét).
 - Kết nối vào chỉ theo dõi CLOSE-WAIT từ IP nội bộ (client internet đến rồi đi liên tục).
 - Quên sau 24 giờ mất hoặc 7 ngày không thấy; tối đa 400 mục mỗi host.

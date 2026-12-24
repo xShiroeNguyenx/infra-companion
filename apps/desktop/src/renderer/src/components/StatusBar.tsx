@@ -103,12 +103,13 @@ export function StatusBar() {
           </button>
         )}
         {/* Chuông trung tâm thông báo đứng ĐẦU cụm phải (trước tài khoản Google) — số chưa đọc tô
-            warning để liếc là thấy có gì đêm qua; email dài không được đẩy nó đi chỗ khác */}
+            warning để liếc là thấy có gì đêm qua; email dài không được đẩy nó đi chỗ khác.
+            Mở thành TAB: trung tâm thông báo là trang có biểu đồ + bảng, cần cả bề rộng cửa sổ */}
         <button
           className={`hover:text-content ${unread > 0 ? 'text-warning' : ''}`}
           title={t('events.title')}
           aria-label={t('events.title')}
-          onClick={() => setModal('notifications')}
+          onClick={() => useTabsStore.getState().openToolTab('notifications')}
         >
           🔔{unread > 0 ? ` ${unread > 99 ? '99+' : unread}` : ''}
         </button>

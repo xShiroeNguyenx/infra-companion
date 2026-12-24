@@ -547,7 +547,7 @@ export default function App() {
     { id: 'open-workspaces', label: t('menu.workspaces'), run: () => useTabsStore.getState().openToolTab('workspaces') },
     { id: 'open-bulk', label: t('menu.bulk'), run: () => useTabsStore.getState().openToolTab('bulk') },
     { id: 'open-monitor', label: t('menu.monitor'), run: () => setModal('monitor') },
-    { id: 'open-notifications', label: t('menu.notifications'), run: () => setModal('notifications') },
+    { id: 'open-notifications', label: t('menu.notifications'), run: () => useTabsStore.getState().openToolTab('notifications') },
     { id: 'open-http-checks', label: t('menu.httpChecks'), run: () => useTabsStore.getState().openToolTab('http-checks') },
     {
       id: 'open-client-import',

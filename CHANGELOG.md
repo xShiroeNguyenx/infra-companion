@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.16.1] — 2026-12-24
+
+### Changed
+
+- **Notification center, redesigned.** The bell in the status bar and *Notifications* in Ctrl+K now open it as a tab, so it can stay open next to your terminals. The popup is still there for other entry points, with an **Open in tab** button.
+  - **See the trend first.** A stacked bar chart shows how many critical, warning, recovered and marker events came in each day. Click a bar to jump to that day. Next to it, **Hosts with the most alerts** ranks your servers; click one to see only that server.
+  - **Choose what to look at.** Pick the whole fleet, a group (with its subgroups) or one host, and the last 7, 14 or 30 days. Tabs filter by source (Monitoring, Replication, server checks, Tunnel, URL, Map, Terminal and the rest under **More**). You can also filter by severity and switch on **Unread only**.
+  - **Search by host, IP or text.** Press `/` to jump to the search box. Typing without Vietnamese accents still finds accented text.
+  - **Similar events are grouped.** Repeats of the same alert become one row with a count, such as *3 times*. When the only difference is a number, such as 20, 22 and 26 connections in `CLOSE-WAIT` to the same service, the repeats are grouped too. The same alert on several servers shows as *3 hosts*. Expand a row to see the details and every time it happened. Switch **Group similar** off to see every event on its own row.
+  - **Each day has a 24-hour strip** with a tick for every event, so you can see at a glance when things went wrong.
+  - **Act on a row:** mark a whole group as read with ✓, or use **…** to see only that host, copy the text or delete the event.
+  - The app now keeps up to 5000 events in view instead of 1000, enough for 30 days on a busy fleet.
+
+### Fixed
+
+- **No more false "lost connection / reconnected" pairs from the infrastructure map when a client closes its connections after every request**, for example Apache `ProxyPass … disablereuse=On` or HTTP without keep-alive. Such connections are almost never open at the moment of a scan, so the map thought they were lost. Scans now also count the server's own recently closed outgoing connections (`TIME-WAIT`, counted on the server, at most 200 lines). A connection with any of them still counts as in use.
+- **A connection that was unsteady once is no longer treated as unsteady for days.** Whether a connection is steady is now worked out from its last 30 scans, about an hour, instead of its whole history.
+- **A connection that keeps dropping and coming back no longer fills the notification center.** After 2 *lost* alerts within an hour, further drops and reconnects of that connection still show on the map but add no new events, until it has been quiet for an hour.
+
+---
+
 ## [0.16.0] — 2026-12-23
 
 ### Added

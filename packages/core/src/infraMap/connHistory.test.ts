@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { ConnScanDto, ScanConn } from '@infra/shared'
-import { LOST_FORGET_MS, cleanConnHistory, lostFromHistory, updateConnHistory, type ConnHistory } from './connHistory'
+import {
+  FLAP_WINDOW_MS,
+  LOST_FORGET_MS,
+  STABLE_WINDOW,
+  cleanConnHistory,
+  isStable,
+  lostFromHistory,
+  updateConnHistory,
+  type ConnHistory
+} from './connHistory'
 
 const MIN = 120_000
 
@@ -90,10 +99,107 @@ describe('updateConnHistory — kết nối bị mất', () => {
   })
 })
 
+describe('updateConnHistory — client đóng kết nối sau mỗi request (chỉ còn TIME-WAIT)', () => {
+  const tw = (conns: ScanConn[], timeWait: Array<{ peerIp: string; peerPort: number; count: number }>): ConnScanDto => ({
+    ...scan(conns),
+    outTimeWait: timeWait
+  })
+  const WEB_TW = { peerIp: '10.20.30.44', peerPort: 80, count: 180 }
+  const WEB = conn('10.20.30.44', 80, 6, 'estab', 'httpd')
+
+  it('đã ổn định rồi chỉ còn TIME-WAIT tới đúng đầu kia → vẫn là đang dùng, không báo mất', () => {
+    const r = run([scan([WEB]), scan([WEB]), scan([WEB]), ...Array.from({ length: 10 }, () => tw([], [WEB_TW]))])
+    expect(r.events).toEqual([])
+    expect(lostFromHistory(r.history)).toEqual([])
+    // Số kết nối "lần cuối thấy" vẫn là số ESTAB, không bị TIME-WAIT ghi đè
+    expect(r.history['out|10.20.30.44|80']).toMatchObject({ seen: 13, miss: 0, lastCount: 6 })
+  })
+
+  it('TIME-WAIT tới đầu kia KHÁC không cứu được kết nối đã mất', () => {
+    const other = { peerIp: '10.20.30.45', peerPort: 80, count: 50 }
+    const r = run([scan([WEB]), scan([WEB]), scan([WEB]), tw([], [other]), tw([], [other])])
+    expect(r.events.map((e) => e.kind)).toEqual(['lost'])
+  })
+
+  it('đang mất mà TIME-WAIT quay lại → nối lại', () => {
+    const r = run([scan([WEB]), scan([WEB]), scan([WEB]), scan([]), scan([]), tw([], [WEB_TW])])
+    expect(r.events.map((e) => [e.kind, e.count])).toEqual([
+      ['lost', 6],
+      ['recovered', 180]
+    ])
+  })
+
+  it('chỉ có TIME-WAIT thì không tạo mục mới (tránh mục rác theo cổng ephemeral của client)', () => {
+    const r = run([tw([], [WEB_TW, { peerIp: '203.0.113.10', peerPort: 51234, count: 1 }])])
+    expect(r.history).toEqual({})
+  })
+
+  it('cổng bị bỏ qua (22) cũng bỏ qua ở TIME-WAIT', () => {
+    const ssh = conn('10.20.30.43', 22)
+    expect(run([tw([ssh], [{ peerIp: '10.20.30.43', peerPort: 22, count: 3 }])]).history).toEqual({})
+  })
+})
+
+describe('updateConnHistory — tỉ lệ ổn định tính trên cửa sổ gần đây', () => {
+  it('một quãng dài chập chờn trong quá khứ không làm kết nối mãi "không ổn định"', () => {
+    // 60 lần quét chỉ thấy 1/3 (tỉ lệ cả đời sẽ kéo xuống), rồi 30 lần thấy liên tục
+    const flaky = Array.from({ length: 60 }, (_, i) => scan(i % 3 === 0 ? [DB] : []))
+    const steady = Array.from({ length: 30 }, () => scan([DB]))
+    const r = run([...flaky, ...steady, scan([]), scan([])])
+    // Tỉ lệ cả đời = 50/90 < 60% → cách tính cũ không bao giờ báo; cửa sổ 30 lần gần nhất = 100%
+    expect(r.events.map((e) => e.kind)).toEqual(['lost'])
+  })
+
+  it('isStable: đủ số lần thấy và ≥ 60% của cửa sổ, không tính chuỗi vắng hiện tại', () => {
+    expect(isStable({ seen: 3, recent: 0b11100, recentN: 5, miss: 2 })).toBe(true)
+    expect(isStable({ seen: 2, recent: 0b1100, recentN: 4, miss: 2 })).toBe(false)
+    expect(isStable({ seen: 40, recent: 0b1001001001, recentN: 10, miss: 0 })).toBe(false)
+    expect(isStable({ seen: 40, recent: 0, recentN: 0, miss: 0 })).toBe(false)
+  })
+
+  it('cửa sổ chỉ giữ STABLE_WINDOW lần gần nhất', () => {
+    const r = run(Array.from({ length: STABLE_WINDOW + 10 }, () => scan([DB])))
+    expect(r.history['out|10.20.30.43|3306']).toMatchObject({ recent: 2 ** STABLE_WINDOW - 1, recentN: STABLE_WINDOW })
+  })
+})
+
+describe('updateConnHistory — chống nảy mất / nối lại', () => {
+  const S = scan([DB])
+  const M = scan([])
+
+  it('báo tối đa 2 lần mất trong 1 giờ; lần sau chỉ đổi trạng thái, nối lại cũng im', () => {
+    const r = run([S, S, S, M, M, S, S, M, M, S, S, M, M])
+    expect(r.events.map((e) => e.kind)).toEqual(['lost', 'recovered', 'lost', 'recovered'])
+    // Lần mất thứ ba không báo nhưng sơ đồ vẫn thấy là mất
+    expect(lostFromHistory(r.history)).toHaveLength(1)
+    const back = run([S], r.history, r.t)
+    expect(back.events).toEqual([])
+    expect(lostFromHistory(back.history)).toEqual([])
+  })
+
+  it('yên được 1 giờ thì báo lại bình thường', () => {
+    const r = run([S, S, S, M, M, S, S, M, M, S, S])
+    const later = run([S, S, M, M], r.history, r.t + FLAP_WINDOW_MS)
+    expect(later.events.map((e) => e.kind)).toEqual(['lost'])
+  })
+})
+
 describe('cleanConnHistory', () => {
   it('giữ mục đúng hình, bỏ mục sai', () => {
-    const r = run([scan([DB])])
+    const r = run([scan([DB]), scan([DB]), scan([DB]), scan([]), scan([])])
     const back = cleanConnHistory(JSON.parse(JSON.stringify({ ...r.history, bad: { dir: 'x' }, worse: 3 })))
     expect(back).toEqual(r.history)
+  })
+
+  it('bản lưu cũ chưa có cửa sổ / chống nảy → cửa sổ bắt đầu từ trống', () => {
+    const old = { dir: 'out', peerIp: '10.20.30.43', port: 3306, process: 'java', firstSeen: 0, lastSeen: 10, seen: 50, scans: 90, miss: 0, lostAt: null, lastCount: 4 }
+    expect(cleanConnHistory({ 'out|10.20.30.43|3306': old })['out|10.20.30.43|3306']).toMatchObject({
+      recent: 0,
+      recentN: 0,
+      lostLog: [],
+      quiet: false
+    })
+    const bad = { ...old, recent: -1, recentN: 99, lostLog: ['x', 5] }
+    expect(cleanConnHistory({ k: bad }).k).toMatchObject({ recent: 0, recentN: 0, lostLog: [5] })
   })
 })

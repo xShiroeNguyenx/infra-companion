@@ -64,3 +64,162 @@ export function markerX(ts: number, from: number, to: number): number | null {
   if (to <= from || ts < from || ts > to) return null
   return ((ts - from) / (to - from)) * 100
 }
+
+// ---------------------------------------------------------------------------
+// Trung tâm thông báo: mức độ hiển thị, tiêu đề gọn, gom nhóm, lọc, đếm theo ngày
+// ---------------------------------------------------------------------------
+
+/** Mức độ hiển thị — MỘT màu cho mỗi sự kiện, dùng chung cho nhãn, cột biểu đồ và vạch trên dải giờ. */
+export type EventTone = 'critical' | 'warning' | 'recover' | 'marker' | 'info'
+/** Thứ tự cho bộ lọc "Mức độ" và chú thích: nặng → nhẹ. */
+export const EVENT_TONES: readonly EventTone[] = ['critical', 'warning', 'recover', 'marker', 'info']
+
+export function eventTone(event: Pick<AppEventDto, 'kind' | 'severity'>): EventTone {
+  if (event.kind === 'marker') return 'marker'
+  if (event.kind === 'recover') return 'recover'
+  return event.severity === 'critical' ? 'critical' : event.severity === 'warning' ? 'warning' : 'info'
+}
+
+/** Emoji / ký hiệu đầu câu (🔴 ⚠ ✅ …). KHÔNG dùng `\p{Emoji}`: nhóm đó gồm cả chữ số 0–9 và `#`. */
+const LEAD_PICTO = /^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u
+/** Tiền tố `[host]` mà các nguồn cảnh báo đặt đầu câu (`formatAlertText`, `mapEventToAppEvent`). */
+const LEAD_HOST_TAG = /^\[[^\]\n]{1,80}\]\s*/
+
+/**
+ * Tiêu đề để hiện trong bảng: bỏ emoji đầu câu (đã có nhãn mức độ) và tiền tố `[host]` (đã có cột
+ * Host), rồi viết hoa chữ đầu nếu từ đầu tiên là chữ thường thuần ("không kết nối…" → "Không kết
+ * nối…"). Từ đầu có số / dấu chấm / gạch (tên host, lệnh, `nginx-1`) thì giữ nguyên: viết hoa tên
+ * máy là sai thông tin. Câu chỉ toàn emoji + host thì trả nguyên văn, không bao giờ trả chuỗi rỗng.
+ */
+export function eventDisplayTitle(title: string): string {
+  let s = title.replace(LEAD_PICTO, '').replace(LEAD_HOST_TAG, '').replace(LEAD_PICTO, '').trim()
+  if (!s) return title.trim()
+  if (/^\p{Ll}\p{L}*(?:\s|$)/u.test(s)) s = s.charAt(0).toLocaleUpperCase() + s.slice(1)
+  return s
+}
+
+/**
+ * Khoá gom nhóm: cùng nguồn, cùng loại, cùng mức độ và cùng câu khi bỏ host cùng những SỐ ĐẾM đứng
+ * riêng thành một từ ("26 kết nối CLOSE-WAIT tới db:3306" ≡ "34 kết nối CLOSE-WAIT tới db:3306").
+ * Số dính vào chữ hay dấu (cổng `:80`, IP `10.20.30.40`, host `app-07`) vẫn giữ: khác cổng, khác máy
+ * là chuyện khác nhau. Sự kiện cùng khoá ở NHIỀU host gộp thành một dòng "3 host".
+ */
+export function eventGroupKey(event: Pick<AppEventDto, 'source' | 'kind' | 'severity' | 'title'>): string {
+  const signature = eventDisplayTitle(event.title)
+    .toLocaleLowerCase()
+    .replace(/(^|\s)\d+(?=\s|$)/g, '$1#')
+  return `${event.source}|${event.kind}|${event.severity}|${signature}`
+}
+
+export interface EventGroup<T extends AppEventDto = AppEventDto> {
+  key: string
+  /** Lần mới nhất — tiêu đề, thời gian "lần cuối" và mức độ của cả nhóm lấy từ đây. */
+  latest: T
+  /** Mọi lần trong nhóm, giữ thứ tự đầu vào (mới → cũ). */
+  items: T[]
+  /** Host liên quan, không trùng, theo thứ tự xuất hiện (host báo gần nhất đứng đầu). */
+  hostIds: string[]
+  /** Số lần chưa đọc trong nhóm (không tính marker). */
+  unread: number
+}
+
+/**
+ * Gom các sự kiện giống nhau (cùng `eventGroupKey`). Đầu vào phải xếp mới → cũ như store trả về;
+ * nhóm xếp theo lần mới nhất của nó, nên thứ tự nhóm khớp với thứ tự danh sách phẳng.
+ */
+export function groupSimilarEvents<T extends AppEventDto>(events: readonly T[]): Array<EventGroup<T>> {
+  const groups = new Map<string, EventGroup<T>>()
+  for (const ev of events) {
+    const key = eventGroupKey(ev)
+    let group = groups.get(key)
+    if (!group) {
+      group = { key, latest: ev, items: [], hostIds: [], unread: 0 }
+      groups.set(key, group)
+    }
+    group.items.push(ev)
+    if (ev.hostId && !group.hostIds.includes(ev.hostId)) group.hostIds.push(ev.hostId)
+    if (ev.kind !== 'marker' && ev.ackedAt === null) group.unread += 1
+  }
+  return [...groups.values()]
+}
+
+/** Bỏ dấu tiếng Việt + chữ thường, để gõ "ket noi" vẫn tìm ra "kết nối". */
+export function foldSearchText(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+}
+
+export interface EventFilter {
+  /** Tìm trong tiêu đề, chi tiết và nhãn host; bỏ dấu, không phân biệt hoa thường. Rỗng = không lọc. */
+  text?: string
+  /** null / không có = mọi mức độ. */
+  tones?: ReadonlySet<EventTone> | null
+  /** null / không có = mọi nguồn. */
+  sources?: ReadonlySet<AppEventSource> | null
+  /** Phạm vi host (một host hoặc cả nhóm). null = cả fleet; sự kiện không gắn host bị loại khi có phạm vi. */
+  hostIds?: ReadonlySet<string> | null
+  unreadOnly?: boolean
+}
+
+export function filterEvents<T extends AppEventDto>(
+  events: readonly T[],
+  filter: EventFilter,
+  hostLabelOf: (hostId: string) => string | undefined = () => undefined
+): T[] {
+  const words = foldSearchText(filter.text ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+  return events.filter((ev) => {
+    if (filter.unreadOnly && (ev.kind === 'marker' || ev.ackedAt !== null)) return false
+    if (filter.sources && !filter.sources.has(ev.source)) return false
+    if (filter.tones && !filter.tones.has(eventTone(ev))) return false
+    if (filter.hostIds && (!ev.hostId || !filter.hostIds.has(ev.hostId))) return false
+    if (words.length > 0) {
+      const hay = foldSearchText(`${ev.title}\n${ev.detail ?? ''}\n${ev.hostId ? (hostLabelOf(ev.hostId) ?? '') : ''}`)
+      // Mọi từ đều phải có (AND): "app-05 446" thu hẹp, không nới rộng
+      if (!words.every((w) => hay.includes(w))) return false
+    }
+    return true
+  })
+}
+
+export interface DayToneCount {
+  /** `dayKey` của ngày. */
+  key: string
+  /** 12:00 trưa ngày đó (giờ máy) — để định dạng nhãn ngày mà không lệch vì giờ mùa hè. */
+  noon: number
+  counts: Record<EventTone, number>
+  total: number
+}
+
+const emptyCounts = (): Record<EventTone, number> => ({ critical: 0, warning: 0, recover: 0, marker: 0, info: 0 })
+
+/**
+ * Đếm sự kiện theo mức độ cho `days` ngày gần nhất tính tới `now`, cũ → mới (trái → phải).
+ * Ngày không có gì vẫn có mặt với số 0, để biểu đồ giữ đúng khoảng cách giữa các ngày.
+ */
+export function dailyToneCounts(events: readonly AppEventDto[], days: number, now: number): DayToneCount[] {
+  const byDay = new Map<string, Record<EventTone, number>>()
+  for (const ev of events) {
+    const key = dayKey(ev.ts)
+    let row = byDay.get(key)
+    if (!row) {
+      row = emptyCounts()
+      byDay.set(key, row)
+    }
+    row[eventTone(ev)] += 1
+  }
+  const n = Math.max(1, Math.floor(days))
+  return Array.from({ length: n }, (_, i) => {
+    const date = new Date(now)
+    date.setHours(12, 0, 0, 0)
+    date.setDate(date.getDate() - (n - 1 - i))
+    const key = dayKey(date.getTime())
+    const counts = byDay.get(key) ?? emptyCounts()
+    return { key, noon: date.getTime(), counts, total: EVENT_TONES.reduce((sum, tone) => sum + counts[tone], 0) }
+  })
+}

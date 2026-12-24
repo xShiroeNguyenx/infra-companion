@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CONN_SCAN_COMMAND, CONN_SCAN_MAX_LINES, connScanCommand, normalizeIp, parseConnScan, parseSocketLine, splitHostPort } from './connScan'
 
 /** Ghép output giống lệnh thật: các mục cách nhau bằng dòng `@@tên`. */
-function out(parts: { ip?: string; ss?: string[]; web?: string[]; webtotal?: string; banner?: string }): string {
+function out(parts: { ip?: string; ss?: string[]; web?: string[]; webtotal?: string; tw?: string[]; banner?: string }): string {
   return [
     parts.banner ?? '',
     '@@ip',
@@ -13,6 +13,8 @@ function out(parts: { ip?: string; ss?: string[]; web?: string[]; webtotal?: str
     ...(parts.web ?? []),
     '@@webtotal',
     parts.webtotal ?? '0',
+    '@@tw',
+    ...(parts.tw ?? []),
     '@@end'
   ].join('\n')
 }
@@ -212,6 +214,40 @@ describe('parseConnScan', () => {
 
   it('output không có mục nào (lệnh hỏng) → bảng rỗng, không ném lỗi', () => {
     const scan = parseConnScan('bash: ss: command not found')
-    expect(scan).toEqual({ ips: [], listens: [], conns: [], webTotal: null, truncated: false, root: null })
+    expect(scan).toEqual({ ips: [], listens: [], conns: [], webTotal: null, truncated: false, root: null, outTimeWait: [] })
+  })
+
+  it('đọc bảng TIME-WAIT chiều ra; IPv4 viết kiểu IPv6 cộng dồn vào cùng đầu kia; dòng rác bị bỏ', () => {
+    const scan = parseConnScan(
+      out({ tw: ['    180 10.20.30.44:80', '     12 [::ffff:10.20.30.44]:80', '      7 10.20.30.45:3306', '      3 *:*', 'sort: write failed'] })
+    )
+    expect(scan.outTimeWait).toEqual([
+      { peerIp: '10.20.30.44', peerPort: 80, count: 192 },
+      { peerIp: '10.20.30.45', peerPort: 3306, count: 7 }
+    ])
+    // TIME-WAIT không thành cạnh của sơ đồ
+    expect(scan.conns).toEqual([])
+  })
+})
+
+describe('connScanCommand — TIME-WAIT chiều ra (@@tw)', () => {
+  it('gộp sẵn trên server theo đầu kia, có trần dòng, vẫn đi được qua login script', () => {
+    expect(CONN_SCAN_COMMAND).toContain('echo @@tw')
+    expect(CONN_SCAN_COMMAND).toMatch(/grep -E "TIME\.WAIT" \| grep -E "[^"]+" \| cut -d " " -f 5 \| sort \| uniq -c \| sort -rn \| head -n 200/)
+    // Danh sách chính vẫn bỏ TIME-WAIT
+    expect(CONN_SCAN_COMMAND).toContain('grep -v -E "TIME.WAIT"')
+  })
+
+  it('mẫu "kết nối ra" chỉ khớp khi cổng LOCAL thuộc dải ephemeral 32768–65535', () => {
+    const m = /grep -E "TIME\.WAIT" \| grep -E "([^"]+)"/.exec(CONN_SCAN_COMMAND)
+    const re = new RegExp(m![1]!)
+    const ss = (local: number): string => `TIME-WAIT 0 0 10.20.30.43:${local} 10.20.30.44:80`
+    for (const p of [32768, 32769, 32799, 32800, 39999, 40000, 51234, 59999, 60999, 64999, 65499, 65529, 65535]) expect(re.test(ss(p))).toBe(true)
+    for (const p of [22, 80, 443, 3306, 8080, 32767, 32700]) expect(re.test(ss(p))).toBe(false)
+    // netstat (cột 4 cũng là local) và IPv6 của ss
+    expect(re.test('tcp 0 0 10.20.30.43:45678 10.20.30.44:80 TIME_WAIT')).toBe(true)
+    expect(re.test('TIME-WAIT 0 0 [::ffff:10.20.30.43]:45678 [::ffff:10.20.30.44]:80')).toBe(true)
+    // Kết nối VÀO web đã đóng (cổng local 80, cổng ephemeral nằm ở đầu kia) không phải kết nối ra
+    expect(re.test('TIME-WAIT 0 0 10.20.30.43:80 203.0.113.10:51234')).toBe(false)
   })
 })
