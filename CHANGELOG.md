@@ -5,6 +5,31 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.17.0] — 2026-12-24
+
+### Added
+
+- **AI skills: the assistant learns how your team troubleshoots.** A skill is a short note that says when to use it, the steps and commands to run, and the traps to avoid. The AI assistant follows the note when a question matches.
+  - **Light on tokens.** The assistant sees only each skill's name and one-line description, and opens the full note only when it needs it. The chat shows this as *Following skill · name*.
+  - **A skill is a note, not a permission.** Commands from a skill still go through the same read-only filter and approval prompts as any other command. Fix commands are only shown to you, with a copy button.
+  - **The AI never saves a skill on its own.** The 🧠 **Save as skill** button in the chat asks the AI to read the conversation and draft a new skill, or a fix to a skill it used. The draft waits in the new **AI skills** tab (also in Ctrl+K). There you compare it with the current version, then accept it, edit it before accepting, or drop it. If the skill changed after the AI read it, the tab shows what differs between the two so you can merge them by hand.
+  - **Suggestions.** After an answer, a strip under the chat may offer to save or fix a skill. This happens when the assistant thinks what it found is worth keeping, when an investigation took 4 steps or more without a skill, or when a command failed after following a skill. Nothing runs until you click. Each conversation is asked at most once, and **Dismiss** means not again.
+  - **You stay in charge.** You can write and edit skills yourself. **Pin** a skill to keep it first in the list. **Lock** it so the AI cannot propose changes. **Archive** it to hide it without deleting. You can also restore any of the last 30 versions.
+  - **Every draft is checked before it is saved.** A password, key or token blocks saving, and only its line number is shown. Hidden characters are refused. Lines that look like prompt injection, raw IP addresses and commands the filter would block are flagged.
+  - Skills are encrypted in the vault and are not synced to other machines. You can keep up to 200.
+- **API for external tools.** A new tab (also in Ctrl+K) turns on a REST API so scripts, a CMDB or CI on this machine can talk to the app. It listens on `127.0.0.1` only, on its own port, separate from the MCP server.
+  - **One token per script, each with its own permissions:** read hosts (names, groups, tags, but no addresses, users or sign-in methods), propose hosts, read monitoring, read notifications. You can change a token's permissions or revoke it at any time, and it takes effect at once. A token is shown once; the app keeps only its hash.
+  - **Adding hosts in bulk is a proposal, not a write.** A script sends a list of up to 500 hosts. It goes into a review queue and shows up as a notification. In the review window you untick the rows you do not want (hosts that already exist are unticked for you), pick the group, how to sign in (a key from the vault, the SSH agent, or ask for the password) and a jump host, then add them all at once. If one host fails, none is saved.
+  - **The API never accepts credentials.** A password, key, token or auth field in a proposal is refused with `secret_field`. The API cannot run commands or edit or delete hosts.
+  - **Documentation is in the tab:** every endpoint with its permission and an example response, the fields of a host proposal, error codes, limits, and ready-to-copy examples for curl, PowerShell and Node.js that keep the token out of the command line.
+- **Your Google profile picture.** After you sign in for Google Drive sync, the status bar, the sync window and your own messages in the AI chat show your Google picture instead of a letter or an icon. The picture is saved, checked again every 3 days, and downloaded again only if it changed.
+
+### Changed
+
+- **The Market button is on the tab bar in every layout**, not only in Infra. Workbench and Navigator keep their Market entry at the bottom of the left column, but that entry can be hidden when the window is short.
+
+---
+
 ## [0.16.1] — 2026-12-24
 
 ### Changed

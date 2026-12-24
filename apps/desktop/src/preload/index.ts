@@ -39,6 +39,9 @@ import {
   type SetupSessionDto,
   type McpApprovalQuestion,
   type McpStateDto,
+  type LocalApiStateDto,
+  type LocalApiActivityDto,
+  type HostProposalRecord,
   type PasswordQuestion,
   type RemotePairRequestDto,
   type RemoteTerminalEventDto,
@@ -490,6 +493,21 @@ const api: InfraApi = {
     getDiagnosis: (id) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_GET, id),
     deleteDiagnosis: (id) => ipcRenderer.invoke(IPC.AI_DIAGNOSE_DELETE, id)
   },
+  aiSkills: {
+    list: () => ipcRenderer.invoke(IPC.AI_SKILLS_LIST),
+    get: (id) => ipcRenderer.invoke(IPC.AI_SKILLS_GET, id),
+    save: (input) => ipcRenderer.invoke(IPC.AI_SKILLS_SAVE, input),
+    setFlags: (id, flags) => ipcRenderer.invoke(IPC.AI_SKILLS_SET_FLAGS, id, flags),
+    delete: (id) => ipcRenderer.invoke(IPC.AI_SKILLS_DELETE, id),
+    versions: (id) => ipcRenderer.invoke(IPC.AI_SKILLS_VERSIONS, id),
+    restore: (id, version) => ipcRenderer.invoke(IPC.AI_SKILLS_RESTORE, id, version),
+    check: (draft) => ipcRenderer.invoke(IPC.AI_SKILLS_CHECK, draft),
+    proposals: () => ipcRenderer.invoke(IPC.AI_SKILLS_PROPOSALS),
+    accept: (id, draft) => ipcRenderer.invoke(IPC.AI_SKILLS_ACCEPT, id, draft),
+    reject: (id) => ipcRenderer.invoke(IPC.AI_SKILLS_REJECT, id),
+    learn: (input) => ipcRenderer.invoke(IPC.AI_SKILLS_LEARN, input),
+    onChanged: (cb) => subscribe<void>(IPC.AI_SKILLS_CHANGED, () => cb())
+  },
   codex: {
     status: () => ipcRenderer.invoke(IPC.CODEX_STATUS),
     probe: () => ipcRenderer.invoke(IPC.CODEX_PROBE),
@@ -528,6 +546,7 @@ const api: InfraApi = {
     now: (force, channelId) => ipcRenderer.invoke(IPC.SYNC_NOW, force === true, channelId),
     disable: (channelId) => ipcRenderer.invoke(IPC.SYNC_DISABLE, channelId),
     gdriveStatus: () => ipcRenderer.invoke(IPC.SYNC_GDRIVE_STATUS),
+    gdriveRefreshProfile: () => ipcRenderer.invoke(IPC.SYNC_GDRIVE_PROFILE),
     gdriveLogin: () => ipcRenderer.invoke(IPC.SYNC_GDRIVE_LOGIN),
     gdriveLogout: () => ipcRenderer.invoke(IPC.SYNC_GDRIVE_LOGOUT),
     configureGdrive: (passphrase, force) => ipcRenderer.invoke(IPC.SYNC_CONFIGURE_GDRIVE, passphrase, force === true),
@@ -548,6 +567,23 @@ const api: InfraApi = {
     clearActivity: () => ipcRenderer.invoke(IPC.MCP_CLEAR_ACTIVITY),
     onState: (cb) => subscribe<McpStateDto>(IPC.MCP_STATE_EVENT, cb),
     onActivity: (cb) => subscribe<McpActivityDto>(IPC.MCP_ACTIVITY_EVENT, cb)
+  },
+  localApi: {
+    get: () => ipcRenderer.invoke(IPC.LOCAL_API_GET),
+    setEnabled: (enabled) => ipcRenderer.invoke(IPC.LOCAL_API_SET_ENABLED, enabled),
+    setPort: (port) => ipcRenderer.invoke(IPC.LOCAL_API_SET_PORT, port),
+    createToken: (input) => ipcRenderer.invoke(IPC.LOCAL_API_CREATE_TOKEN, input),
+    setTokenScopes: (id, scopes) => ipcRenderer.invoke(IPC.LOCAL_API_SET_TOKEN_SCOPES, id, scopes),
+    revokeToken: (id) => ipcRenderer.invoke(IPC.LOCAL_API_REVOKE_TOKEN, id),
+    proposals: () => ipcRenderer.invoke(IPC.LOCAL_API_PROPOSALS),
+    proposal: (id) => ipcRenderer.invoke(IPC.LOCAL_API_PROPOSAL_DETAIL, id),
+    acceptProposal: (input) => ipcRenderer.invoke(IPC.LOCAL_API_ACCEPT_PROPOSAL, input),
+    rejectProposal: (id) => ipcRenderer.invoke(IPC.LOCAL_API_REJECT_PROPOSAL, id),
+    activity: () => ipcRenderer.invoke(IPC.LOCAL_API_ACTIVITY),
+    clearActivity: () => ipcRenderer.invoke(IPC.LOCAL_API_CLEAR_ACTIVITY),
+    onState: (cb) => subscribe<LocalApiStateDto>(IPC.LOCAL_API_STATE_EVENT, cb),
+    onActivity: (cb) => subscribe<LocalApiActivityDto>(IPC.LOCAL_API_ACTIVITY_EVENT, cb),
+    onProposals: (cb) => subscribe<HostProposalRecord[]>(IPC.LOCAL_API_PROPOSALS_EVENT, cb)
   },
   setup: {
     get: () => ipcRenderer.invoke(IPC.SETUP_GET),

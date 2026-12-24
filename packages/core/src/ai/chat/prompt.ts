@@ -1,3 +1,4 @@
+import { skillsPromptSection } from '../../agent/skills'
 import { isoLocal } from './tools'
 
 /**
@@ -26,6 +27,8 @@ export function aiChatSystemPrompt(input: {
   tzOffsetMin: number
   /** Có công cụ sơ đồ hạ tầng (tính năng còn ẩn ở bản phát hành) — không có thì đừng nhắc tới. */
   infraMap?: boolean
+  /** Danh sách skill (`buildSkillIndex`) — rỗng / không có thì không nhắc tới skill. */
+  skills?: { lines: readonly string[]; omitted: number }
 }): string {
   const hostLines =
     input.hosts.length === 0
@@ -45,6 +48,7 @@ export function aiChatSystemPrompt(input: {
       'You have no access to that computer; do not suggest checking it unless the user asks about it.',
     'Other saved hosts join this conversation when the user names them. If they ask about a host that is not listed, say so and ask them to name it.',
     '',
+    ...skillsPromptSection(input.skills ?? { lines: [], omitted: 0 }),
     '## Investigating a problem',
     'When the user reports a problem (slow, high load, a service down, disk full, errors…), investigate it yourself with your tools instead of ' +
       'asking them to run commands:',

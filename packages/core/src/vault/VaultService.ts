@@ -64,6 +64,7 @@ import {
   type HostTagChangeResult
 } from '@infra/shared'
 import { openDatabase } from './db'
+import { AgentSkillStore } from '../agent/skillStore'
 import { PLUGIN_STORAGE_MAX_BYTES, PLUGIN_STORAGE_MAX_KEYS, PluginStorageQuotaError } from '../plugins/v2/rpc'
 
 /** Loại bí mật của phân phối plugin v2 (bảng `plugin_secrets`). */
@@ -488,6 +489,27 @@ export class VaultService {
       now
     )
     return this.getHost(id)!
+  }
+
+  /**
+   * Thêm nhiều host MỚI trong một transaction: lỗi ở host nào thì không host nào được lưu (duyệt
+   * đề xuất từ API cho công cụ ngoài). Chỉ thêm mới — input có `id` bị từ chối, vì đây không phải
+   * đường sửa host.
+   */
+  addHostsBatch(inputs: readonly HostInput[]): HostDto[] {
+    const db = this.ensureDb()
+    this.requireDek()
+    if (inputs.some((input) => input.id)) throw new Error('addHostsBatch chỉ thêm host mới')
+    const saved: HostDto[] = []
+    db.exec('BEGIN')
+    try {
+      for (const input of inputs) saved.push(this.saveHost(input))
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+    return saved
   }
 
   /**
@@ -1606,6 +1628,21 @@ export class VaultService {
   }
 
   // -------------------------------------------------------------------------
+  // Kỹ năng AI (vault v28) — logic ở `agent/skillStore.ts`; vault chỉ cấp DB + DEK. Vault khoá thì
+  // mọi thao tác ném (requireDek), như lịch sử chat.
+  // -------------------------------------------------------------------------
+
+  private skillStore: AgentSkillStore | null = null
+
+  get agentSkills(): AgentSkillStore {
+    this.skillStore ??= new AgentSkillStore(
+      () => this.ensureDb(),
+      () => this.requireDek()
+    )
+    return this.skillStore
+  }
+
+  // -------------------------------------------------------------------------
   // Plugin v2 — kho dữ liệu riêng của từng plugin (vault v25). Giá trị là JSON mã hoá bằng DEK,
   // khoá để trần. Vault khoá thì mọi thao tác ném (plugin nhận "vault-locked"), kể cả xoá/liệt kê:
   // kho của plugin hoặc mở hẳn hoặc không, để plugin không thấy một kho "rỗng" giả.
@@ -2076,6 +2113,31 @@ export class VaultService {
     const db = this.ensureDb()
     db.prepare('DELETE FROM meta WHERE key = ?').run('gdrive_refresh_token')
     db.prepare('DELETE FROM meta WHERE key = ?').run('gdrive_account')
+    db.prepare('DELETE FROM meta WHERE key = ?').run('gdrive_avatar')
+  }
+
+  /**
+   * Ảnh đại diện của tài khoản Google, dạng data URI đã kiểm (`avatarDataUri`). JSON thường như
+   * email: đọc được lúc vault còn khoá (thanh trạng thái hỏi lúc boot), và ảnh đại diện vốn là
+   * thứ Google hiện công khai. `dataUri: null` = đã hỏi, tài khoản không có ảnh → khỏi hỏi lại liên tục.
+   */
+  getGdriveAvatar(): { dataUri: string | null; photoLink: string | null; checkedAt: number } | null {
+    const raw = this.readMeta('gdrive_avatar')
+    if (!raw) return null
+    try {
+      const data = JSON.parse(raw) as { dataUri?: unknown; photoLink?: unknown; checkedAt?: unknown; fetchedAt?: unknown }
+      const dataUri = typeof data.dataUri === 'string' && data.dataUri.startsWith('data:image/') ? data.dataUri : null
+      // `fetchedAt`: tên cũ của `checkedAt` (bản dev trước) — đọc được để khỏi tải lại vô cớ
+      const checkedAt = typeof data.checkedAt === 'number' ? data.checkedAt : typeof data.fetchedAt === 'number' ? data.fetchedAt : 0
+      return { dataUri, photoLink: typeof data.photoLink === 'string' ? data.photoLink : null, checkedAt }
+    } catch {
+      return null
+    }
+  }
+
+  /** `photoLink` = link ảnh lúc tải: lần kiểm sau link y hệt thì khỏi tải lại ảnh. */
+  setGdriveAvatar(dataUri: string | null, photoLink: string | null, checkedAt = Date.now()): void {
+    this.writeMeta('gdrive_avatar', JSON.stringify({ dataUri, photoLink, checkedAt }))
   }
 
   // -------------------------------------------------------------------------

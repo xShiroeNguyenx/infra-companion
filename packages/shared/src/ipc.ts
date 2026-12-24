@@ -207,6 +207,21 @@ export const IPC = {
   AI_CHAT_LIST: 'ai:chat:list',
   AI_CHAT_GET: 'ai:chat:get',
   AI_CHAT_DELETE: 'ai:chat:delete',
+  // Kỹ năng AI (vault v28): skill + phiên bản + đề xuất của AI chờ duyệt
+  AI_SKILLS_LIST: 'ai:skills:list',
+  AI_SKILLS_GET: 'ai:skills:get',
+  AI_SKILLS_SAVE: 'ai:skills:save',
+  AI_SKILLS_SET_FLAGS: 'ai:skills:set-flags',
+  AI_SKILLS_DELETE: 'ai:skills:delete',
+  AI_SKILLS_VERSIONS: 'ai:skills:versions',
+  AI_SKILLS_RESTORE: 'ai:skills:restore',
+  AI_SKILLS_CHECK: 'ai:skills:check',
+  AI_SKILLS_PROPOSALS: 'ai:skills:proposals',
+  AI_SKILLS_ACCEPT: 'ai:skills:accept',
+  AI_SKILLS_REJECT: 'ai:skills:reject',
+  AI_SKILLS_LEARN: 'ai:skills:learn',
+  /** main → renderer: danh sách skill / đề xuất vừa đổi (để tab Kỹ năng và huy hiệu tự tải lại). */
+  AI_SKILLS_CHANGED: 'ai:skills:changed',
   // 🩺 Chẩn đoán cũ — chỉ còn đọc / xoá các phiên đã lưu trước khi gộp
   AI_DIAGNOSE_LIST: 'ai:diagnose:list',
   AI_DIAGNOSE_GET: 'ai:diagnose:get',
@@ -275,6 +290,8 @@ export const IPC = {
   SYNC_DISABLE: 'sync:disable',
   // Google Drive backend — đăng nhập OAuth (loopback+PKCE) + bật sync qua Drive
   SYNC_GDRIVE_STATUS: 'sync:gdrive-status',
+  /** Kiểm lại ảnh đại diện tài khoản Google (bỏ qua nếu vừa kiểm trong 3 ngày; link ảnh không đổi thì không tải lại). */
+  SYNC_GDRIVE_PROFILE: 'sync:gdrive-profile',
   SYNC_GDRIVE_LOGIN: 'sync:gdrive-login',
   SYNC_GDRIVE_LOGOUT: 'sync:gdrive-logout',
   SYNC_CONFIGURE_GDRIVE: 'sync:configure-gdrive',
@@ -653,6 +670,25 @@ export const IPC = {
   MCP_CLEAR_ACTIVITY: 'mcp:clear-activity',
   MCP_STATE_EVENT: 'mcp:state-event',
   MCP_ACTIVITY_EVENT: 'mcp:activity-event',
+  /**
+   * API cho công cụ ngoài (Local REST API): cổng HTTP loopback, nhiều token có quyền riêng, đề xuất
+   * host vào hàng chờ để người dùng duyệt. Token chỉ rời main đúng một lần, trong kết quả CREATE_TOKEN.
+   */
+  LOCAL_API_GET: 'local-api:get',
+  LOCAL_API_SET_ENABLED: 'local-api:set-enabled',
+  LOCAL_API_SET_PORT: 'local-api:set-port',
+  LOCAL_API_CREATE_TOKEN: 'local-api:create-token',
+  LOCAL_API_SET_TOKEN_SCOPES: 'local-api:set-token-scopes',
+  LOCAL_API_REVOKE_TOKEN: 'local-api:revoke-token',
+  LOCAL_API_PROPOSALS: 'local-api:proposals',
+  LOCAL_API_PROPOSAL_DETAIL: 'local-api:proposal-detail',
+  LOCAL_API_ACCEPT_PROPOSAL: 'local-api:accept-proposal',
+  LOCAL_API_REJECT_PROPOSAL: 'local-api:reject-proposal',
+  LOCAL_API_ACTIVITY: 'local-api:activity',
+  LOCAL_API_CLEAR_ACTIVITY: 'local-api:clear-activity',
+  LOCAL_API_STATE_EVENT: 'local-api:state-event',
+  LOCAL_API_ACTIVITY_EVENT: 'local-api:activity-event',
+  LOCAL_API_PROPOSALS_EVENT: 'local-api:proposals-event',
   /**
    * MCP Installer: agent cài server bằng root qua MCP, người dùng duyệt từng lệnh / cả danh sách và
    * giám sát trên một màn hình riêng. Phiên chỉ sống trong bộ nhớ main (ipc/setup.ts).

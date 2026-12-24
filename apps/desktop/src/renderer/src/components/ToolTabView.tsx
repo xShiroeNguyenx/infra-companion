@@ -29,6 +29,8 @@ import { OfficePanel } from './OfficePanel'
 import { BulkRunPanel } from './BulkRunPanel'
 import { SnippetsView } from './SnippetsView'
 import { PluginCenter } from './plugins/PluginCenter'
+import { AgentSkillsPage } from './skills/AgentSkillsPage'
+import { LocalApiPanel } from './localApi/LocalApiPanel'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import type { ToolTabKind } from '../stores/tabs'
@@ -76,7 +78,11 @@ const TOOLS: Partial<
   office: { icon: '🏢', titleKey: 'office.title', render: () => <OfficePanel /> },
   bulk: { icon: '⚡', titleKey: 'bulk.title', render: () => <BulkRunPanel /> },
   codex: { icon: '🤖', titleKey: 'codex.title', render: () => <CodexPanel embedded /> },
-  plugins: { icon: '🛍️', titleKey: 'pv2.center.title', render: () => <PluginCenter /> }
+  plugins: { icon: '🛍️', titleKey: 'pv2.center.title', render: () => <PluginCenter /> },
+  // Trang có đầu trang riêng (nút "Skill mới") → không vẽ thanh tiêu đề chung
+  skills: { icon: '🧠', titleKey: 'skills.title', bare: true, render: () => <AgentSkillsPage /> },
+  // Trang có đầu trang riêng (bật / tắt + trạng thái) → không vẽ thanh tiêu đề chung
+  api: { icon: '🔗', titleKey: 'lapi.title', bare: true, render: () => <LocalApiPanel /> }
 }
 
 export function ToolTabView({ kind, active }: { kind: ToolTabKind; active: boolean }) {

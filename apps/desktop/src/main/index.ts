@@ -4,6 +4,7 @@ import { createIdleRelease, IPC, VRM_RELEASE } from '@infra/shared'
 import { registerUpdaterIpc } from './ipc/updater'
 import { registerAiIpc } from './ipc/ai'
 import { registerAiChatIpc } from './ipc/aiChat'
+import { registerAiSkillsIpc } from './ipc/aiSkills'
 import { disposeCodexSessions, registerCodexIpc } from './ipc/codex'
 import { registerBulkIpc } from './ipc/bulk'
 import { registerDataIpc } from './ipc/data'
@@ -20,6 +21,7 @@ import { registerDiagIpc } from './ipc/diag'
 import { disposeLogTails, registerLogTailIpc } from './ipc/logTail'
 import { registerMonitorIpc } from './ipc/monitor'
 import { registerMcpIpc } from './ipc/mcp'
+import { registerLocalApiIpc } from './ipc/localApi'
 import { registerSetupIpc } from './ipc/setup'
 import { registerRemoteIpc } from './ipc/remote'
 import { registerEventsIpc } from './ipc/events'
@@ -367,6 +369,7 @@ registerLogTailIpc()
 registerBulkIpc()
 registerAiIpc()
 registerAiChatIpc()
+registerAiSkillsIpc()
 registerCodexIpc()
 registerNetToolsIpc()
 registerSyncIpc()
@@ -383,6 +386,8 @@ const disposeMonitor = registerMonitorIpc()
 // MCP Installer trước MCP: server MCP nhận thêm bộ công cụ setup_* của nó
 const setupIpc = registerSetupIpc(() => mainWin)
 const disposeMcp = registerMcpIpc(() => mainWin, setupIpc.mcp)
+// API cho công cụ ngoài: cổng REST riêng, độc lập với MCP (token + quyền riêng)
+const disposeLocalApi = registerLocalApiIpc()
 // Terminal đăng ký trước: điện thoại mở terminal qua cầu nối của nó
 const terminal = registerTerminalIpc()
 const disposeRemote = registerRemoteIpc(() => mainWin, terminal.bridge)
@@ -522,6 +527,7 @@ app.on('before-quit', (event) => {
   disposeTunnels()
   disposeMonitor()
   disposeMcp()
+  disposeLocalApi()
   disposeRemote()
   disposeReplication()
   disposeWatcher()

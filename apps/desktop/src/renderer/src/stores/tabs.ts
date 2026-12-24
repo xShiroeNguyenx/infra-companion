@@ -114,7 +114,11 @@ export const TOOL_TAB_KINDS = [
    * Plugin Center — thay cho popup Plugins cũ: lưới thẻ plugin + nhật ký + hộp cho phép cần bề ngang
    * của trang, và người viết plugin hay mở nó cạnh tab plugin đang thử.
    */
-  'plugins'
+  'plugins',
+  /** Kỹ năng AI — duyệt đề xuất của AI (khác biệt cạnh nhau) + quản lý skill, cần bề ngang của tab. */
+  'skills',
+  /** API cho công cụ ngoài — token theo quyền, hàng chờ đề xuất host và tài liệu, cần bề ngang của tab. */
+  'api'
 ] as const
 export type ToolTabKind = (typeof TOOL_TAB_KINDS)[number]
 

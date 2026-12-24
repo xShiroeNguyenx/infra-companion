@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { RemoteStatusDto } from '@infra/shared'
 import { useEventsStore } from '../stores/events'
 import { useGdriveStore } from '../stores/gdrive'
+import { GoogleAvatar } from './GoogleAvatar'
 import { useSettingsStore } from '../stores/settings'
 import { useTabsStore } from '../stores/tabs'
 import { useUiStore } from '../stores/ui'
@@ -117,11 +118,12 @@ export function StatusBar() {
             Email cắt bớt để hàng trạng thái không bị một địa chỉ dài chiếm hết chỗ. */}
         {gdrive?.connected && (
           <button
-            className="hover:text-content max-w-64 truncate"
+            className="hover:text-content flex max-w-64 min-w-0 items-center gap-1.5"
             title={t('status.gdrive', { email: gdrive.email ?? 'Google' })}
             onClick={() => setModal('sync')}
           >
-            ☁️ {gdrive.email ?? 'Google'}
+            <GoogleAvatar status={gdrive} size={14} />
+            <span className="truncate">{gdrive.email ?? 'Google'}</span>
           </button>
         )}
         <button className="hover:text-content" title={t('status.lockVault')} onClick={() => void lock()}>

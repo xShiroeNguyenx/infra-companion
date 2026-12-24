@@ -228,6 +228,23 @@ export type { AiChatToolBackend, AiChatToolResult } from './ai/chat/tools'
 export { AI_CHAT_MAX_TOKENS, AI_CHAT_REQUEST_TIMEOUT_MS, callChatModel } from './ai/chat/transport'
 export { listChatModels, parseAiModelList } from './ai/chat/models'
 export type { ChatProvider, ChatToolSpec, ModelCall, ModelReply } from './ai/chat/providers'
+// Kỹ năng AI — quy trình điều tra trợ lý học được (vault v28, docs/ai-skills.md)
+export { AgentSkillError, AgentSkillStore } from './agent/skillStore'
+export type { AgentSkillErrorCode, SaveSkillInput } from './agent/skillStore'
+export {
+  PROPOSE_SKILL_TOOL,
+  SKILL_DIGEST_MAX,
+  SKILL_LEARN_MAX_PROPOSALS,
+  SKILL_LEARN_MAX_STEPS,
+  SKILL_VIEW_TOOL,
+  SUGGEST_SKILL_TOOL,
+  chatDigest,
+  createSkillToolRunner,
+  scanSkillDraft,
+  skillLearnSystemPrompt,
+  skillsPromptSection
+} from './agent/skills'
+export type { SkillToolResult, SkillToolStore } from './agent/skills'
 // Codex App Server — lõi JSON-RPC/JSONL để nhúng agent Codex (auth kế thừa từ `codex login`)
 export { splitJsonl } from './codex/jsonl'
 export type { JsonlSplit } from './codex/jsonl'
@@ -348,15 +365,24 @@ export {
 } from './sync/googleOAuth'
 export type { GoogleTokens, LoopbackCallback, TokenParse } from './sync/googleOAuth'
 export {
+  AVATAR_CHECK_MS,
+  AVATAR_MAX_BYTES,
+  DRIVE_ABOUT_URL,
   DRIVE_FILES_URL,
   DRIVE_UPLOAD_URL,
+  avatarAction,
+  avatarCheckDue,
+  avatarDataUri,
+  avatarRequestUrl,
   buildDriveListByNameUrl,
   buildDriveListContainsUrl,
   buildMultipartUpload,
   driveEscapeQuery,
+  isGooglePhotoUrl,
+  parseDriveAboutUser,
   parseDriveFileList
 } from './sync/driveApi'
-export type { DriveFileRef, DriveListParse } from './sync/driveApi'
+export type { CachedAvatar, DriveAboutUser, DriveFileRef, DriveListParse } from './sync/driveApi'
 // WebDAV + S3 sync backends — SigV4 thuần (dùng chung với EC2) + parse phản hồi
 export { awsUriEncode, sha256Hex, signAwsRequest } from './sync/awsSig'
 export type { AwsSignInput, AwsSignedRequest } from './sync/awsSig'
@@ -690,3 +716,12 @@ export { mcpImpactOf, projectInfraMap } from './mcp/infraMapView'
 export type { McpInfraMapData, McpMapEdge, McpMapNode } from './mcp/infraMapView'
 export { InfraMapStore, NEW_PORT_WINDOW_MS, cleanConnScan } from './infraMap/InfraMapStore'
 export type { ScanOutcome } from './infraMap/InfraMapStore'
+export { SlidingWindowLimiter, findLocalApiToken, generateLocalApiToken, hashLocalApiToken } from './localApi/auth'
+export { findProposalDuplicates, hostProposalKey, isSecretFieldName, matchProposalGroups, normalizeProposalHostname, parseHostProposal } from './localApi/hostProposal'
+export type { ExistingHostRef, HostProposalIssue, HostProposalParse, HostProposalProblem } from './localApi/hostProposal'
+export { LocalApiHttpServer } from './localApi/httpServer'
+export type { LocalApiHttpServerOptions, LocalApiLogEntry } from './localApi/httpServer'
+export { createProposalRecord, newProposalId, normalizeStoredProposals, pendingCountFor, planProposalAccept, sweepProposals } from './localApi/proposals'
+export type { AcceptPlan } from './localApi/proposals'
+export { apiError, resolveLocalApiEndpoint, routeLocalApi } from './localApi/router'
+export type { LocalApiBackend, LocalApiCaller, LocalApiHostView, LocalApiRequest, LocalApiResponse, LocalApiSubmitResult } from './localApi/router'

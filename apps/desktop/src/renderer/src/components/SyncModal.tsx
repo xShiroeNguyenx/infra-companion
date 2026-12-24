@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { SyncChannelStatusDto, SyncRunResult, SyncStatusDto } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { useGdriveStore } from '../stores/gdrive'
+import { GoogleAvatar } from './GoogleAvatar'
 import { Button, Field, Modal, Select, TextInput } from './ui'
 import { ComputerIcon } from './diagram'
 import { useT } from '../i18n'
@@ -77,6 +78,8 @@ export function SyncModal({ onClose }: { onClose: () => void }) {
       const result = await window.infra.sync.gdriveLogin()
       if (result.ok) {
         useGdriveStore.setState({ status: { connected: true, email: result.email } })
+        // Main đã tải ảnh đại diện trong lúc đăng nhập — đọc lại để thanh trạng thái có ảnh ngay
+        void useGdriveStore.getState().refresh()
         setMessage(t('sync.gd.connected', { email: result.email ?? 'Google' }))
       } else {
         setError(
@@ -215,6 +218,7 @@ export function SyncModal({ onClose }: { onClose: () => void }) {
   /** Hàng tài khoản Google — dùng ở form bật kênh Drive lẫn cảnh báo mất kết nối trên thẻ. */
   const googleAccount = gdrive?.connected ? (
     <div className="mb-3 flex items-center gap-2 text-xs">
+      <GoogleAvatar status={gdrive} size={18} />
       <span className="text-success">✓ {t('sync.gd.connected', { email: gdrive.email ?? 'Google' })}</span>
       <button type="button" className="text-subtle hover:text-danger underline" onClick={() => void gdriveLogout()}>
         {t('sync.gd.logout')}

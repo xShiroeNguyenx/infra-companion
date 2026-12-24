@@ -452,6 +452,47 @@ const MIGRATIONS: string[] = [
     created_at        INTEGER NOT NULL
   );
   CREATE INDEX idx_patch_scans_time ON patch_scans(created_at DESC);
+  `,
+  // v28 — Kỹ năng AI (docs/ai-skills.md): quy trình điều tra trợ lý học được, lịch sử phiên bản,
+  // và đề xuất của AI chờ user duyệt.
+  //
+  // Tên, mô tả, thân skill mã hoá chung trong data_enc: skill chứa tên host, đường dẫn log, lệnh
+  // thật của hạ tầng — bản đồ cách vận hành cả fleet. Cột thường chỉ có số và cờ. Tên phải duy nhất
+  // nhưng nằm trong phần mã hoá nên VaultService tự kiểm (≤ 200 skill, giải mã hết vẫn rẻ).
+  //
+  // Phiên bản ON DELETE CASCADE theo skill: user xoá skill là xoá cả lịch sử của nó (lịch sử không
+  // có nghĩa gì khi không còn skill). Đề xuất KHÔNG có FK: skill bị xoá trong lúc đề xuất còn chờ thì
+  // chấp nhận báo "không còn skill" thay vì đề xuất lặng lẽ biến mất. Không sync: dữ liệu của máy này.
+  `
+  CREATE TABLE agent_skills (
+    id           TEXT PRIMARY KEY,
+    data_enc     TEXT NOT NULL,
+    version      INTEGER NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'active',
+    pinned       INTEGER NOT NULL DEFAULT 0,
+    locked       INTEGER NOT NULL DEFAULT 0,
+    origin       TEXT NOT NULL,
+    use_count    INTEGER NOT NULL DEFAULT 0,
+    last_used_at INTEGER,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+  );
+  CREATE TABLE agent_skill_versions (
+    skill_id   TEXT NOT NULL REFERENCES agent_skills(id) ON DELETE CASCADE,
+    version    INTEGER NOT NULL,
+    data_enc   TEXT NOT NULL,
+    origin     TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (skill_id, version)
+  );
+  CREATE TABLE agent_skill_proposals (
+    id           TEXT PRIMARY KEY,
+    skill_id     TEXT,
+    base_version INTEGER,
+    data_enc     TEXT NOT NULL,
+    created_at   INTEGER NOT NULL
+  );
+  CREATE INDEX idx_agent_skill_proposals_time ON agent_skill_proposals(created_at DESC);
   `
 ]
 

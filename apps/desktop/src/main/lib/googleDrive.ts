@@ -4,11 +4,17 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, net, shell } from 'electron'
 import {
+  AVATAR_MAX_BYTES,
   BLOB_NAME,
+  DRIVE_ABOUT_URL,
   DRIVE_FILES_URL,
   DRIVE_UPLOAD_URL,
   GOOGLE_REVOKE_URL,
   GOOGLE_TOKEN_URL,
+  avatarAction,
+  avatarCheckDue,
+  avatarDataUri,
+  avatarRequestUrl,
   buildDriveListByNameUrl,
   buildDriveListContainsUrl,
   buildGoogleAuthUrl,
@@ -17,6 +23,7 @@ import {
   findNearMissBlobs,
   newOAuthState,
   newPkce,
+  parseDriveAboutUser,
   parseDriveFileList,
   parseLoopbackCallback,
   parseTokenResponse,
@@ -128,8 +135,67 @@ export function gdriveStatus(): GdriveStatusDto {
   const vault = getVault()
   // StatusBar hỏi ngay lúc boot — trên máy MỚI mà đụng readMeta là ensureDb() tạo vault.db
   // trước cả màn hình đặt master password (đúng cái bẫy applyAutoTimer đã dính ở v0.2.8)
-  if (vault.state() === 'uninitialized') return { connected: false, email: null }
-  return { connected: vault.hasGdriveToken(), email: vault.getGdriveEmail() }
+  if (vault.state() === 'uninitialized') return { connected: false, email: null, avatar: null }
+  const connected = vault.hasGdriveToken()
+  return { connected, email: vault.getGdriveEmail(), avatar: connected ? (vault.getGdriveAvatar()?.dataUri ?? null) : null }
+}
+
+let profileInFlight: Promise<void> | null = null
+
+/**
+ * Tải ảnh đại diện qua Drive `about.get` (scope `drive.file` đã đủ). Không bao giờ ném lỗi: mất
+ * mạng / Google từ chối thì giữ ảnh cũ, ghi log NGUYÊN NHÂN (avatar thiếu mà không ai biết vì sao
+ * là kiểu im lặng §8). Thanh trạng thái vẫn có chữ cái đầu của email để thay.
+ */
+export async function refreshGdriveProfile(force: boolean): Promise<void> {
+  const vault = getVault()
+  if (vault.state() !== 'unlocked' || !vault.hasGdriveToken()) return
+  const cached = vault.getGdriveAvatar()
+  // Ảnh đã lưu thì cứ dùng: 3 ngày mới hỏi Google một lần xem link ảnh có đổi không
+  if (!avatarCheckDue(cached, Date.now(), force)) return
+  profileInFlight ??= (async () => {
+    try {
+      let res = await fetchWithTimeout(DRIVE_ABOUT_URL, { headers: { Authorization: `Bearer ${await getAccessToken()}` } })
+      if (res.status === 401) res = await fetchWithTimeout(DRIVE_ABOUT_URL, { headers: { Authorization: `Bearer ${await getAccessToken(true)}` } })
+      if (!res.ok) {
+        console.warn(`[gdrive] avatar: ${(await driveHttpError(res, 'đọc thông tin tài khoản')).message}`)
+        return
+      }
+      const user = parseDriveAboutUser(await res.json())
+      if (!user) {
+        console.warn('[gdrive] avatar: about.get response has no user')
+        return
+      }
+      const action = avatarAction(cached, user.photoLink)
+      if (action === 'clear' || !user.photoLink) {
+        vault.setGdriveAvatar(null, null) // tài khoản không có ảnh (hoặc link lạ đã bị loại) → chữ cái đầu
+        return
+      }
+      if (action === 'keep') {
+        // Link ảnh không đổi, ảnh đã có trong máy → khỏi tải lại, chỉ ghi lại giờ kiểm
+        vault.setGdriveAvatar(cached!.dataUri, user.photoLink)
+        return
+      }
+      // KHÔNG gửi token Google tới máy chủ ảnh: link ảnh đại diện tự nó đã xem được
+      const img = await fetchWithTimeout(avatarRequestUrl(user.photoLink), {})
+      const size = Number(img.headers.get('content-length') ?? 0)
+      if (!img.ok || size > AVATAR_MAX_BYTES) {
+        console.warn(`[gdrive] avatar: image HTTP ${img.status}${size ? `, ${size} bytes` : ''} — keeping the previous one`)
+        return
+      }
+      const dataUri = avatarDataUri(new Uint8Array(await img.arrayBuffer()))
+      if (!dataUri) {
+        console.warn(`[gdrive] avatar: response is not a PNG/JPEG/GIF/WebP under ${AVATAR_MAX_BYTES} bytes — keeping the previous one`)
+        return
+      }
+      vault.setGdriveAvatar(dataUri, user.photoLink)
+    } catch (error) {
+      console.warn('[gdrive] avatar refresh failed:', error instanceof Error ? error.message : error)
+    } finally {
+      profileInFlight = null
+    }
+  })()
+  await profileInFlight
 }
 
 /**
@@ -213,6 +279,9 @@ export async function gdriveLogin(): Promise<GdriveLoginResult> {
   const email = parsed.tokens.idToken ? emailFromIdToken(parsed.tokens.idToken) : null
   getVault().setGdriveAuth(parsed.tokens.refreshToken, email)
   cachedAccess = { token: parsed.tokens.accessToken, expiresAt: parsed.tokens.expiresAt }
+  // Có thể là tài khoản khác lần trước → kiểm ngay, không chờ hết 3 ngày (link trùng thì vẫn không
+  // tải lại ảnh). Lỗi không làm hỏng đăng nhập
+  await refreshGdriveProfile(true)
   return { ok: true, email }
 }
 

@@ -1,16 +1,20 @@
 import { ipcMain } from 'electron'
 import {
+  SKILL_VIEW_TOOL,
+  SUGGEST_SKILL_TOOL,
   aiChatTools,
   aiChatSystemPrompt,
   callChatModel,
   compactForModel,
   createAiChatToolRunner,
+  createSkillToolRunner,
   runChatTurn,
   scrubAddresses,
   scrubHostnames,
   type AiProvider
 } from '@infra/core'
 import {
+  buildSkillIndex,
   effectiveAiModel,
   AI_CHAT_MAX_STEPS,
   AI_CHAT_TERMINAL_CHARS,
@@ -26,6 +30,7 @@ import {
   type AiChatSendInput,
   type McpHostAccess
 } from '@infra/shared'
+import { notifySkillsChanged } from './aiSkills'
 import { infraMapEnabled } from './infraMap'
 import { mcpBackendWithAccess } from './mcp'
 import { queryMetricHistory } from './monitor'
@@ -57,7 +62,7 @@ const running = new Map<string, AbortController>()
  * Báo cáo log đính kèm (cuộc trò chuyện đã lưu từ bản trước) cũng che bí mật lại, nhưng chỉ xoá
  * địa chỉ host đã lưu: IP khách trong báo cáo là thứ cuộc trò chuyện đó đang hỏi.
  */
-function sanitizeMessages(raw: unknown, hostnames: readonly string[] = []): AiChatMessageDto[] {
+export function sanitizeMessages(raw: unknown, hostnames: readonly string[] = []): AiChatMessageDto[] {
   if (!Array.isArray(raw)) return []
   const out: AiChatMessageDto[] = []
   for (const item of raw) {
@@ -124,6 +129,17 @@ export function registerAiChatIpc(): void {
 
     const tzOffsetMin = -new Date().getTimezoneOffset()
     const byId = new Map(hosts.map((h) => [h.id, h]))
+    // Kỹ năng AI: danh sách tên + mô tả vào lời dặn, thân skill model tự nạp bằng skill_view.
+    // Kho hỏng / vault vừa khoá → trả lời như chưa có skill, không làm hỏng câu hỏi của user
+    let skillIndex = { lines: [] as string[], omitted: 0 }
+    try {
+      skillIndex = buildSkillIndex(vault.agentSkills.list())
+    } catch {
+      /* không có skill lượt này */
+    }
+    const skillRunner = createSkillToolRunner(vault.agentSkills, { mode: 'chat', chatId })
+    // suggest_skill có ở mọi lượt (gợi ý cả skill đầu tiên) — nó không ghi gì, chỉ làm renderer hiện nút
+    const tools = [...aiChatTools({ infraMap: infraMapEnabled() }), ...(skillIndex.lines.length > 0 ? [SKILL_VIEW_TOOL] : []), SUGGEST_SKILL_TOOL]
     const system = aiChatSystemPrompt({
       hosts: scope.map((id) => {
         const h = byId.get(id)!
@@ -132,7 +148,8 @@ export function registerAiChatIpc(): void {
       language,
       now: Date.now(),
       tzOffsetMin,
-      infraMap: infraMapEnabled()
+      infraMap: infraMapEnabled(),
+      skills: skillIndex
     })
     const runTool = createAiChatToolRunner({ ...backend, metricHistory: queryMetricHistory }, { tzOffsetMin })
     const config = {
@@ -158,8 +175,13 @@ export function registerAiChatIpc(): void {
       const result = await runChatTurn({
         messages,
         callModel: (history, opts) =>
-          callChatModel(config, { system, messages: compactForModel(history), tools: aiChatTools({ infraMap: infraMapEnabled() }), noTools: opts.noTools }, opts.signal),
-        runTool: (call) => runTool(call.name, call.args),
+          callChatModel(config, { system, messages: compactForModel(history), tools, noTools: opts.noTools }, opts.signal),
+        runTool: async (call) => {
+          if (!skillRunner.names.has(call.name)) return runTool(call.name, call.args)
+          const result = skillRunner.run(call.name, call.args)
+          if (call.name === SKILL_VIEW_TOOL.name) notifySkillsChanged() // số lần dùng vừa tăng
+          return result
+        },
         maxSteps: AI_CHAT_MAX_STEPS,
         signal: controller.signal,
         onUpdate: (message) => send(message, false)

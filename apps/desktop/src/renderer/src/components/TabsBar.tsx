@@ -51,7 +51,9 @@ const TOOL_TAB_META: Record<ToolTabKind, { label: string; icon: string }> = {
   office: { label: 'Infra office', icon: '🏢' },
   bulk: { label: 'Bulk run', icon: '⚡' },
   codex: { label: 'Codex', icon: '🤖' },
-  plugins: { label: 'Market', icon: '🛍️' }
+  plugins: { label: 'Market', icon: '🛍️' },
+  skills: { label: 'AI skills', icon: '🧠' },
+  api: { label: 'API', icon: '🔗' }
 }
 
 function toolMeta(kind: AppTab['kind']): { label: string; icon: string } | undefined {
@@ -329,26 +331,25 @@ export function TabsBar() {
         })}
       </div>
 
-      {/* Market (plugin + theme) cho bố cục Infra: nút có chữ ở cụm phải thanh tab, luôn thấy dù đang ở
-          tab nào. Workbench / Navigator đã có ô Market ghim ở cột trái nên không lặp lại ở đây. */}
-      {layout === 'infra' && (
-        <button
-          type="button"
-          className={`ui-market-btn mr-1 flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium ${
-            tabs.some((tab) => tab.id === activeId && tab.kind === 'plugins')
-              ? 'border-accent/60 bg-accent-soft text-content'
-              : 'border-edge text-muted hover:bg-hover hover:text-content'
-          }`}
-          title={pluginUpdates > 0 ? `${t('market.open')} · ${t('market.updates', { n: pluginUpdates })}` : t('market.open')}
-          onClick={openMarket}
-        >
-          <span className="text-accent flex">
-            <NavGlyph id="market" size={14} />
-          </span>
-          {t('market.label')}
-          <UpdateBadge count={pluginUpdates} />
-        </button>
-      )}
+      {/* Market (plugin + theme): nút có chữ ở cụm phải thanh tab, luôn thấy dù đang ở tab nào, ở MỌI bố
+          cục. Workbench / Navigator cũng có ô Market ghim ở đáy cột trái, nhưng ô đó nằm tận dưới, dễ bị
+          khuất khi cửa sổ thấp; user muốn có thêm lối ở trên này cho tiện. */}
+      <button
+        type="button"
+        className={`ui-market-btn mr-1 flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium ${
+          tabs.some((tab) => tab.id === activeId && tab.kind === 'plugins')
+            ? 'border-accent/60 bg-accent-soft text-content'
+            : 'border-edge text-muted hover:bg-hover hover:text-content'
+        }`}
+        title={pluginUpdates > 0 ? `${t('market.open')} · ${t('market.updates', { n: pluginUpdates })}` : t('market.open')}
+        onClick={openMarket}
+      >
+        <span className="text-accent flex">
+          <NavGlyph id="market" size={14} />
+        </span>
+        {t('market.label')}
+        <UpdateBadge count={pluginUpdates} />
+      </button>
 
       <QuickRunMenu />
 

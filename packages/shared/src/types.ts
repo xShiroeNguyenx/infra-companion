@@ -5,6 +5,18 @@ import type { DockerActionDto, DockerDiskResultDto, DockerListResultDto } from '
 import type { HostTagChangeResult } from './hostTags'
 import type { AiListModelsInput, AiModelOptionDto } from './aiModels'
 import type { AiChatAssistantMessageDto, AiChatDetailDto, AiChatEventDto, AiChatRecordDto, AiChatSaveInput, AiChatSendInput } from './aiChat'
+import type {
+  AgentSkillDetailDto,
+  AgentSkillDto,
+  AgentSkillLearnInput,
+  AgentSkillLearnResultDto,
+  AgentSkillProposalDto,
+  AgentSkillSaveInput,
+  AgentSkillStatus,
+  AgentSkillVersionDto,
+  SkillDraft,
+  SkillFinding
+} from './agentSkills'
 
 export type ShellIcon = 'powershell' | 'cmd' | 'bash' | 'wsl' | 'zsh' | 'fish' | 'shell'
 
@@ -967,6 +979,8 @@ export interface SyncStatusDto {
 export interface GdriveStatusDto {
   connected: boolean
   email: string | null
+  /** Ảnh đại diện tài khoản dạng `data:image/…` (main tải + kiểm); null = chưa có / không có ảnh. */
+  avatar?: string | null
 }
 
 /** Kết quả đăng nhập Google — lỗi dạng MÃ để renderer dịch lúc render. */
@@ -3316,6 +3330,30 @@ export interface InfraApi {
     deleteDiagnosis(id: string): Promise<void>
   }
   /**
+   * Kỹ năng AI — quy trình điều tra trợ lý học được. Skill là ghi chú, không phải quyền: lệnh trong
+   * đó vẫn qua bộ lọc chỉ-đọc + hộp duyệt. Đề xuất của AI chỉ có hiệu lực khi user chấp nhận.
+   */
+  aiSkills: {
+    list(): Promise<AgentSkillDto[]>
+    get(id: string): Promise<AgentSkillDetailDto | null>
+    /** Tạo / sửa tay (mỗi lần lưu là một phiên bản). Lỗi kiểm tra → ném kèm lý do. */
+    save(input: AgentSkillSaveInput): Promise<AgentSkillDetailDto>
+    setFlags(id: string, flags: { pinned?: boolean; locked?: boolean; status?: AgentSkillStatus }): Promise<AgentSkillDto>
+    delete(id: string): Promise<void>
+    versions(id: string): Promise<AgentSkillVersionDto[]>
+    /** Lấy lại nội dung một phiên bản cũ — thành phiên bản MỚI (lịch sử không bị viết lại). */
+    restore(id: string, version: number): Promise<AgentSkillDetailDto>
+    /** Quét bản nháp (hình thức, bí mật, lệnh) để form hiện cảnh báo trước khi lưu. */
+    check(draft: SkillDraft): Promise<SkillFinding[]>
+    proposals(): Promise<AgentSkillProposalDto[]>
+    /** Chấp nhận đề xuất; `draft` = bản user đã sửa lại trước khi chấp nhận. */
+    accept(id: string, draft?: SkillDraft): Promise<AgentSkillDetailDto>
+    reject(id: string): Promise<void>
+    /** "Lưu thành skill": AI đọc cuộc trò chuyện và soạn đề xuất (không lưu gì cho tới khi user duyệt). */
+    learn(input: AgentSkillLearnInput): Promise<AgentSkillLearnResultDto>
+    onChanged(cb: () => void): () => void
+  }
+  /**
    * Agent Codex — nhúng `codex app-server`.
    *
    * Xác thực bằng **gói ChatGPT** của user: Codex tự đọc `~/.codex/auth.json` do họ tạo bằng
@@ -3396,6 +3434,8 @@ export interface InfraApi {
     disable(channelId?: string): Promise<SyncStatusDto>
     /** Trạng thái kết nối Google Drive (đã đăng nhập chưa, tài khoản nào). */
     gdriveStatus(): Promise<GdriveStatusDto>
+    /** Tải lại ảnh đại diện (Drive `about.get`) nếu đã cũ, rồi trả trạng thái mới. Không bao giờ ném lỗi mạng. */
+    gdriveRefreshProfile(): Promise<GdriveStatusDto>
     /** Mở trình duyệt hệ thống đăng nhập Google (OAuth loopback + PKCE). */
     gdriveLogin(): Promise<GdriveLoginResult>
     /** Thu hồi token + quên tài khoản Google. */
@@ -3427,6 +3467,27 @@ export interface InfraApi {
     clearActivity(): Promise<void>
     onState(cb: (state: import('./mcp').McpStateDto) => void): () => void
     onActivity(cb: (entry: import('./mcp').McpActivityDto) => void): () => void
+  }
+  /** API cho công cụ ngoài: cổng REST loopback, token theo quyền, hàng chờ đề xuất host. */
+  localApi: {
+    get(): Promise<import('./localApi').LocalApiStateDto>
+    setEnabled(enabled: boolean): Promise<import('./localApi').LocalApiStateDto>
+    setPort(port: number): Promise<import('./localApi').LocalApiStateDto>
+    /** Tạo token mới. Đây là lần DUY NHẤT giá trị token rời main. */
+    createToken(input: { name: string; scopes: import('./localApi').LocalApiScope[] }): Promise<{ token: string; state: import('./localApi').LocalApiStateDto }>
+    setTokenScopes(id: string, scopes: import('./localApi').LocalApiScope[]): Promise<import('./localApi').LocalApiStateDto>
+    revokeToken(id: string): Promise<import('./localApi').LocalApiStateDto>
+    /** Mới nhất trước. */
+    proposals(): Promise<import('./localApi').HostProposalRecord[]>
+    /** Kèm host trùng + nhóm khớp — cần vault mở. null = không còn đề xuất này. */
+    proposal(id: string): Promise<import('./localApi').HostProposalDetailDto | null>
+    acceptProposal(input: import('./localApi').HostProposalAcceptInput): Promise<import('./localApi').HostProposalAcceptResult>
+    rejectProposal(id: string): Promise<void>
+    activity(): Promise<import('./localApi').LocalApiActivityDto[]>
+    clearActivity(): Promise<void>
+    onState(cb: (state: import('./localApi').LocalApiStateDto) => void): () => void
+    onActivity(cb: (entry: import('./localApi').LocalApiActivityDto) => void): () => void
+    onProposals(cb: (list: import('./localApi').HostProposalRecord[]) => void): () => void
   }
   /** MCP Installer: phiên agent cài server bằng root, người dùng duyệt + giám sát. */
   setup: {

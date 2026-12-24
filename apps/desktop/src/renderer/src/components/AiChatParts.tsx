@@ -15,6 +15,7 @@ import type { I18nKey } from '../i18n/dict'
 import { MiniMarkdown, type CodeInsert } from '../lib/miniMarkdown'
 import { useAiChatStore } from '../stores/aiChat'
 import { useDataStore } from '../stores/data'
+import { useGdriveStore } from '../stores/gdrive'
 
 /**
  * Phần HIỂN THỊ của Trợ lý AI (khung chat ở `AiModal`): tin nhắn, thẻ lệnh + kết quả, thẻ kết luận,
@@ -65,6 +66,21 @@ function CopyButton({ text, label, compact }: { readonly text: string; readonly 
 }
 
 function Avatar({ kind }: { readonly kind: 'user' | 'ai' }) {
+  // Đã kết nối Google (Sync) và tài khoản có ảnh → dùng ảnh đó cho "Bạn"; ảnh lỗi thì về icon người
+  const photo = useGdriveStore((s) => (s.status?.connected ? (s.status.avatar ?? null) : null))
+  const [broken, setBroken] = useState<string | null>(null)
+  if (kind === 'user' && photo && photo !== broken) {
+    return (
+      <img
+        src={photo}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="ring-accent/50 size-7 shrink-0 rounded-full object-cover ring-1"
+        onError={() => setBroken(photo)}
+      />
+    )
+  }
   return kind === 'user' ? (
     <span className="bg-accent text-accent-fg grid size-7 shrink-0 place-items-center rounded-full text-[13px]" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -162,7 +178,12 @@ export function AssistantMessage({
           <div key={i} className="flex flex-col gap-1.5">
             {step.text.trim() && <MiniMarkdown source={step.text} insert={insert} />}
             {step.calls.map((call) =>
-              call.name === 'run_command' ? <CommandCard key={call.id} call={call} /> : <ToolCallRow key={call.id} call={call} />
+              // suggest_skill không phải việc điều tra: dải gợi ý phía trên ô nhập thay cho nó
+              call.name === 'suggest_skill' ? null : call.name === 'run_command' ? (
+                <CommandCard key={call.id} call={call} />
+              ) : (
+                <ToolCallRow key={call.id} call={call} />
+              )
             )}
           </div>
         ))}
@@ -292,7 +313,8 @@ const TOOL_LABEL: Record<string, I18nKey> = {
   get_inventory: 'aichat.toolInventory',
   get_infra_map: 'aichat.toolMap',
   impact_of: 'aichat.toolImpact',
-  run_command: 'aichat.toolRun'
+  run_command: 'aichat.toolRun',
+  skill_view: 'aichat.toolSkill'
 }
 
 const OUTCOME_LOOK: Record<string, { icon: string; cls: string; key: I18nKey }> = {
@@ -381,7 +403,13 @@ function ToolCallRow({ call }: { readonly call: AiChatToolCallDto }) {
   const [open, setOpen] = useState(false)
   const look = outcomeOf(call)
   const runningNow = look === null
-  const hostLabel = typeof call.args.host_id === 'string' ? hosts.find((h) => h.id === call.args.host_id)?.label : undefined
+  // skill_view: hiện tên skill ở chỗ của nhãn host — user thấy trợ lý đang làm theo quy trình nào
+  const hostLabel =
+    call.name === 'skill_view' && typeof call.args.name === 'string'
+      ? call.args.name
+      : typeof call.args.host_id === 'string'
+        ? hosts.find((h) => h.id === call.args.host_id)?.label
+        : undefined
   const labelKey = TOOL_LABEL[call.name]
   return (
     <div className="border-edge bg-panel/60 rounded-lg border text-[11px]">

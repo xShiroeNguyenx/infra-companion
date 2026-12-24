@@ -22,6 +22,7 @@ import { errorMessage, useToastsStore } from '../stores/toasts'
 import type { AiDockPaneSpec } from './AiDock'
 import { HostPickerPopover } from './HostPickerPopover'
 import { OpenInTabButton } from './OpenInTabButton'
+import { SaveSkillButton, SkillLearnBanner } from './skills/SkillLearnControls'
 import { Button, Field, Modal, Select, TextInput } from './ui'
 
 const MODEL_HINT = AI_DEFAULT_MODEL
@@ -216,6 +217,8 @@ export function AiModal({
   )
 
   const composer = (
+    <>
+    <SkillLearnBanner />
     <Composer
       input={input}
       setInput={setInput}
@@ -229,6 +232,7 @@ export function AiModal({
       targetLabel={target.pane ? (target.pane.pane.subtitle ?? target.pane.pane.title) : null}
       onOpenSettings={() => setShowSettings(true)}
     />
+    </>
   )
 
   if (embedded) {
@@ -247,6 +251,7 @@ export function AiModal({
             <span className="text-subtle text-xs">· {t('ai.title')}</span>
             <span className="flex-1" />
             <span className="flex items-center gap-1 @4xl:hidden">{toolbar}</span>
+            <SaveSkillButton wide />
             <button
               className="ui-tbtn border-edge-strong text-muted hover:bg-hover hover:text-content rounded-md border px-2 py-0.5 text-[11px]"
               title={t('ai.configure')}
@@ -273,6 +278,7 @@ export function AiModal({
     headerExtra: (
       <>
         {toolbar}
+        <SaveSkillButton />
         {onCollapseToCharacter && (
           <IconButton title={t('ai.collapseToCharacter')} onClick={onCollapseToCharacter}>
             💬

@@ -22,7 +22,7 @@ import {
   type SyncStatusDto,
   type WebdavConfigInput
 } from '@infra/shared'
-import { DriveBackend, gdriveLogin, gdriveLogout, gdriveStatus } from '../lib/googleDrive'
+import { DriveBackend, gdriveLogin, gdriveLogout, gdriveStatus, refreshGdriveProfile } from '../lib/googleDrive'
 import { S3Backend, WebdavBackend } from '../lib/syncBackends'
 import { getVault, touchActivity } from './vault'
 
@@ -405,6 +405,10 @@ export function registerSyncIpc(): void {
   // -------------------------------------------------------------------------
 
   ipcMain.handle(IPC.SYNC_GDRIVE_STATUS, () => gdriveStatus())
+  ipcMain.handle(IPC.SYNC_GDRIVE_PROFILE, async () => {
+    await refreshGdriveProfile(false)
+    return gdriveStatus()
+  })
 
   ipcMain.handle(IPC.SYNC_GDRIVE_LOGIN, async () => {
     touchActivity()

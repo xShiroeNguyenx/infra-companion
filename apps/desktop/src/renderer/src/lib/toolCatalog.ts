@@ -108,6 +108,8 @@ export const TOOLS: readonly ToolEntry[] = [
   { id: 'key-rotate', menuKey: 'menu.keyRotate', descKey: 'features.dKeyRotate', category: 'security', tab: 'key-rotate', common: false },
   { id: 'jobs', menuKey: 'menu.jobs', descKey: 'features.dJobs', category: 'fleet', modal: 'jobs', common: false },
   { id: 'mcp', menuKey: 'menu.mcp', descKey: 'features.dMcp', category: 'app', tab: 'mcp', common: false },
+  // Token + hàng chờ đề xuất host + tài liệu → TAB ngay từ đầu, như MCP server
+  { id: 'local-api', menuKey: 'menu.localApi', descKey: 'features.dLocalApi', category: 'app', tab: 'api', common: false },
   { id: 'setup', menuKey: 'menu.setup', descKey: 'features.dSetup', category: 'app', tab: 'setup', common: false },
   { id: 'remote', menuKey: 'menu.remote', descKey: 'features.dRemote', category: 'app', tab: 'remote', common: false },
   // Bảng container rộng + lưới cả fleet → TAB ngay từ đầu, không có bản popup
@@ -144,6 +146,8 @@ export const TOOLS: readonly ToolEntry[] = [
 
   // --- Ứng dụng ---
   { id: 'ai', menuKey: 'menu.ai', descKey: 'features.dAi', category: 'app', modal: 'ai', common: false },
+  // Duyệt đề xuất (khác biệt) + quản lý skill → TAB ngay từ đầu
+  { id: 'skills', menuKey: 'menu.skills', descKey: 'features.dSkills', category: 'app', tab: 'skills', common: false },
   /**
    * MỘT mục duy nhất, mở ở **cột dock bên phải** (`modal:` vì `setModal` chuyển hướng sang cờ
    * dock, cùng khuôn `'ai'`).
