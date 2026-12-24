@@ -35,3 +35,12 @@ paths = [
   # key ed25519 hợp lệ. Private key ký danh mục KHÔNG bao giờ nằm trong repo.
   '''scripts/official-featured\.json''',
 ]
+# Theo GIÁ TRỊ chứ không theo đường dẫn, để file chứa nó vẫn được quét đầy đủ:
+# `MARKER-PASS` là mật khẩu BỊA trong store.test.ts (Báo cáo hằng ngày) — test đưa
+# `curl -u deploy:MARKER-PASS https://example.com` vào nhật ký rồi kiểm rằng bộ che đã thay nó
+# bằng `__đã_che__` và chuỗi MARKER không nằm trong DB. Rule `curl-auth-user` bắt mọi
+# `curl -u user:pass` bất kể giá trị. Đã nằm trong lịch sử (scan `fetch-depth: 0`) nên phải
+# allowlist, đổi giá trị ở commit sau không đủ.
+regexes = [
+  '''MARKER-PASS''',
+]
