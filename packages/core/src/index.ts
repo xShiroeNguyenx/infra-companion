@@ -337,6 +337,7 @@ export type { ExportFormat, ExportHost } from './exporters/hostExport'
 export { describeExecFailure } from './connection/execHint'
 export { LEGACY_SYNC_CHANNEL_ID, VaultService } from './vault/VaultService'
 export type {
+  HostOrigin,
   KnownHostEntry,
   KnownHostRecord,
   ReplCreds,
@@ -717,11 +718,28 @@ export type { McpInfraMapData, McpMapEdge, McpMapNode } from './mcp/infraMapView
 export { InfraMapStore, NEW_PORT_WINDOW_MS, cleanConnScan } from './infraMap/InfraMapStore'
 export type { ScanOutcome } from './infraMap/InfraMapStore'
 export { SlidingWindowLimiter, findLocalApiToken, generateLocalApiToken, hashLocalApiToken } from './localApi/auth'
-export { findProposalDuplicates, hostProposalKey, isSecretFieldName, matchProposalGroups, normalizeProposalHostname, parseHostProposal } from './localApi/hostProposal'
+export { findProposalDuplicates, findSameLabelConflicts, hostProposalKey, isSecretFieldName, matchProposalGroups, normalizeProposalHostname, parseHostProposal } from './localApi/hostProposal'
 export type { ExistingHostRef, HostProposalIssue, HostProposalParse, HostProposalProblem } from './localApi/hostProposal'
 export { LocalApiHttpServer } from './localApi/httpServer'
 export type { LocalApiHttpServerOptions, LocalApiLogEntry } from './localApi/httpServer'
-export { createProposalRecord, newProposalId, normalizeStoredProposals, pendingCountFor, planProposalAccept, sweepProposals } from './localApi/proposals'
+export {
+  createProposalRecord,
+  createRemovalRecord,
+  pluginProposalView,
+  publicProposal,
+  withoutSecrets,
+  bindProposalSecret,
+  unbindProposalSecret,
+  type StoredHostProposal,
+  type PluginProposalView,
+  newProposalId,
+  normalizeStoredProposals,
+  pendingCountFor,
+  planProposalAccept,
+  planRemovalAccept,
+  sweepProposals,
+  type RemovalTarget
+} from './localApi/proposals'
 export type { AcceptPlan } from './localApi/proposals'
 export { apiError, resolveLocalApiEndpoint, routeLocalApi } from './localApi/router'
 export type { LocalApiBackend, LocalApiCaller, LocalApiHostView, LocalApiRequest, LocalApiResponse, LocalApiSubmitResult } from './localApi/router'

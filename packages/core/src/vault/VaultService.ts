@@ -392,13 +392,42 @@ export class VaultService {
   // -------------------------------------------------------------------------
 
   listHosts(): HostDto[] {
-    const rows = this.ensureDb().prepare('SELECT * FROM hosts ORDER BY label').all() as unknown as HostRow[]
+    const rows = this.ensureDb().prepare(`${HOST_SELECT} ORDER BY h.label`).all() as unknown as HostRow[]
     return rows.map((r) => this.toHostDto(r))
   }
 
   getHost(id: string): HostDto | null {
-    const row = this.ensureDb().prepare('SELECT * FROM hosts WHERE id = ?').get(id) as HostRow | undefined
+    const row = this.ensureDb().prepare(`${HOST_SELECT} WHERE h.id = ?`).get(id) as HostRow | undefined
     return row ? this.toHostDto(row) : null
+  }
+
+  /** Nguồn gốc một host (thêm từ đề xuất của token API / plugin); null = người dùng tự thêm. */
+  /**
+   * Mã hoá một bí mật đang chờ người dùng duyệt (mật khẩu plugin gửi kèm đề xuất host) bằng DEK —
+   * cùng dạng `password_enc`. Bản mã nằm trong file hàng chờ ngoài vault; không có DEK thì vô dụng.
+   */
+  encryptPending(plaintext: string): string {
+    return encryptField(this.requireDek(), plaintext)
+  }
+
+  decryptPending(payload: string): string | null {
+    return decryptField(this.requireDek(), payload)
+  }
+
+  hostOrigin(id: string): HostOrigin | null {
+    const row = this.ensureDb().prepare('SELECT kind, ref, ref_name FROM host_origins WHERE host_id = ?').get(id) as
+      | { kind: HostOrigin['kind']; ref: string; ref_name: string }
+      | undefined
+    return row ? { kind: row.kind, ref: row.ref, name: row.ref_name } : null
+  }
+
+  /** Host do một token API / plugin thêm (theo `ref` = id token / id plugin). */
+  hostsAddedBy(kind: HostOrigin['kind'], ref: string): Array<{ id: string; label: string; hostname: string; port: number; username: string | null; protocol: string }> {
+    return this.ensureDb()
+      .prepare(
+        'SELECT h.id, h.label, h.hostname, h.port, h.username, h.protocol FROM host_origins o JOIN hosts h ON h.id = o.host_id WHERE o.kind = ? AND o.ref = ? ORDER BY h.label'
+      )
+      .all(kind, ref) as Array<{ id: string; label: string; hostname: string; port: number; username: string | null; protocol: string }>
   }
 
   saveHost(input: HostInput): HostDto {
@@ -497,7 +526,7 @@ export class VaultService {
    * đề xuất từ API cho công cụ ngoài). Chỉ thêm mới — input có `id` bị từ chối, vì đây không phải
    * đường sửa host.
    */
-  addHostsBatch(inputs: readonly HostInput[]): HostDto[] {
+  addHostsBatch(inputs: readonly HostInput[], origin?: HostOrigin): HostDto[] {
     const db = this.ensureDb()
     this.requireDek()
     if (inputs.some((input) => input.id)) throw new Error('addHostsBatch chỉ thêm host mới')
@@ -505,6 +534,12 @@ export class VaultService {
     db.exec('BEGIN')
     try {
       for (const input of inputs) saved.push(this.saveHost(input))
+      if (origin) {
+        // Cùng transaction: không bao giờ có host từ plugin mà thiếu dòng nguồn (plugin sẽ không gỡ được)
+        const now = Date.now()
+        const put = db.prepare('INSERT INTO host_origins (host_id, kind, ref, ref_name, created_at) VALUES (?,?,?,?,?)')
+        for (const host of saved) put.run(host.id, origin.kind, origin.ref, origin.name.slice(0, 120), now)
+      }
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')
@@ -2469,9 +2504,20 @@ export class VaultService {
       notes: this.dek && row.notes_enc ? (decryptField(this.dek, row.notes_enc) ?? null) : null,
       hasTotp: row.totp_enc !== null,
       loginSteps: this.dek ? maskLoginSteps(this.decodeLoginSteps(this.dek, row.login_script_enc)) : null,
-      tags: parseStoredHostTags(row.tags)
+      tags: parseStoredHostTags(row.tags),
+      origin: row.origin_kind === 'api' || row.origin_kind === 'plugin' ? { kind: row.origin_kind, name: row.origin_name ?? '' } : null
     }
   }
+}
+
+/** Đọc host kèm nguồn gốc (nếu có). */
+const HOST_SELECT = 'SELECT h.*, o.kind AS origin_kind, o.ref_name AS origin_name FROM hosts h LEFT JOIN host_origins o ON o.host_id = h.id'
+
+/** Ai đã thêm host (người dùng duyệt đề xuất của họ): `ref` = id token API / id plugin. */
+export interface HostOrigin {
+  kind: 'api' | 'plugin'
+  ref: string
+  name: string
 }
 
 /** Nhãn host → cột `tags`; không có nhãn nào thì NULL. */
@@ -2545,6 +2591,8 @@ interface HostRow {
   notes_enc: string | null
   totp_enc: string | null
   tags: string | null
+  origin_kind?: string | null
+  origin_name?: string | null
 }
 
 interface KeyRow {

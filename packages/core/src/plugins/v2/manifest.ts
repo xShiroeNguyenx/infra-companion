@@ -15,7 +15,7 @@ import { ICON_EXTENSIONS, SCRIPT_EXTENSIONS, THEME_PREVIEW_EXTENSIONS, normalize
  * Thêm mới thì nối vào CUỐI: app cũ gặp danh mục lạ trong danh mục nguồn thì coi là `other`.
  */
 export type PluginCategory = 'monitoring' | 'tools' | 'utilities' | 'system' | 'other' | 'appearance'
-export type PluginPermission = 'hosts.exec' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
+export type PluginPermission = 'hosts.exec' | 'hosts.propose' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
 export type ScriptInterpreter = 'sh' | 'awk'
 export type PluginLang = 'vi' | 'en' | 'ja'
 export type LocalizedTitles = Partial<Record<PluginLang, string>>
@@ -25,7 +25,7 @@ export type TerminalPalette = Partial<Record<TerminalPaletteKey, string>>
 export const PLUGIN_CATEGORIES: readonly PluginCategory[] = ['monitoring', 'tools', 'utilities', 'system', 'other', 'appearance']
 export const PLUGIN_TAGS_MAX = 5
 export const PLUGIN_TAG_MAX_LENGTH = 24
-export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = ['hosts.exec', 'ai', 'terminal.read', 'terminal.insert', 'theme']
+export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = ['hosts.exec', 'hosts.propose', 'ai', 'terminal.read', 'terminal.insert', 'theme']
 export const THEME_BASES: readonly ThemeBase[] = ['dark', 'light', 'neon']
 /** Số theme tối đa một plugin góp. */
 export const PLUGIN_THEMES_MAX = 4

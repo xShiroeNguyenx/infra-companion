@@ -230,13 +230,14 @@ const MANIFEST_FIELDS: { field: string; note: I18nKey }[] = [
   { field: 'contributes.themes', note: 'pv2.sdk.f.themes' }
 ]
 
-const PERMISSIONS: PluginV2Permission[] = ['hosts.exec', 'ai', 'terminal.read', 'terminal.insert', 'theme']
+const PERMISSIONS: PluginV2Permission[] = ['hosts.exec', 'hosts.propose', 'ai', 'terminal.read', 'terminal.insert', 'theme']
 
 const API_GROUPS: { name: string; note: I18nKey; perm: string | null }[] = [
   { name: 'infra.on · infra.i18n', note: 'pv2.sdk.api.events', perm: null },
   { name: 'infra.storage', note: 'pv2.sdk.api.storage', perm: null },
   { name: 'infra.ui · infra.files', note: 'pv2.sdk.api.ui', perm: null },
   { name: 'infra.hosts', note: 'pv2.sdk.api.hosts', perm: 'hosts.exec' },
+  { name: 'infra.hosts.propose*', note: 'pv2.sdk.api.hostsPropose', perm: 'hosts.propose' },
   { name: 'infra.ai', note: 'pv2.sdk.api.ai', perm: 'ai' },
   { name: 'infra.terminal', note: 'pv2.sdk.api.terminal', perm: 'terminal.*' }
 ]

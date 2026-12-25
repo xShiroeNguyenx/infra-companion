@@ -580,6 +580,7 @@ const api: InfraApi = {
     proposal: (id) => ipcRenderer.invoke(IPC.LOCAL_API_PROPOSAL_DETAIL, id),
     acceptProposal: (input) => ipcRenderer.invoke(IPC.LOCAL_API_ACCEPT_PROPOSAL, input),
     rejectProposal: (id) => ipcRenderer.invoke(IPC.LOCAL_API_REJECT_PROPOSAL, id),
+    acceptRemoval: (input) => ipcRenderer.invoke(IPC.LOCAL_API_ACCEPT_REMOVAL, input),
     activity: () => ipcRenderer.invoke(IPC.LOCAL_API_ACTIVITY),
     clearActivity: () => ipcRenderer.invoke(IPC.LOCAL_API_CLEAR_ACTIVITY),
     onState: (cb) => subscribe<LocalApiStateDto>(IPC.LOCAL_API_STATE_EVENT, cb),

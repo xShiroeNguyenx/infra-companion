@@ -14,7 +14,7 @@
 ;(function (root) {
   'use strict'
 
-  var SDK_VERSION = '2.0.0'
+  var SDK_VERSION = '2.1.0'
   var RPC_VERSION = 2
   /** Events whose last value is replayed to handlers that subscribe late. */
   var STICKY = { 'theme.changed': true, 'locale.changed': true, 'tab.opened': true }
@@ -34,6 +34,60 @@
   function kebab(name) {
     return name.replace(/[A-Z]/g, function (c) {
       return '-' + c.toLowerCase()
+    })
+  }
+
+  // ── passwords sent with a host proposal ─────────────────────────────────
+  // A password never leaves this page in clear: it is encrypted here (RSA-OAEP, SHA-256) with the
+  // app's public key, and only the app's main process can decrypt it. There is no call that gives it back.
+  var PASSWORD_MAX_BYTES = 256
+
+  function bytesToB64(bytes) {
+    var s = ''
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i])
+    return root.btoa(s)
+  }
+
+  function b64ToBytes(b64) {
+    var s = root.atob(b64)
+    var out = new Uint8Array(s.length)
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i)
+    return out
+  }
+
+  function sealPasswords(list, key) {
+    var subtle = root.crypto && root.crypto.subtle
+    if (!subtle || typeof root.TextEncoder !== 'function' || typeof root.btoa !== 'function') {
+      return Promise.reject(new InfraPluginError('unavailable', 'This page cannot encrypt (no WebCrypto): passwords are never sent in clear'))
+    }
+    if (!key || typeof key.keyId !== 'string' || typeof key.publicKey !== 'string' || typeof key.label !== 'string') {
+      return Promise.reject(new InfraPluginError('failed', 'The app did not send an encryption key'))
+    }
+    var enc = new root.TextEncoder()
+    return subtle.importKey('spki', b64ToBytes(key.publicKey), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']).then(function (publicKey) {
+      return Promise.all(
+        list.map(function (host, index) {
+          if (!host || typeof host !== 'object' || host.password == null) return host
+          var bytes = typeof host.password === 'string' ? enc.encode(host.password) : null
+          if (!bytes || bytes.length === 0 || bytes.length > PASSWORD_MAX_BYTES) {
+            throw new InfraPluginError('invalid-params', 'hosts[' + index + '].password must be a string of 1-' + PASSWORD_MAX_BYTES + ' bytes')
+          }
+          var rest = {}
+          Object.keys(host).forEach(function (k) {
+            if (k !== 'password') rest[k] = host[k]
+          })
+          return subtle.encrypt({ name: 'RSA-OAEP', label: enc.encode(key.label) }, publicKey, bytes).then(
+            function (sealed) {
+              bytes.fill(0)
+              rest.sealedPassword = key.keyId + '.' + bytesToB64(new Uint8Array(sealed))
+              return rest
+            },
+            function () {
+              throw new InfraPluginError('failed', 'Could not encrypt hosts[' + index + '].password')
+            }
+          )
+        })
+      )
     })
   }
 
@@ -302,6 +356,34 @@
         },
         cancel: function (jobId) {
           return call('hosts.cancel', { jobId: jobId })
+        },
+        proposeAdd: function (hosts, o) {
+          var p = o || {}
+          var note = p.note == null ? null : p.note
+          var list = Array.isArray(hosts) ? hosts : null
+          var withPassword =
+            list &&
+            list.some(function (h) {
+              return h && typeof h === 'object' && h.password != null
+            })
+          if (!withPassword) return call('hosts.proposeAdd', { hosts: hosts, note: note })
+          return call('hosts.sealKey', {})
+            .then(function (key) {
+              return sealPasswords(list, key)
+            })
+            .then(function (rows) {
+              return call('hosts.proposeAdd', { hosts: rows, note: note })
+            })
+        },
+        proposeRemove: function (hostIds, o) {
+          var p = o || {}
+          return call('hosts.proposeRemove', { hostIds: hostIds, note: p.note == null ? null : p.note })
+        },
+        proposal: function (id) {
+          return call('hosts.proposal', { id: id })
+        },
+        owned: function () {
+          return call('hosts.owned', {})
         }
       },
       ai: {

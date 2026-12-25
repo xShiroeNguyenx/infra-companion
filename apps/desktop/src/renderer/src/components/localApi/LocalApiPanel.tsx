@@ -9,6 +9,7 @@ import { useToastsStore } from '../../stores/toasts'
 import { CopyButton } from './CopyButton'
 import { LocalApiDocs } from './LocalApiDocs'
 import { ProposalReview } from './ProposalReview'
+import { RemovalReview } from './RemovalReview'
 import { TokenDialog } from './TokenDialog'
 import { PROPOSAL_STATUS_LABEL, PROPOSAL_STATUS_STYLE, SCOPE_LABEL, localApiStatusView } from './localApiView'
 
@@ -63,7 +64,7 @@ export function LocalApiPanel() {
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; token: LocalApiTokenDto } | null>(null)
   const [revoke, setRevoke] = useState<LocalApiTokenDto | null>(null)
-  const [reviewId, setReviewId] = useState<string | null>(null)
+  const [review, setReview] = useState<HostProposalRecord | null>(null)
   const [reject, setReject] = useState<HostProposalRecord | null>(null)
 
   useEffect(() => {
@@ -190,17 +191,25 @@ export function LocalApiPanel() {
       <div>
         {proposals.map((p) => (
           <div key={p.id} className="border-edge/70 hover:bg-hover/40 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2.5 last:border-b-0">
-            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${PROPOSAL_STATUS_STYLE[p.status]}`}>{t(PROPOSAL_STATUS_LABEL[p.status])}</span>
+            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${PROPOSAL_STATUS_STYLE[p.status]}`}>
+              {t(p.kind === 'remove' && p.status === 'accepted' ? 'lapi.stRemoved' : PROPOSAL_STATUS_LABEL[p.status])}
+            </span>
             <div className="min-w-0 flex-1 leading-tight">
               <div className="text-content truncate text-sm font-medium">
-                {t('lapi.proposalRows', { n: p.rows.length })} <span className="text-muted font-normal">{t('lapi.proposalFrom', { name: p.tokenName })}</span>
+                {p.kind === 'remove' ? <span className="text-danger">{t('lapi.removalRows', { n: p.rows.length })}</span> : t('lapi.proposalRows', { n: p.rows.length })}{' '}
+                <span className="text-muted font-normal">{t(p.origin === 'plugin' ? 'lapi.proposalFromPlugin' : 'lapi.proposalFrom', { name: p.tokenName })}</span>
               </div>
               <div className="text-subtle truncate text-[11px]">
                 {[
                   p.source ? t('lapi.proposalSource', { source: p.source }) : null,
+                  p.passwords ? t('lapi.proposalWithPasswords', { n: p.passwords }) : null,
                   new Date(p.createdAt).toLocaleString(),
                   p.status === 'pending' ? t('lapi.proposalExpires', { time: new Date(p.expiresAt).toLocaleString() }) : null,
-                  p.status === 'accepted' ? t('lapi.proposalAdded', { added: p.added.length, skipped: p.skipped }) : null,
+                  p.status === 'accepted'
+                    ? p.kind === 'remove'
+                      ? t('lapi.proposalRemoved', { removed: p.removed?.length ?? 0, skipped: p.skipped })
+                      : t('lapi.proposalAdded', { added: p.added.length, skipped: p.skipped })
+                    : null,
                   p.rows
                     .slice(0, 3)
                     .map((r) => r.label)
@@ -215,12 +224,12 @@ export function LocalApiPanel() {
                 <Button type="button" className="px-2 py-1 text-xs" onClick={() => setReject(p)}>
                   {t('lapi.proposalReject')}
                 </Button>
-                <Button type="button" variant="primary" className="px-2.5 py-1 text-xs" onClick={() => setReviewId(p.id)}>
+                <Button type="button" variant="primary" className="px-2.5 py-1 text-xs" onClick={() => setReview(p)}>
                   {t('lapi.proposalReview')}
                 </Button>
               </div>
             ) : (
-              <Button type="button" className="shrink-0 px-2 py-1 text-xs" onClick={() => setReviewId(p.id)}>
+              <Button type="button" className="shrink-0 px-2 py-1 text-xs" onClick={() => setReview(p)}>
                 {t('lapi.proposalView')}
               </Button>
             )}
@@ -420,7 +429,7 @@ export function LocalApiPanel() {
       {reject && (
         <ConfirmModal
           title={t('lapi.proposalReject')}
-          message={t('lapi.rejectConfirm', { n: reject.rows.length, name: reject.tokenName })}
+          message={t(reject.kind === 'remove' ? 'lapi.rejectRemoveConfirm' : 'lapi.rejectConfirm', { n: reject.rows.length, name: reject.tokenName })}
           confirmLabel={t('lapi.proposalReject')}
           onCancel={() => setReject(null)}
           onConfirm={() => {
@@ -430,16 +439,26 @@ export function LocalApiPanel() {
           }}
         />
       )}
-      {reviewId && (
-        <ProposalReview
-          id={reviewId}
-          onClose={() => setReviewId(null)}
-          onDone={(added) => {
-            setReviewId(null)
-            useToastsStore.getState().push(t('lapi.reviewDone', { n: added }), 'info')
-          }}
-        />
-      )}
+      {review &&
+        (review.kind === 'remove' ? (
+          <RemovalReview
+            id={review.id}
+            onClose={() => setReview(null)}
+            onDone={(removed) => {
+              setReview(null)
+              useToastsStore.getState().push(t('lapi.removeDone', { n: removed }), 'info')
+            }}
+          />
+        ) : (
+          <ProposalReview
+            id={review.id}
+            onClose={() => setReview(null)}
+            onDone={(added) => {
+              setReview(null)
+              useToastsStore.getState().push(t('lapi.reviewDone', { n: added }), 'info')
+            }}
+          />
+        ))}
     </div>
   )
 }

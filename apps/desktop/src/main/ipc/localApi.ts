@@ -5,7 +5,15 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import {
   LocalApiHttpServer,
   createProposalRecord,
+  createRemovalRecord,
+  bindProposalSecret,
+  newProposalId,
+  publicProposal,
+  unbindProposalSecret,
+  withoutSecrets,
+  type StoredHostProposal,
   findLocalApiToken,
+  findSameLabelConflicts,
   findProposalDuplicates,
   generateLocalApiToken,
   hashLocalApiToken,
@@ -13,14 +21,19 @@ import {
   normalizeStoredProposals,
   pendingCountFor,
   planProposalAccept,
+  planRemovalAccept,
   routeLocalApi,
   sweepProposals,
+  type BrokerOwnedHostsResult,
+  type BrokerProposalResult,
+  type HostOrigin,
   type LocalApiBackend,
   type LocalApiCaller
 } from '@infra/core'
 import {
   IPC,
   LOCAL_API_LIMITS,
+  PLUGIN_PROPOSAL_PREFIX,
   hostTagViews,
   localApiBaseUrl,
   normalizeLocalApiPort,
@@ -30,6 +43,10 @@ import {
   type HostProposalAuth,
   type HostProposalDetailDto,
   type HostProposalRecord,
+  type HostProposalRow,
+  type HostRemovalAcceptInput,
+  type HostRemovalAcceptResult,
+  type HostRemovalImpact,
   type LocalApiActivityDto,
   type LocalApiScope,
   type LocalApiStateDto,
@@ -144,10 +161,35 @@ function cleanAuth(raw: unknown): HostProposalAuth {
   throw new Error('Cách xác thực không hợp lệ')
 }
 
+/**
+ * Cửa cho plugin (quyền `hosts.propose`): đưa đề xuất vào CÙNG hàng chờ / màn duyệt với token API.
+ * Gán trong `registerLocalApiIpc` (hàng chờ nằm trong closure đó); chưa đăng ký → plugin nhận `unavailable`.
+ */
+export interface PluginProposalHooks {
+  /** `passwords`: đã giải từ bản mã của iframe (chỉ ở main), cùng thứ tự với rows; mã hoá lại ngay bằng DEK. */
+  proposeHosts(req: { pluginId: string; pluginName: string; rows: HostProposalRow[]; note: string | null; passwords: Array<string | null> }): BrokerProposalResult
+  proposeHostRemoval(req: { pluginId: string; pluginName: string; hostIds: string[]; note: string | null }): BrokerProposalResult
+  hostProposal(pluginId: string, id: string): HostProposalRecord | null
+  ownedHosts(pluginId: string): BrokerOwnedHostsResult
+}
+
+let pluginHooks: PluginProposalHooks | null = null
+export const getPluginProposalHooks = (): PluginProposalHooks | null => pluginHooks
+
+/** Nguồn ghi vào host khi duyệt đề xuất thêm: plugin gỡ được đúng những host này, không host nào khác. */
+function originOf(record: HostProposalRecord): HostOrigin {
+  if (record.origin === 'plugin' && record.tokenId.startsWith(PLUGIN_PROPOSAL_PREFIX)) {
+    return { kind: 'plugin', ref: record.tokenId.slice(PLUGIN_PROPOSAL_PREFIX.length), name: record.tokenName }
+  }
+  return { kind: 'api', ref: record.tokenId, name: record.tokenName }
+}
+
+const proposerLabel = (record: HostProposalRecord): string => (record.origin === 'plugin' ? `Plugin "${record.tokenName}"` : `API: "${record.tokenName}"`)
+
 export function registerLocalApiIpc(): () => void {
   let settings = readSettings()
   let status: LocalApiStatusDto = { running: false, baseUrl: localApiBaseUrl(settings.port) }
-  let proposals: HostProposalRecord[] = sweepProposals(normalizeStoredProposals(readJson(proposalsPath())), Date.now()).records
+  let proposals: StoredHostProposal[] = sweepProposals(normalizeStoredProposals(readJson(proposalsPath())), Date.now()).records
   const activity: LocalApiActivityDto[] = []
   let settingsTimer: NodeJS.Timeout | null = null
 
@@ -174,7 +216,8 @@ export function registerLocalApiIpc(): () => void {
     status,
     pendingProposals: pendingCount()
   })
-  const proposalList = (): HostProposalRecord[] => [...proposals].sort((a, b) => b.createdAt - a.createdAt)
+  // Mọi đường ra khỏi main đi qua publicProposal: bản mã mật khẩu không rời main
+  const proposalList = (): HostProposalRecord[] => [...proposals].sort((a, b) => b.createdAt - a.createdAt).map(publicProposal)
   const emitState = (): void => broadcast(IPC.LOCAL_API_STATE_EVENT, state())
   const emitProposals = (): void => {
     broadcast(IPC.LOCAL_API_PROPOSALS_EVENT, proposalList())
@@ -232,7 +275,64 @@ export function registerLocalApiIpc(): () => void {
       })
       return { ok: true, record }
     },
-    getProposal: (caller, id) => proposals.find((p) => p.id === id && p.tokenId === caller.tokenId) ?? null
+    getProposal: (caller, id) => {
+      const found = proposals.find((p) => p.id === id && p.tokenId === caller.tokenId)
+      return found ? publicProposal(found) : null
+    }
+  }
+
+  /** Đưa một đề xuất (API hoặc plugin) vào hàng chờ, ghi file, báo renderer + trung tâm thông báo. */
+  const enqueue = (record: StoredHostProposal, title: string, detail: string): void => {
+    proposals.push(record)
+    saveProposals()
+    emitProposals()
+    recordEvent({ kind: 'info', source: 'app', severity: 'info', title, detail })
+  }
+  const pluginTokenId = (pluginId: string): string => `${PLUGIN_PROPOSAL_PREFIX}${pluginId}`
+
+  pluginHooks = {
+    proposeHosts: ({ pluginId, pluginName, rows, note, passwords }) => {
+      const withPasswords = passwords.some((p) => p !== null)
+      // Mã hoá bằng DEK cần vault mở; không bao giờ giữ mật khẩu chữ thường chờ tới lúc mở khoá
+      if (withPasswords && !vaultUnlocked()) return { ok: false, code: 'vault-locked' }
+      sweep()
+      const tokenId = pluginTokenId(pluginId)
+      if (pendingCountFor(proposals, tokenId) >= LOCAL_API_LIMITS.maxPendingPerToken) return { ok: false, code: 'too-many-pending' }
+      const id = newProposalId()
+      const base = createProposalRecord({ tokenId, tokenName: pluginName, source: null, note, rows, now: Date.now(), origin: 'plugin', id })
+      const vault = getVault()
+      const record: StoredHostProposal = withPasswords
+        ? { ...base, secrets: base.rows.map((_row, index) => (passwords[index] ? vault.encryptPending(bindProposalSecret(id, index, passwords[index]!)) : null)) }
+        : base
+      const count = withPasswords ? passwords.filter((p) => p !== null).length : 0
+      enqueue(
+        record,
+        `Plugin "${pluginName}" đề xuất thêm ${record.rows.length} host${count > 0 ? ` (kèm mật khẩu cho ${count} host)` : ''}`,
+        [record.note, 'Mở tab "API cho công cụ ngoài" để duyệt.'].filter(Boolean).join(' · ')
+      )
+      return { ok: true, record }
+    },
+    proposeHostRemoval: ({ pluginId, pluginName, hostIds, note }) => {
+      // Biết host nào do plugin thêm phải đọc vault → vault khoá thì không nhận
+      if (!vaultUnlocked()) return { ok: false, code: 'vault-locked' }
+      sweep()
+      const tokenId = pluginTokenId(pluginId)
+      if (pendingCountFor(proposals, tokenId) >= LOCAL_API_LIMITS.maxPendingPerToken) return { ok: false, code: 'too-many-pending' }
+      const owned = new Map(getVault().hostsAddedBy('plugin', pluginId).map((h) => [h.id, h]))
+      if (hostIds.some((id) => !owned.has(id))) return { ok: false, code: 'not-owned' }
+      const record = createRemovalRecord({ pluginId, pluginName, note, targets: hostIds.map((id) => owned.get(id)!), now: Date.now() })
+      if (!record) return { ok: false, code: 'not-owned' }
+      enqueue(record, `Plugin "${pluginName}" đề xuất gỡ ${record.rows.length} host`, [record.note, 'Mở tab "API cho công cụ ngoài" để duyệt.'].filter(Boolean).join(' · '))
+      return { ok: true, record }
+    },
+    hostProposal: (pluginId, id) => {
+      sweep()
+      return proposals.find((p) => p.id === id && p.tokenId === pluginTokenId(pluginId)) ?? null
+    },
+    ownedHosts: (pluginId) => {
+      if (!vaultUnlocked()) return { ok: false, code: 'vault-locked' }
+      return { ok: true, hosts: getVault().hostsAddedBy('plugin', pluginId).map((h) => ({ id: h.id, label: h.label })) }
+    }
   }
 
   const server = new LocalApiHttpServer({
@@ -355,14 +455,29 @@ export function registerLocalApiIpc(): () => void {
     const record = proposals.find((p) => p.id === id)
     if (!record) return null
     const vault = getVault()
-    const duplicates = findProposalDuplicates(
-      record.rows,
-      vault.listHosts().map((h) => ({ id: h.id, label: h.label, hostname: h.hostname, port: h.port, username: h.username }))
-    )
+    const hosts = vault.listHosts()
+    if (record.kind === 'remove') {
+      const impacts = removalImpacts(record)
+      return {
+        ...publicProposal(record),
+        rows: record.rows.map((row, index) => ({ ...row, index, duplicateOf: null, groupId: null, sameLabelAs: null, removal: impacts[index] }))
+      }
+    }
+    const existing = hosts.map((h) => ({ id: h.id, label: h.label, hostname: h.hostname, port: h.port, username: h.username }))
+    const duplicates = findProposalDuplicates(record.rows, existing)
+    const sameLabel = findSameLabelConflicts(record.rows, existing)
     const groupIds = matchProposalGroups(record.rows, vault.listGroups())
     return {
-      ...record,
-      rows: record.rows.map((row, index) => ({ ...row, index, duplicateOf: duplicates[index] ?? null, groupId: groupIds[index] ?? null }))
+      ...publicProposal(record),
+      rows: record.rows.map((row, index) => ({
+        ...row,
+        index,
+        hasPassword: Boolean(record.secrets?.[index]),
+        duplicateOf: duplicates[index] ?? null,
+        groupId: groupIds[index] ?? null,
+        // Đã trùng hẳn thì cảnh báo trùng tên là thừa
+        sameLabelAs: duplicates[index] ? null : (sameLabel[index] ?? null)
+      }))
     }
   })
 
@@ -372,12 +487,22 @@ export function registerLocalApiIpc(): () => void {
     const record = proposals.find((p) => p.id === input.id)
     if (!record) throw new Error('Đề xuất không còn tồn tại (đã hết hạn hoặc bị xoá)')
     if (record.status !== 'pending') throw new Error('Đề xuất này đã được xử lý')
+    if (record.kind === 'remove') throw new Error('Đây là đề xuất gỡ host, không phải thêm')
     const vault = getVault()
     const groups = vault.listGroups()
     const hosts = vault.listHosts()
+    // Mật khẩu plugin gửi kèm: giải bằng DEK ngay lúc lưu, kiểm khớp đúng đề xuất + dòng
+    let passwords: Array<string | null> | undefined
+    if (record.secrets && input.usePluginPasswords !== false) {
+      passwords = record.secrets.map((enc, index) => (enc ? unbindProposalSecret(record.id, index, vault.decryptPending(enc)) : null))
+      if (passwords.some((p, index) => p === null && record.secrets![index])) {
+        throw new Error('Không giải được mật khẩu plugin gửi kèm (vault đã đổi?) — bỏ tick "Dùng mật khẩu plugin gửi kèm" để thêm host không kèm mật khẩu')
+      }
+    }
     const plan = planProposalAccept(
       record,
       {
+        passwords,
         rows: Array.isArray(input.rows) ? input.rows.filter((n): n is number => typeof n === 'number') : [],
         groupId: typeof input.groupId === 'string' ? input.groupId : null,
         useSuggestedGroups: input.useSuggestedGroups === true,
@@ -402,21 +527,83 @@ export function registerLocalApiIpc(): () => void {
       throw new Error(reason[plan.reason])
     }
     // Cả lượt hoặc không gì cả (transaction trong vault)
-    const saved = vault.addHostsBatch(plan.hosts)
+    const saved = vault.addHostsBatch(plan.hosts, originOf(record))
     recordDailyActivity('hosts', { hostLabels: saved.map((h) => h.label), detail: record.tokenName, count: saved.length })
+    passwords = undefined
     proposals = proposals.map((p) =>
-      p.id === record.id ? { ...p, status: 'accepted', decidedAt: Date.now(), added: saved.map((h) => ({ id: h.id, label: h.label })), skipped: plan.skipped } : p
+      p.id === record.id ? { ...withoutSecrets(p), status: 'accepted', decidedAt: Date.now(), added: saved.map((h) => ({ id: h.id, label: h.label })), skipped: plan.skipped } : p
     )
     saveProposals()
     emitProposals()
-    recordEvent({ kind: 'info', source: 'app', severity: 'info', title: `API: đã thêm ${saved.length} host từ đề xuất của "${record.tokenName}"` })
+    recordEvent({ kind: 'info', source: 'app', severity: 'info', title: `${proposerLabel(record)}: đã thêm ${saved.length} host từ đề xuất` })
     return { added: saved.length, skipped: plan.skipped }
   })
+
+  ipcMain.handle(IPC.LOCAL_API_ACCEPT_REMOVAL, (_e, raw: unknown): HostRemovalAcceptResult => {
+    requireUnlocked()
+    const input = (raw ?? {}) as Partial<HostRemovalAcceptInput>
+    const record = proposals.find((p) => p.id === input.id)
+    if (!record) throw new Error('Đề xuất không còn tồn tại (đã hết hạn hoặc bị xoá)')
+    if (record.status !== 'pending') throw new Error('Đề xuất này đã được xử lý')
+    if (record.kind !== 'remove' || record.origin !== 'plugin') throw new Error('Đây không phải đề xuất gỡ host')
+    const vault = getVault()
+    const pluginId = record.tokenId.slice(PLUGIN_PROPOSAL_PREFIX.length)
+    // Kiểm LẠI lúc duyệt: giữa lúc đề xuất và lúc bấm, người dùng có thể đã xoá rồi thêm lại host cùng id khác nguồn
+    const owned = new Set(vault.hostsAddedBy('plugin', pluginId).map((h) => h.id))
+    const plan = planRemovalAccept(record, Array.isArray(input.rows) ? input.rows.filter((n): n is number => typeof n === 'number') : [], owned)
+    if (!plan.ok) {
+      const reason: Record<typeof plan.reason, string> = {
+        'no-rows': 'Chưa chọn host nào',
+        'bad-row': 'Dòng đã chọn không có trong đề xuất',
+        'not-owned': 'Có host không còn là do plugin này thêm (đã bị xoá hoặc thêm lại bằng tay) — bỏ tick dòng đó'
+      }
+      throw new Error(reason[plan.reason])
+    }
+    const labels = new Map(vault.listHosts().map((h) => [h.id, h.label]))
+    const removed = plan.hostIds.map((id) => ({ id, label: labels.get(id) ?? id }))
+    for (const id of plan.hostIds) vault.deleteHost(id)
+    proposals = proposals.map((p) => (p.id === record.id ? { ...p, status: 'accepted', decidedAt: Date.now(), removed, skipped: plan.skipped } : p))
+    saveProposals()
+    emitProposals()
+    recordEvent({
+      kind: 'info',
+      source: 'app',
+      severity: 'info',
+      title: `${proposerLabel(record)}: đã gỡ ${removed.length} host theo đề xuất`,
+      detail: removed.map((h) => h.label).join(', ')
+    })
+    return { removed: removed.length, skipped: plan.skipped }
+  })
+
+  /** Gỡ từng host kéo theo gì — tính lúc mở hộp duyệt để người dùng thấy trước khi bấm. */
+  const removalImpacts = (record: HostProposalRecord): HostRemovalImpact[] => {
+    const vault = getVault()
+    const hosts = vault.listHosts()
+    const byId = new Map(hosts.map((h) => [h.id, h]))
+    const pluginId = record.tokenId.slice(PLUGIN_PROPOSAL_PREFIX.length)
+    const owned = new Set(vault.hostsAddedBy('plugin', pluginId).map((h) => h.id))
+    const tunnels = vault.listTunnels()
+    const pairs = vault.listReplPairs()
+    const groups = vault.listGroups()
+    return (record.hostIds ?? []).map((id) => {
+      const viaGroups = new Set(groups.filter((g) => g.jumpChain?.includes(id)).map((g) => g.id))
+      return {
+        exists: byId.has(id),
+        owned: owned.has(id),
+        tunnels: tunnels.filter((t) => t.hostId === id).length,
+        replPairs: pairs.filter((p) => p.masterHostId === id || p.replicas.some((r) => r.hostId === id)).length,
+        jumpFor: hosts
+          .filter((h) => h.id !== id && (h.jumpChain?.includes(id) || (!h.jumpChain && h.groupId !== null && viaGroups.has(h.groupId))))
+          .map((h) => h.label)
+          .slice(0, 20)
+      }
+    })
+  }
 
   ipcMain.handle(IPC.LOCAL_API_REJECT_PROPOSAL, (_e, id: unknown): void => {
     const record = proposals.find((p) => p.id === id)
     if (!record || record.status !== 'pending') return
-    proposals = proposals.map((p) => (p.id === id ? { ...p, status: 'rejected', decidedAt: Date.now(), skipped: p.rows.length } : p))
+    proposals = proposals.map((p) => (p.id === id ? { ...withoutSecrets(p), status: 'rejected', decidedAt: Date.now(), skipped: p.rows.length } : p))
     saveProposals()
     emitProposals()
   })
@@ -429,6 +616,7 @@ export function registerLocalApiIpc(): () => void {
   void apply()
 
   return () => {
+    pluginHooks = null
     clearInterval(sweepTimer)
     if (settingsTimer) saveSettingsNow()
     void server.stop()

@@ -124,6 +124,7 @@ A plugin needs at least one tab, a background page or a theme. A theme-only plug
 | `ai` | Use the AI provider the user configured (it may cost them money) and open the app's AI chat with data attached |
 | `terminal.read` | Receive the output of the user's terminals. Shown with a warning: output can contain secrets |
 | `terminal.insert` | Type into the active terminal **without Enter**; the user reads the text and presses Enter |
+| `hosts.propose` | Propose hosts for the user to add, and propose removing hosts **it added itself**. Nothing changes until the user accepts in the app; credentials are never accepted and new hosts are not granted to the plugin |
 | `theme` | Restyle the app itself with the themes in `contributes.themes`, once the user picks one. Shown with a warning and the full CSS |
 
 Enabling a plugin grants everything it declares, after the user has read the list and every script's
@@ -183,6 +184,30 @@ when the app refuses or fails. Calls made before the app has verified the page a
 | `hosts.exec(hostId, command, options?)` | Runs a command under the app's policy (below). Resolves when it ends. |
 | `hosts.runScript(hostId, scriptId, options?)` | Runs a script from `contributes.scripts`. |
 | `hosts.cancel(jobId)` | Stops a running job. Passing `signal` in the options is simpler. |
+
+### Proposing hosts (permission `hosts.propose`)
+
+| Method | Description |
+|---|---|
+| `hosts.proposeAdd(hosts, { note? })` | Queues 1–500 hosts for review in the app's **API** tab: `[{ label?, hostname, port?, username?, protocol?, tags?, group?, password? }]`. Resolves with the proposal right away; nothing is added until the user accepts. |
+| `hosts.proposeRemove(hostIds, { note? })` | Asks the user to remove hosts. Only hosts this plugin added: any other id rejects the whole call with `denied`. |
+| `hosts.proposal(id)` | Status of one of this plugin's proposals: `{ id, kind, status, total, createdAt, expiresAt, decidedAt, added, removed, skipped }`. |
+| `hosts.owned()` | Hosts this plugin added that are still there: `[{ id, label }]`. |
+
+Rules the app enforces:
+
+- **Passwords go one way only.** `password` is encrypted inside your page by the SDK (RSA-OAEP with a key the
+  app makes for each run) before it leaves, so the app's UI and logs never see it in clear. The app re-encrypts
+  it with its vault key, and stores it on the host when the user accepts (the user can untick that). No call
+  returns a password, and a host's password is never readable by a plugin. A row with a password needs the
+  vault unlocked (`vault-locked`). Keys, passphrases and tokens are never accepted; a plain `password` sent with
+  `infra.call` is rejected too.
+- The user picks how the other hosts sign in when reviewing.
+- At most 20 proposals per plugin wait at once (`rate-limited`); a proposal expires after 7 days.
+- A host with the same name as an existing one but a different address is flagged in the review and
+  left unticked.
+- Removing a host also removes its tunnels; the review lists them, and hosts that use it as a jump host.
+- A host the plugin added is not granted to it: to run commands there, ask with `hosts.pick`.
 
 Options for `exec` and `runScript`:
 

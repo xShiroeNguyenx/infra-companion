@@ -121,6 +121,15 @@ export interface HostDto {
   loginSteps: LoginStep[] | null
   /** Nhãn đã chuẩn hoá (production, staging, nhãn tự đặt…) — xem hostTags. */
   tags?: string[]
+  /** Host được thêm từ đề xuất (token API / plugin) — null = người dùng tự thêm. */
+  origin?: HostOriginDto | null
+}
+
+/** Ai đề xuất host này (người dùng đã duyệt). Plugin chỉ được đề xuất GỠ host có origin là chính nó. */
+export interface HostOriginDto {
+  kind: 'api' | 'plugin'
+  /** Tên token API / tên plugin lúc thêm. */
+  name: string
 }
 
 /** Payload lưu host. password: undefined = giữ nguyên, null = xoá, string = đặt mới. */
@@ -3483,6 +3492,8 @@ export interface InfraApi {
     proposal(id: string): Promise<import('./localApi').HostProposalDetailDto | null>
     acceptProposal(input: import('./localApi').HostProposalAcceptInput): Promise<import('./localApi').HostProposalAcceptResult>
     rejectProposal(id: string): Promise<void>
+    /** Duyệt đề xuất GỠ host của plugin: chỉ gỡ host được tick và còn đúng là do plugin đó thêm. */
+    acceptRemoval(input: import('./localApi').HostRemovalAcceptInput): Promise<import('./localApi').HostRemovalAcceptResult>
     activity(): Promise<import('./localApi').LocalApiActivityDto[]>
     clearActivity(): Promise<void>
     onState(cb: (state: import('./localApi').LocalApiStateDto) => void): () => void

@@ -22,6 +22,7 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
   const [useSuggested, setUseSuggested] = useState(true)
   const [auth, setAuth] = useState('inherit')
   const [jumpHostId, setJumpHostId] = useState('')
+  const [usePluginPasswords, setUsePluginPasswords] = useState(true)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -35,7 +36,8 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
           return
         }
         setDetail(next)
-        setSelected(new Set(next.rows.filter((row) => !row.duplicateOf).map((row) => row.index)))
+        // Bỏ tick sẵn host trùng và host CÙNG TÊN khác địa chỉ (có thể là máy giả mạo một máy quen)
+        setSelected(new Set(next.rows.filter((row) => !row.duplicateOf && !row.sameLabelAs).map((row) => row.index)))
       })
       .catch((err: unknown) => alive && setError(ipcErrorText(err)))
     return () => {
@@ -50,6 +52,7 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
 
   const rows = detail?.rows ?? []
   const dupSelected = rows.filter((row) => row.duplicateOf && selected.has(row.index)).length
+  const sameLabelSelected = rows.filter((row) => row.sameLabelAs && selected.has(row.index)).length
   const pending = detail?.status === 'pending'
 
   const toggle = (index: number): void =>
@@ -73,7 +76,8 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
         groupId: groupId || null,
         useSuggestedGroups: useSuggested,
         auth: authInput,
-        jumpHostId: jumpHostId || null
+        jumpHostId: jumpHostId || null,
+        usePluginPasswords
       })
       await useDataStore.getState().refreshAll()
       onDone(result.added)
@@ -86,7 +90,11 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
 
   const footer = detail && pending && (
     <div className="flex flex-wrap items-center gap-2">
-      {dupSelected > 0 && <span className="text-warning min-w-0 flex-1 text-[11px]">{t('lapi.reviewDupWarn', { n: dupSelected })}</span>}
+      {(dupSelected > 0 || sameLabelSelected > 0) && (
+        <span className="text-warning min-w-0 flex-1 text-[11px]">
+          {[dupSelected > 0 ? t('lapi.reviewDupWarn', { n: dupSelected }) : null, sameLabelSelected > 0 ? t('lapi.reviewSameLabelWarn', { n: sameLabelSelected }) : null].filter(Boolean).join(' ')}
+        </span>
+      )}
       <div className="ml-auto flex gap-2">
         <Button type="button" onClick={onClose}>
           {t('common.cancel')}
@@ -106,7 +114,7 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
       ) : (
         <div className="flex flex-col gap-3">
           <p className="text-content text-sm leading-relaxed">
-            {t('lapi.reviewIntro', { name: detail.tokenName, n: rows.length })}
+            {t(detail.origin === 'plugin' ? 'lapi.reviewIntroPlugin' : 'lapi.reviewIntro', { name: detail.tokenName, n: rows.length })}
             {detail.source && <span className="text-muted"> · {t('lapi.proposalSource', { source: detail.source })}</span>}
           </p>
           {detail.note && <p className="text-muted border-edge rounded-md border px-3 py-2 text-xs">{detail.note}</p>}
@@ -115,7 +123,7 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
             <button type="button" className="ui-pill px-2.5 py-1 text-[11px]" onClick={() => setSelected(new Set(rows.map((r) => r.index)))}>
               {t('lapi.selectAll')}
             </button>
-            <button type="button" className="ui-pill px-2.5 py-1 text-[11px]" onClick={() => setSelected(new Set(rows.filter((r) => !r.duplicateOf).map((r) => r.index)))}>
+            <button type="button" className="ui-pill px-2.5 py-1 text-[11px]" onClick={() => setSelected(new Set(rows.filter((r) => !r.duplicateOf && !r.sameLabelAs).map((r) => r.index)))}>
               {t('lapi.selectNew')}
             </button>
             <button type="button" className="ui-pill px-2.5 py-1 text-[11px]" onClick={() => setSelected(new Set())}>
@@ -160,7 +168,14 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
                       {row.hostname}:{row.port}
                       {row.protocol !== 'ssh' && <span className="text-subtle ml-1.5 uppercase">{row.protocol}</span>}
                     </td>
-                    <td className="text-muted px-2 py-1.5 font-mono text-[11px]">{row.username ?? '—'}</td>
+                    <td className="text-muted px-2 py-1.5 font-mono text-[11px]">
+                      {row.username ?? '—'}
+                      {row.hasPassword && (
+                        <span className={`ml-1.5 rounded border px-1 py-px font-sans text-[10px] ${usePluginPasswords ? 'border-accent/50 text-accent' : 'border-edge-strong text-subtle line-through'}`}>
+                          {t('lapi.hasPassword')}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-2 py-1.5">
                       {row.group ? (
                         row.groupId ? (
@@ -174,7 +189,15 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
                     </td>
                     <td className="text-muted px-2 py-1.5 text-[11px]">{row.tags.join(', ') || '—'}</td>
                     <td className="px-2 py-1.5 text-[11px]">
-                      {row.duplicateOf ? <span className="text-warning">{t('lapi.dupOf', { label: row.duplicateOf.label })}</span> : <span className="text-success">{t('lapi.rowNew')}</span>}
+                      {row.duplicateOf ? (
+                        <span className="text-warning">{t('lapi.dupOf', { label: row.duplicateOf.label })}</span>
+                      ) : row.sameLabelAs ? (
+                        <span className="text-danger" title={t('lapi.sameLabelHint')}>
+                          {t('lapi.sameLabelAs', { label: row.sameLabelAs.label, hostname: row.sameLabelAs.hostname })}
+                        </span>
+                      ) : (
+                        <span className="text-success">{t('lapi.rowNew')}</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -212,6 +235,12 @@ export function ProposalReview({ id, onClose, onDone }: { id: string; onClose: (
                   ))}
                 </Select>
                 <span className="text-subtle mt-1.5 block text-[11px] leading-snug">{t('lapi.authHint')}</span>
+                {(detail.passwords ?? 0) > 0 && (
+                  <span className="text-muted mt-1.5 flex items-start gap-1.5 text-[11px] leading-snug" title={t('lapi.usePluginPasswordsHint')}>
+                    <input type="checkbox" className="accent-accent mt-0.5" checked={usePluginPasswords} onChange={(e) => setUsePluginPasswords(e.target.checked)} />
+                    {t('lapi.usePluginPasswords', { n: detail.passwords ?? 0 })}
+                  </span>
+                )}
               </label>
               <label className="block">
                 <span className="text-muted mb-1 block text-[11px] font-medium tracking-wide uppercase">{t('lapi.optJump')}</span>

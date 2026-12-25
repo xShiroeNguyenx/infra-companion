@@ -83,6 +83,44 @@ interface InfraHost {
   tags: string[]
 }
 
+/** One host a plugin proposes to add. Never a password, key or token: the user picks how to sign in when reviewing. */
+interface InfraHostProposalInput {
+  /** Name shown in the app (≤ 120 characters). Defaults to the hostname. */
+  label?: string
+  hostname: string
+  /** Default 22 for ssh, 23 telnet, 5900 vnc, 3389 rdp. */
+  port?: number
+  username?: string | null
+  /** Default "ssh". */
+  protocol?: 'ssh' | 'telnet' | 'vnc' | 'rdp'
+  tags?: string[]
+  /** Name of an existing group; matched by name when the user reviews. */
+  group?: string | null
+  /**
+   * Optional password for this host (1–256 bytes, no control characters). The SDK encrypts it in your
+   * page with the app's public key before it leaves, so the app's UI and logs only ever see ciphertext;
+   * the app stores it in its encrypted vault once the user accepts. There is no way to read it back.
+   */
+  password?: string
+}
+
+/** A proposal waiting in (or decided in) the app's review queue. Times are epoch milliseconds. */
+interface InfraHostProposal {
+  id: string
+  kind: 'add' | 'remove'
+  status: 'pending' | 'accepted' | 'rejected' | 'expired'
+  total: number
+  createdAt: number
+  expiresAt: number
+  decidedAt: number | null
+  /** kind "add": hosts the user added. */
+  added: Array<{ id: string; label: string }>
+  /** kind "remove": hosts the user removed. */
+  removed: Array<{ id: string; label: string }>
+  /** Rows the user left out. */
+  skipped: number
+}
+
 interface InfraJobOptions {
   /** 1 000 – 900 000 ms. Default 120 000. */
   timeoutMs?: number
@@ -169,7 +207,7 @@ interface InfraClient {
     /** A palette command from manifest contributes.commands was run. Pass "*" for every command. */
     on(commandId: string, handler: (commandId: string) => void): () => void
   }
-  /** Permission `hosts.exec`. */
+  /** list / pick / exec / runScript / cancel: permission `hosts.exec`. propose* / proposal / owned: permission `hosts.propose`. */
   hosts: {
     /** Hosts the user has chosen for this plugin. */
     list(): Promise<InfraHost[]>
@@ -184,6 +222,23 @@ interface InfraClient {
     /** Runs a script declared in manifest contributes.scripts. The user saw its source when they allowed the plugin. */
     runScript(hostId: string, scriptId: string, options?: InfraRunScriptOptions): Promise<InfraJobResult>
     cancel(jobId: string): Promise<null>
+    /**
+     * Queues hosts for the user to review in the app (1–500 per proposal). Nothing is added until the
+     * user accepts; new hosts are NOT granted to the plugin (use pick to run commands on them).
+     * A row may carry a \`password\` (encrypted in your page by the SDK); keys and tokens are never accepted.
+     * Rejects with \`invalid-params\` if a row is wrong, \`vault-locked\` when a row has a password and the vault is locked,
+     * \`rate-limited\` when 20 proposals are already waiting.
+     */
+    proposeAdd(hosts: InfraHostProposalInput[], options?: { note?: string | null }): Promise<InfraHostProposal>
+    /**
+     * Asks the user to remove hosts — only hosts this plugin added (see owned). Rejects with `denied`
+     * if any id is not one of them. Nothing is removed until the user accepts.
+     */
+    proposeRemove(hostIds: string[], options?: { note?: string | null }): Promise<InfraHostProposal>
+    /** Status of a proposal this plugin made. Rejects with `not-found` for any other id. */
+    proposal(id: string): Promise<InfraHostProposal>
+    /** Hosts this plugin added that the user has not removed. `vault-locked` while the vault is locked. */
+    owned(): Promise<Array<{ id: string; label: string }>>
   }
   /** Permission `ai`. Uses the AI provider the user configured (it may cost them money). */
   ai: {

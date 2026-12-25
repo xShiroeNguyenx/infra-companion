@@ -251,6 +251,30 @@ export function findProposalDuplicates(
   })
 }
 
+/**
+ * Host đã có CÙNG TÊN (không phân biệt hoa thường) nhưng KHÁC địa chỉ với từng dòng đề xuất. Đề xuất
+ * tên `app-01` trỏ sang máy lạ là cách lừa người dùng bấm kết nối rồi gửi mật khẩu đã lưu cho máy đó.
+ */
+export function findSameLabelConflicts(
+  rows: readonly Pick<HostProposalRow, 'label' | 'hostname' | 'port'>[],
+  existing: readonly ExistingHostRef[]
+): Array<{ id: string; label: string; hostname: string } | null> {
+  const byLabel = new Map<string, ExistingHostRef[]>()
+  for (const host of existing) {
+    const key = host.label.trim().toLowerCase()
+    const list = byLabel.get(key)
+    if (list) list.push(host)
+    else byLabel.set(key, [host])
+  }
+  return rows.map((row) => {
+    const same = byLabel.get(row.label.trim().toLowerCase()) ?? []
+    const other = same.find((host) => host.hostname.trim().toLowerCase() !== row.hostname.toLowerCase() || host.port !== row.port)
+    // Cùng tên VÀ có một host cùng địa chỉ thì là bản trùng bình thường (cột "trùng" đã báo)
+    if (!other || same.some((host) => host.hostname.trim().toLowerCase() === row.hostname.toLowerCase() && host.port === row.port)) return null
+    return { id: other.id, label: other.label, hostname: other.hostname }
+  })
+}
+
 /** Nhóm có sẵn trùng tên nhóm gợi ý (không phân biệt hoa thường, bỏ khoảng trắng hai đầu). */
 export function matchProposalGroups(
   rows: readonly Pick<HostProposalRow, 'group'>[],

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { McpApprovalReason } from '@infra/shared'
+import type { HostProposalRecord, HostProposalRow, McpApprovalReason } from '@infra/shared'
+import { pluginProposalView } from '../../localApi/proposals'
 import { isCompatibleWithApp, type PluginLang, type PluginManifestV2 } from './manifest'
 import { checkPluginCall, consentStatus, decideHostExec, grantHost, type PluginConsent } from './permissions'
 import { PLUGIN_RPC_VERSION, parsePluginMessage, validatePluginParams, type PluginNotifyKind, type PluginParamsMap, type PluginSaveFormat } from './rpc'
@@ -122,7 +123,27 @@ export interface PluginBrokerAdapters {
   log?(pluginId: string, line: string): void
   /** Một lượt chạy lệnh của plugin vừa bắt đầu (cho nhật ký Báo cáo hằng ngày). Không được ném. */
   onJobStart?(req: { pluginId: string; pluginName: string; hostId: string; command: string }): void
+  /**
+   * Quyền `hosts.propose`: đưa đề xuất vào CÙNG hàng chờ với API cho công cụ ngoài — người dùng duyệt
+   * trong tab API mới có hiệu lực. Host mới KHÔNG tự cấp cho plugin (muốn chạy lệnh vẫn phải pick).
+   * Thiếu adapter → `unavailable`.
+   */
+  proposeHosts?(req: { pluginId: string; pluginName: string; rows: HostProposalRow[]; note: string | null; sealed: Array<string | null> }): BrokerProposalResult | Promise<BrokerProposalResult>
+  /** Khoá công khai (RSA-OAEP) để SDK mã hoá mật khẩu gửi kèm ngay trong iframe; nhãn gắn với plugin. */
+  sealKey?(pluginId: string): Promise<{ keyId: string; publicKey: string; label: string }>
+  /** Chỉ host do CHÍNH plugin này thêm (qua đề xuất đã duyệt); một id không thuộc → từ chối cả lượt. */
+  proposeHostRemoval?(req: { pluginId: string; pluginName: string; hostIds: string[]; note: string | null }): BrokerProposalResult
+  /** Chỉ đề xuất do chính plugin này gửi. */
+  hostProposal?(pluginId: string, id: string): HostProposalRecord | null
+  /** Host do plugin này thêm mà người dùng chưa gỡ. */
+  ownedHosts?(pluginId: string): BrokerOwnedHostsResult
 }
+
+export type BrokerProposalResult =
+  | { ok: true; record: HostProposalRecord }
+  | { ok: false; code: 'too-many-pending' | 'vault-locked' | 'not-owned' }
+
+export type BrokerOwnedHostsResult = { ok: true; hosts: Array<{ id: string; label: string }> } | { ok: false; code: 'vault-locked' }
 
 export const EXEC_DEFAULT_TIMEOUT_MS = 120_000
 export const EXEC_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
@@ -289,6 +310,34 @@ export class PluginBroker {
         this.cancelJob(job)
         return null
       }
+      case 'hosts.proposeAdd': {
+        const q = params as PluginParamsMap['hosts.proposeAdd']
+        if (!a.proposeHosts) throw new PluginCallError('unavailable', 'Bản app này chưa nhận đề xuất host từ plugin')
+        if (q.sealed.some((s) => s !== null) && !a.sealKey) throw new PluginCallError('unavailable', 'Bản app này chưa nhận mật khẩu kèm theo')
+        return pluginProposalView(this.proposalResult(await a.proposeHosts({ pluginId: p.id, pluginName: p.name, rows: q.rows, note: q.note, sealed: q.sealed })))
+      }
+      case 'hosts.proposeRemove': {
+        const q = params as PluginParamsMap['hosts.proposeRemove']
+        if (!a.proposeHostRemoval) throw new PluginCallError('unavailable', 'Bản app này chưa nhận đề xuất gỡ host từ plugin')
+        return pluginProposalView(this.proposalResult(a.proposeHostRemoval({ pluginId: p.id, pluginName: p.name, hostIds: q.hostIds, note: q.note })))
+      }
+      case 'hosts.proposal': {
+        const { id } = params as PluginParamsMap['hosts.proposal']
+        const record = a.hostProposal?.(p.id, id) ?? null
+        if (!record) throw new PluginCallError('not-found', 'Không có đề xuất này của plugin')
+        return pluginProposalView(record)
+      }
+      case 'hosts.sealKey': {
+        if (!a.sealKey) throw new PluginCallError('unavailable', 'Bản app này chưa nhận mật khẩu kèm theo')
+        const key = await a.sealKey(p.id)
+        return { keyId: key.keyId, publicKey: key.publicKey, label: key.label }
+      }
+      case 'hosts.owned': {
+        if (!a.ownedHosts) throw new PluginCallError('unavailable', 'Bản app này chưa hỗ trợ hosts.owned')
+        const res = a.ownedHosts(p.id)
+        if (!res.ok) throw new PluginCallError('vault-locked', 'Vault đang khoá')
+        return res.hosts.map((h) => ({ id: h.id, label: h.label }))
+      }
       case 'ai.ask': {
         const q = params as PluginParamsMap['ai.ask']
         const res = await a.aiAsk({ pluginId: p.id, system: q.system, input: q.input, maxTokens: q.maxTokens })
@@ -344,6 +393,14 @@ export class PluginBroker {
   }
 
   // ── host ────────────────────────────────────────────────────────────────────
+
+  private proposalResult(res: BrokerProposalResult): HostProposalRecord {
+    if (res.ok) return res.record
+    if (res.code === 'too-many-pending') throw new PluginCallError('rate-limited', 'Plugin đã có quá nhiều đề xuất đang chờ người dùng duyệt')
+    if (res.code === 'vault-locked') throw new PluginCallError('vault-locked', 'Vault đang khoá')
+    // Không nói host có tồn tại hay không: plugin không được dò id host của người khác
+    throw new PluginCallError('denied', 'Chỉ đề xuất gỡ được host do chính plugin này thêm')
+  }
 
   private grantedHost(p: BrokerPluginInfo, hostId: string): BrokerHost {
     if (!p.consent?.hosts.includes(hostId)) throw new PluginCallError('host-not-granted', 'Người dùng chưa chọn host này cho plugin')

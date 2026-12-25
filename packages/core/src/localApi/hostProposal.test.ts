@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_API_LIMITS } from '@infra/shared'
-import { findProposalDuplicates, isSecretFieldName, matchProposalGroups, normalizeProposalHostname, parseHostProposal } from './hostProposal'
+import { findProposalDuplicates, findSameLabelConflicts, isSecretFieldName, matchProposalGroups, normalizeProposalHostname, parseHostProposal } from './hostProposal'
 
 describe('normalizeProposalHostname', () => {
   it('nhận IPv4, IPv6 (cả dạng bọc []), tên miền; hạ chữ thường', () => {
@@ -134,5 +134,32 @@ describe('matchProposalGroups', () => {
       { id: 'g2', name: 'production' }
     ]
     expect(matchProposalGroups([{ group: ' PRODUCTION ' }, { group: 'Staging' }, { group: null }], groups)).toEqual(['g1', null, null])
+  })
+})
+
+describe('API cho công cụ ngoài không nhận mật khẩu dưới dạng nào', () => {
+  it('password → secret_field, sealedPassword → field lạ', () => {
+    expect(parseHostProposal({ hosts: [{ hostname: 'app-01.example.com', password: 'x' }] })).toMatchObject({ ok: false, code: 'secret_field' })
+    expect(parseHostProposal({ hosts: [{ hostname: 'app-01.example.com', sealedPassword: 'k.A' }] })).toMatchObject({ ok: false, code: 'invalid_request' })
+  })
+})
+
+describe('findSameLabelConflicts', () => {
+  const existing = [
+    { id: 'h1', label: 'app-01', hostname: '203.0.113.10', port: 22, username: 'deploy' },
+    { id: 'h2', label: 'web-01', hostname: 'web-01.example.net', port: 22, username: null }
+  ]
+  it('cùng tên khác địa chỉ / cổng → cảnh báo; cùng tên cùng địa chỉ hay tên mới → không', () => {
+    expect(
+      findSameLabelConflicts(
+        [
+          { label: 'APP-01', hostname: '203.0.113.11', port: 22 },
+          { label: 'app-01', hostname: '203.0.113.10', port: 22 },
+          { label: 'web-01', hostname: 'web-01.example.net', port: 2222 },
+          { label: 'app-09', hostname: '203.0.113.10', port: 22 }
+        ],
+        existing
+      )
+    ).toEqual([{ id: 'h1', label: 'app-01', hostname: '203.0.113.10' }, null, { id: 'h2', label: 'web-01', hostname: 'web-01.example.net' }, null])
   })
 })

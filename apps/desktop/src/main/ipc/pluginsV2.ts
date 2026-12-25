@@ -7,6 +7,10 @@ import {
   AiService,
   PluginBroker,
   PluginCallError,
+  createSealKeyPair,
+  openSealedPassword,
+  sealLabel,
+  type SealKeyPair,
   applyConsent,
   appMayLoadPluginFile,
   brokerPluginsFrom,
@@ -67,6 +71,7 @@ import { askRenderer } from './prompts'
 import type { TerminalBridge } from './terminal'
 import { getVault, onVaultLocked, onVaultUnlocked, touchActivity } from './vault'
 import { recordDailyActivity } from './dailyReport'
+import { getPluginProposalHooks } from './localApi'
 
 /**
  * Plugin v2 ở main (docs/PLUGIN-V2.md): quét thư mục plugins, giữ `state-v2.json`, phục vụ scheme
@@ -279,9 +284,52 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
     return win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents : null
   }
 
+  let sealPair: Promise<SealKeyPair> | null = null
+  const sealKeyPair = (): Promise<SealKeyPair> =>
+    (sealPair ??= createSealKeyPair().catch((error: unknown) => {
+      sealPair = null
+      throw error
+    }))
+
   const adapters: PluginBrokerAdapters = {
     appVersion: app.getVersion(),
     onJobStart: ({ pluginName, hostId, command }) => recordDailyActivity('plugin', { hostIds: [hostId], detail: pluginName, command }),
+    // Hàng chờ đề xuất host nằm ở localApi.ts — chưa đăng ký thì báo `unavailable`, không giả vờ thành công
+    // Khoá công khai cho SDK mã hoá mật khẩu ngay trong iframe: sinh lúc cần, chỉ trong bộ nhớ lần chạy này
+    sealKey: async (pluginId) => {
+      const pair = await sealKeyPair()
+      return { keyId: pair.keyId, publicKey: pair.publicKey, label: sealLabel(pluginId, pair.keyId) }
+    },
+    proposeHosts: async ({ pluginId, pluginName, rows, note, sealed }) => {
+      const hooks = getPluginProposalHooks()
+      if (!hooks) throw new PluginCallError('unavailable', 'Hàng chờ đề xuất host chưa sẵn sàng')
+      let passwords: Array<string | null> = rows.map(() => null)
+      if (sealed.some((s) => s !== null)) {
+        if (!sealPair) throw new PluginCallError('invalid-params', 'Mật khẩu không được mã hoá bằng khoá của lần chạy này — gửi lại đề xuất')
+        const pair = await sealPair
+        // Lời lỗi chỉ nêu dòng nào, không bao giờ chép bản mã hay giá trị (broker ghi lời lỗi vào log)
+        passwords = sealed.map((s, index) => {
+          if (s === null) return null
+          const opened = openSealedPassword(pair, pluginId, s)
+          if (!opened.ok) {
+            throw new PluginCallError('invalid-params', opened.reason === 'stale-key' ? `hosts[${index}]: khoá mã hoá đã đổi (app vừa khởi động lại) — gửi lại đề xuất` : `hosts[${index}]: không giải được mật khẩu kèm theo`)
+          }
+          return opened.password
+        })
+      }
+      return hooks.proposeHosts({ pluginId, pluginName, rows, note, passwords })
+    },
+    proposeHostRemoval: (req) => {
+      const hooks = getPluginProposalHooks()
+      if (!hooks) throw new PluginCallError('unavailable', 'Hàng chờ đề xuất host chưa sẵn sàng')
+      return hooks.proposeHostRemoval(req)
+    },
+    hostProposal: (pluginId, id) => getPluginProposalHooks()?.hostProposal(pluginId, id) ?? null,
+    ownedHosts: (pluginId) => {
+      const hooks = getPluginProposalHooks()
+      if (!hooks) throw new PluginCallError('unavailable', 'Hàng chờ đề xuất host chưa sẵn sàng')
+      return hooks.ownedHosts(pluginId)
+    },
     locale: () => uiLanguage(),
     listHosts,
     pickHost: async (req) => {

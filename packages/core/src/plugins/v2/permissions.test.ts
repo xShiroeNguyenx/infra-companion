@@ -119,3 +119,14 @@ describe('decideHostExec', () => {
     expect(decideHostExec('rm -rf /tmp/x', 'app-01', consent())).toMatchObject({ action: 'deny', code: 'blocked' })
   })
 })
+
+describe('hosts.propose', () => {
+  test('mọi method đề xuất host cần quyền hosts.propose, hosts.exec không thay được', () => {
+    const c = consent({ permissions: ['hosts.propose'] })
+    for (const m of ['hosts.proposeAdd', 'hosts.proposeRemove', 'hosts.proposal', 'hosts.owned']) {
+      expect(METHOD_PERMISSION[m as keyof typeof METHOD_PERMISSION]).toBe('hosts.propose')
+      expect(checkPluginCall(m, ['hosts.exec'], consent(), { state: 'ok' })).toEqual({ ok: false, code: 'not-declared' })
+      expect(checkPluginCall(m, ['hosts.propose'], c, { state: 'ok' })).toEqual({ ok: true })
+    }
+  })
+})

@@ -7,7 +7,7 @@
 export type PluginV2Category = 'monitoring' | 'tools' | 'utilities' | 'system' | 'other' | 'appearance'
 export const PLUGIN_V2_CATEGORIES: readonly PluginV2Category[] = ['monitoring', 'tools', 'utilities', 'system', 'other', 'appearance']
 
-export type PluginV2Permission = 'hosts.exec' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
+export type PluginV2Permission = 'hosts.exec' | 'hosts.propose' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
 export type PluginV2Lang = 'vi' | 'en' | 'ja'
 
 /** Theme gốc nằm dưới một theme plugin: mọi chỗ chỉ phân biệt sáng / tối vẫn đúng. */

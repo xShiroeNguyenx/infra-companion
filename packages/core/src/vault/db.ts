@@ -522,6 +522,20 @@ const MIGRATIONS: string[] = [
     created_at     INTEGER NOT NULL,
     updated_at     INTEGER NOT NULL
   );
+  `,
+  // v30 — Nguồn gốc host thêm từ đề xuất (token API / plugin). Plugin chỉ được đề xuất GỠ host có
+  // nguồn là chính nó, nên phải nhớ ai đã thêm. Host bị xoá thì dòng nguồn mất theo (CASCADE): không
+  // còn host thì nguồn không còn ý nghĩa. Bảng riêng thay vì cột mới của `hosts`: không đụng tới
+  // đường lưu / đồng bộ host, và người dùng tự thêm host thì không có dòng nào.
+  `
+  CREATE TABLE host_origins (
+    host_id    TEXT PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('api','plugin')),
+    ref        TEXT NOT NULL,
+    ref_name   TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_host_origins_ref ON host_origins(kind, ref);
   `
 ]
 

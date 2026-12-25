@@ -15,6 +15,11 @@ export const PLUGIN_METHODS = [
   'hosts.exec',
   'hosts.runScript',
   'hosts.cancel',
+  'hosts.proposeAdd',
+  'hosts.proposeRemove',
+  'hosts.proposal',
+  'hosts.owned',
+  'hosts.sealKey',
   'ai.ask',
   'ai.openChat',
   'storage.get',
@@ -39,6 +44,14 @@ export const METHOD_PERMISSION: Record<PluginMethod, PluginPermission | null> = 
   'hosts.exec': 'hosts.exec',
   'hosts.runScript': 'hosts.exec',
   'hosts.cancel': 'hosts.exec',
+  // Thêm / gỡ host chỉ là ĐỀ XUẤT: người dùng duyệt trong app mới có hiệu lực, và chỉ gỡ được host
+  // do chính plugin thêm. Không chạm credential: cách xác thực do người dùng chọn lúc duyệt.
+  'hosts.proposeAdd': 'hosts.propose',
+  'hosts.proposeRemove': 'hosts.propose',
+  'hosts.proposal': 'hosts.propose',
+  'hosts.owned': 'hosts.propose',
+  // Khoá công khai để SDK mã hoá mật khẩu gửi kèm ngay trong iframe — chỉ có chiều vào
+  'hosts.sealKey': 'hosts.propose',
   'ai.ask': 'ai',
   'ai.openChat': 'ai',
   'storage.get': null,

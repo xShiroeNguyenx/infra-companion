@@ -10,6 +10,7 @@ import { PluginIcon } from './PluginIcon'
 
 export const PERMISSION_META: Record<PluginV2Permission, { icon: string; label: I18nKey; desc: I18nKey }> = {
   'hosts.exec': { icon: '🖥️', label: 'pv2.perm.hostsExec', desc: 'pv2.permDesc.hostsExec' },
+  'hosts.propose': { icon: '📋', label: 'pv2.perm.hostsPropose', desc: 'pv2.permDesc.hostsPropose' },
   ai: { icon: '✨', label: 'pv2.perm.ai', desc: 'pv2.permDesc.ai' },
   'terminal.read': { icon: '👁️', label: 'pv2.perm.terminalRead', desc: 'pv2.permDesc.terminalRead' },
   'terminal.insert': { icon: '⌨️', label: 'pv2.perm.terminalInsert', desc: 'pv2.permDesc.terminalInsert' },

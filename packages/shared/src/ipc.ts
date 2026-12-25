@@ -684,6 +684,7 @@ export const IPC = {
   LOCAL_API_PROPOSAL_DETAIL: 'local-api:proposal-detail',
   LOCAL_API_ACCEPT_PROPOSAL: 'local-api:accept-proposal',
   LOCAL_API_REJECT_PROPOSAL: 'local-api:reject-proposal',
+  LOCAL_API_ACCEPT_REMOVAL: 'local-api:accept-removal',
   LOCAL_API_ACTIVITY: 'local-api:activity',
   LOCAL_API_CLEAR_ACTIVITY: 'local-api:clear-activity',
   LOCAL_API_STATE_EVENT: 'local-api:state-event',

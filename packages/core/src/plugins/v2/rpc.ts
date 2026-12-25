@@ -1,4 +1,7 @@
+import { LOCAL_API_LIMITS, type HostProposalRow } from '@infra/shared'
+import { parseHostProposal } from '../../localApi/hostProposal'
 import { isPluginMethod, type PluginMethod } from './permissions'
+import { SEALED_PASSWORD_RE } from './sealedSecret'
 
 /**
  * Message giữa iframe plugin và app. Mọi thứ từ iframe là dữ liệu KHÔNG tin cậy: kiểm hình dạng
@@ -18,6 +21,12 @@ export interface PluginParamsMap {
   'hosts.exec': { hostId: string; command: string; timeoutMs: number | null }
   'hosts.runScript': { hostId: string; scriptId: string; vars: Record<string, string>; positional: string[]; timeoutMs: number | null }
   'hosts.cancel': { jobId: string }
+  /** `sealed[i]`: mật khẩu dòng i đã mã hoá trong iframe (RSA-OAEP), null = không gửi kèm. */
+  'hosts.proposeAdd': { rows: HostProposalRow[]; note: string | null; sealed: Array<string | null> }
+  'hosts.proposeRemove': { hostIds: string[]; note: string | null }
+  'hosts.proposal': { id: string }
+  'hosts.owned': Record<string, never>
+  'hosts.sealKey': Record<string, never>
   'ai.ask': { system: string; input: string; maxTokens: number | null }
   'ai.openChat': { title: string; brief: string; question: string | null; hostIds: string[] }
   'storage.get': { key: string }
@@ -43,6 +52,9 @@ const HOST_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const SCRIPT_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const STORAGE_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/
 const NUL_RE = /\u0000/
+const PROPOSAL_ID_RE = /^p_[A-Za-z0-9_-]{1,64}$/
+/** Số host tối đa một lần đề xuất gỡ. */
+export const PROPOSE_REMOVE_MAX = 100
 
 export const EXEC_TIMEOUT_MIN_MS = 1_000
 /** Trần 15 phút — bằng trần một phần của tính năng quét log có sẵn. */
@@ -166,6 +178,8 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
   switch (method) {
     case 'app.info':
     case 'hosts.list':
+    case 'hosts.owned':
+    case 'hosts.sealKey':
     case 'terminal.subscribe':
     case 'terminal.unsubscribe':
       return {}
@@ -184,6 +198,44 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
       }
     case 'hosts.cancel':
       return { jobId: matching(p, 'jobId', CALL_ID_RE)! }
+    case 'hosts.proposeAdd': {
+      // Mật khẩu chỉ được đi dưới dạng đã niêm phong (`sealedPassword`, SDK mã hoá trong iframe). Tách
+      // nó ra khỏi dòng rồi mới qua cùng bộ kiểm với API: `password` chữ thường hay field bí mật khác
+      // vẫn bị từ chối. Lời lỗi chỉ nêu vị trí, không bao giờ chép giá trị.
+      const sealed: Array<string | null> = []
+      const hosts = Array.isArray(p.hosts)
+        ? p.hosts.map((raw, index) => {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !('sealedPassword' in raw)) {
+              sealed.push(null)
+              return raw
+            }
+            const { sealedPassword, ...rest } = raw as Record<string, unknown>
+            if (sealedPassword === null || sealedPassword === undefined) sealed.push(null)
+            else if (typeof sealedPassword === 'string' && SEALED_PASSWORD_RE.test(sealedPassword)) sealed.push(sealedPassword)
+            else throw new Bad(`hosts[${index}].sealedPassword không phải bản mã của SDK (dùng infra.hosts.proposeAdd với field password)`)
+            return rest
+          })
+        : p.hosts
+      const parsed = parseHostProposal({ note: p.note ?? undefined, hosts })
+      if (!parsed.ok) {
+        const first = parsed.issues[0]
+        const where = first ? `${first.row !== null ? `hosts[${first.row}]` : 'params'}${first.field ? `.${first.field}` : ''}: ${first.problem}` : parsed.message
+        throw new Bad(
+          parsed.code === 'secret_field'
+            ? `Không gửi mật khẩu / key / token dạng chữ thường (${where}). Mật khẩu: để SDK mã hoá (field password của infra.hosts.proposeAdd); key / token: không nhận`
+            : `Danh sách host không hợp lệ (${where})`
+        )
+      }
+      // Mọi lỗi đã làm hỏng cả lượt ở trên → còn tới đây thì rows khớp 1-1 với hosts gửi lên
+      return { rows: parsed.rows, note: parsed.note, sealed: sealed.length === parsed.rows.length ? sealed : parsed.rows.map(() => null) }
+    }
+    case 'hosts.proposeRemove': {
+      const hostIds = [...new Set(stringArray(p.hostIds, 'hostIds', PROPOSE_REMOVE_MAX, HOST_ID_RE))]
+      if (hostIds.length === 0) throw new Bad('hostIds không được rỗng')
+      return { hostIds, note: str(p, 'note', LOCAL_API_LIMITS.noteMax, { optional: true }) }
+    }
+    case 'hosts.proposal':
+      return { id: matching(p, 'id', PROPOSAL_ID_RE)! }
     case 'ai.ask': {
       const maxTokens = p.maxTokens
       if (maxTokens !== undefined && maxTokens !== null && (typeof maxTokens !== 'number' || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 16384)) {

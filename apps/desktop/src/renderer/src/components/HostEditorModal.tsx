@@ -455,6 +455,12 @@ export function HostEditorModal({
               <span className="min-w-0 truncate">{s.label}</span>
             </button>
           ))}
+          {/* Nguồn của host: host do plugin thêm thì plugin đó được đề xuất gỡ — người dùng nên biết */}
+          {isEdit && !duplicate && host?.origin && (
+            <span className="text-subtle mt-auto px-1 text-[11px] leading-snug">
+              {t(host.origin.kind === 'plugin' ? 'host.originPlugin' : 'host.originApi', { name: host.origin.name })}
+            </span>
+          )}
         </nav>
 
         {/* Nội dung */}

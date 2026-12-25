@@ -4,6 +4,7 @@ import { runInNewContext, runInThisContext } from 'node:vm'
 import { describe, expect, test, vi } from 'vitest'
 import { PLUGIN_METHODS, type PluginMethod } from './permissions'
 import { validatePluginParams } from './rpc'
+import { createSealKeyPair, openSealedPassword, sealLabel } from './sealedSecret'
 
 /**
  * SDK cho người viết plugin (`packages/plugin-sdk/infra-plugin.js`) là JS thuần chạy trong iframe
@@ -125,6 +126,12 @@ describe('SDK — khớp giao thức của core', () => {
     'hosts.exec': ['hosts.exec', ['h1', 'uptime', { timeoutMs: 5000 }]],
     'hosts.runScript': ['hosts.runScript', ['h1', 'du-top', { vars: { depth: '2' }, args: ['/var'] }]],
     'hosts.cancel': ['hosts.cancel', ['job-1']],
+    'hosts.proposeAdd': ['hosts.proposeAdd', [[{ hostname: 'app-01.example.com' }], { note: 'from inventory' }]],
+    'hosts.proposeRemove': ['hosts.proposeRemove', [['h1', 'h2']]],
+    'hosts.proposal': ['hosts.proposal', ['p_abc123']],
+    'hosts.owned': ['hosts.owned', []],
+    // Có mật khẩu → SDK xin khoá trước (mã hoá trong trang), rồi mới gửi proposeAdd
+    'hosts.sealKey': ['hosts.proposeAdd', [[{ hostname: 'app-01.example.com', password: 'secret' }]]],
     'ai.ask': ['ai.ask', [{ system: 's', input: 'i' }]],
     'ai.openChat': ['ai.openChat', [{ title: 't', brief: 'b' }]],
     'storage.get': ['storage.get', ['k']],
@@ -476,5 +483,42 @@ describe('SDK — form trong sandbox', () => {
     t.off()
     expect(t.count()).toBe(0)
     expect(() => loadSdk().installFormShim(null)()).not.toThrow()
+  })
+})
+
+describe('SDK — mật khẩu gửi kèm đề xuất host', () => {
+  test('mã hoá trong trang: không message nào mang mật khẩu chữ thường, main giải lại đúng', async () => {
+    const pair = await createSealKeyPair()
+    const h = harness()
+    const done = helper(h.client, 'hosts.proposeAdd')([{ hostname: 'app-01.example.com', password: 'very-secret-pass' }, { hostname: 'app-02.example.com' }], { note: 'n' })
+    const keyCall = h.posted.find((m) => m.method === 'hosts.sealKey')!
+    expect(keyCall).toBeDefined()
+    h.reply(keyCall.id, { keyId: pair.keyId, publicKey: pair.publicKey, label: sealLabel('inventory', pair.keyId) })
+    let add: (typeof h.posted)[number] | undefined
+    for (let i = 0; i < 50 && !add; i++) {
+      await tick()
+      add = h.posted.find((m) => m.method === 'hosts.proposeAdd')
+    }
+    expect(add).toBeDefined()
+    expect(JSON.stringify(h.posted)).not.toContain('very-secret-pass')
+    const rows = add!.params.hosts as Array<Record<string, unknown>>
+    expect(rows[0]).not.toHaveProperty('password')
+    expect(rows[1]).toEqual({ hostname: 'app-02.example.com' })
+    const checked = validatePluginParams('hosts.proposeAdd', add!.params)
+    expect(checked).toMatchObject({ ok: true, value: { sealed: [expect.any(String), null] } })
+    const sealed = (checked as { value: { sealed: string[] } }).value.sealed[0]!
+    expect(openSealedPassword(pair, 'inventory', sealed)).toEqual({ ok: true, password: 'very-secret-pass' })
+    h.reply(add!.id, { id: 'p_1' })
+    await expect(done).resolves.toEqual({ id: 'p_1' })
+  })
+
+  test('mật khẩu sai kiểu / quá dài → từ chối trong trang, không gửi gì', async () => {
+    const pair = await createSealKeyPair()
+    const h = harness()
+    const done = helper(h.client, 'hosts.proposeAdd')([{ hostname: 'app-01.example.com', password: 'x'.repeat(300) }])
+    const keyCall = h.posted.find((m) => m.method === 'hosts.sealKey')!
+    h.reply(keyCall.id, { keyId: pair.keyId, publicKey: pair.publicKey, label: sealLabel('inventory', pair.keyId) })
+    await expect(done).rejects.toMatchObject({ code: 'invalid-params' })
+    expect(h.posted.some((m) => m.method === 'hosts.proposeAdd')).toBe(false)
   })
 })

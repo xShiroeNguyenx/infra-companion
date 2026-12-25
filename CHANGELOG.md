@@ -5,6 +5,19 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.19.0] — 2026-12-25
+
+### Added
+
+- **Plugins can propose adding hosts, and propose removing the hosts they added.** A plugin with the new `hosts.propose` permission sends a list of hosts to the same review queue as the API for external tools (the **API** tab). Nothing changes until you accept it there.
+  - **Adding** works like an API proposal: you tick the rows, pick the group, how to sign in and the jump host. Keys and tokens are never accepted; a password only as described below. New hosts are not granted to the plugin, so to run commands on them it still has to ask with the host picker.
+  - **Removing** only covers hosts that came from that plugin's accepted proposals. Hosts you added yourself or through an API token are out of its reach. The review lists what goes with each host (its tunnels, replication pairs that use it, hosts that use it as a jump host) and asks you to confirm. Ownership is checked again when you click, so a host you deleted and added back by hand is not removed.
+  - **A plugin may send a password with a host, one way only.** The SDK encrypts it inside the plugin page with a key the app makes for each run, so the app window and its logs only ever see ciphertext. The app re-encrypts it with the vault key at once; until you review, only that ciphertext waits in the queue, and it is deleted when the proposal is accepted, rejected or expires. The review shows which rows came with a password, and **Use the passwords the plugin sent** can be unticked. No plugin call returns a password, and a plugin cannot read the password of any host. A row with a password needs the vault unlocked. Keys and tokens are never accepted, and the API for external tools still refuses passwords in any form.
+  - Each plugin can have at most 20 proposals waiting, and a proposal expires after 7 days, the same as an API token.
+  - SDK 2.1.0: `infra.hosts.proposeAdd` (with an optional `password` per host), `proposeRemove`, `proposal` and `owned`, documented in the plugin SDK README and the **Plugin SDK** tab.
+- **Same name, different address.** When a proposal (from a plugin or an API token) has a host with the same name as one you already have but a different address or port, the review flags it in red and leaves it unticked. A look-alike entry could otherwise make you connect to the wrong machine and type your password there.
+- **Where a host came from.** The host editor shows when a host was added from a plugin's or an API token's proposal.
+
 ## [0.18.0] — 2026-12-24
 
 ### Added

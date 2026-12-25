@@ -389,3 +389,97 @@ describe('PluginBroker — clipboard, terminal, kho, AI', () => {
     expect(await call('files.save', { suggestedName: 'r', format: 'md', content: '# x' })).toMatchObject({ ok: true, value: { saved: false, canceled: true } })
   })
 })
+
+describe('PluginBroker — đề xuất host', () => {
+  const proposalPlugin = () =>
+    plugin({ manifest: manifest({ permissions: ['hosts.propose'], contributes: { tabs: [{ id: 'main', title: 'Inv', entry: 'index.html' }] } }), scriptDigests: {}, consent: consent({ permissions: ['hosts.propose'], scripts: {}, hosts: [] }) })
+  const record = (over: Record<string, unknown> = {}) => ({
+    id: 'p_1',
+    tokenId: 'plugin:disk-report',
+    tokenName: 'Disk report',
+    source: null,
+    note: null,
+    createdAt: 1,
+    expiresAt: 2,
+    status: 'pending' as const,
+    decidedAt: null,
+    rows: [{ label: 'app-01', hostname: '203.0.113.10', port: 22, username: null, protocol: 'ssh' as const, tags: [], group: null }],
+    added: [],
+    skipped: 0,
+    origin: 'plugin' as const,
+    ...over
+  })
+
+  test('proposeAdd chuyển dòng đã kiểm cho adapter, trả trạng thái không có địa chỉ, không cấp host', async () => {
+    const seen: unknown[] = []
+    const { broker, call, persisted } = setup({
+      proposeHosts: (req) => {
+        seen.push(req)
+        return { ok: true, record: record() }
+      }
+    })
+    broker.setPlugins([proposalPlugin()])
+    const res = await call('hosts.proposeAdd', { hosts: [{ hostname: '203.0.113.10', label: 'app-01' }], note: 'n' })
+    expect(res).toMatchObject({ ok: true, value: { id: 'p_1', kind: 'add', status: 'pending', total: 1 } })
+    expect(JSON.stringify(res)).not.toContain('203.0.113.10')
+    expect(seen).toEqual([{ pluginId: 'disk-report', pluginName: 'Disk report', note: 'n', rows: [expect.objectContaining({ hostname: '203.0.113.10' })], sealed: [null] }])
+    expect(persisted).toEqual([])
+  })
+
+  test('lỗi của hàng chờ thành mã cho plugin', async () => {
+    const { broker, call } = setup({
+      proposeHosts: () => ({ ok: false, code: 'too-many-pending' }),
+      proposeHostRemoval: () => ({ ok: false, code: 'not-owned' })
+    })
+    broker.setPlugins([proposalPlugin()])
+    expect(await call('hosts.proposeAdd', { hosts: [{ hostname: '203.0.113.10' }] })).toMatchObject({ error: { code: 'rate-limited' } })
+    expect(await call('hosts.proposeRemove', { hostIds: ['app-01'] })).toMatchObject({ error: { code: 'denied' } })
+  })
+
+  test('thiếu quyền hosts.propose → not-declared, adapter không bị gọi', async () => {
+    let called = false
+    const { call } = setup({ proposeHosts: () => ((called = true), { ok: true, record: record() }) })
+    expect(await call('hosts.proposeAdd', { hosts: [{ hostname: '203.0.113.10' }] })).toMatchObject({ error: { code: 'not-declared' } })
+    expect(called).toBe(false)
+  })
+
+  test('proposal / owned chỉ của plugin này; bản app thiếu adapter → unavailable', async () => {
+    const { broker, call } = setup({
+      hostProposal: (pluginId, id) => (pluginId === 'disk-report' && id === 'p_1' ? record({ kind: 'remove', hostIds: ['h1'], removed: [] }) : null),
+      ownedHosts: () => ({ ok: true, hosts: [{ id: 'h1', label: 'app-01' }] })
+    })
+    broker.setPlugins([proposalPlugin()])
+    expect(await call('hosts.proposal', { id: 'p_1' })).toMatchObject({ ok: true, value: { kind: 'remove' } })
+    expect(await call('hosts.proposal', { id: 'p_2' })).toMatchObject({ error: { code: 'not-found' } })
+    expect(await call('hosts.owned')).toMatchObject({ ok: true, value: [{ id: 'h1', label: 'app-01' }] })
+    expect(await call('hosts.proposeRemove', { hostIds: ['h1'] })).toMatchObject({ error: { code: 'unavailable' } })
+  })
+})
+
+describe('PluginBroker — mật khẩu gửi kèm', () => {
+  const proposalPlugin = () =>
+    plugin({ manifest: manifest({ permissions: ['hosts.propose'], contributes: { tabs: [{ id: 'main', title: 'Inv', entry: 'index.html' }] } }), scriptDigests: {}, consent: consent({ permissions: ['hosts.propose'], scripts: {}, hosts: [] }) })
+  const sealed = 'k'.repeat(16) + '.' + 'A'.repeat(512)
+
+  test('sealKey trả khoá công khai + nhãn; proposeAdd chuyển bản mã cho adapter, không có chữ thường', async () => {
+    const seen: Array<{ sealed: Array<string | null> }> = []
+    const { broker, call } = setup({
+      sealKey: async (pluginId) => ({ keyId: 'kid', publicKey: 'PUB', label: `label:${pluginId}` }),
+      proposeHosts: async (req) => {
+        seen.push(req)
+        return { ok: true, record: { id: 'p_1', tokenId: 'plugin:disk-report', tokenName: 'Disk report', source: null, note: null, createdAt: 1, expiresAt: 2, status: 'pending', decidedAt: null, rows: [], added: [], skipped: 0 } }
+      }
+    })
+    broker.setPlugins([proposalPlugin()])
+    expect(await call('hosts.sealKey')).toMatchObject({ ok: true, value: { keyId: 'kid', publicKey: 'PUB', label: 'label:disk-report' } })
+    expect(await call('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', sealedPassword: sealed }] })).toMatchObject({ ok: true })
+    expect(seen[0]?.sealed).toEqual([sealed])
+  })
+
+  test('app thiếu sealKey → không nhận mật khẩu', async () => {
+    const { broker, call } = setup({ proposeHosts: () => ({ ok: false, code: 'vault-locked' }) })
+    broker.setPlugins([proposalPlugin()])
+    expect(await call('hosts.sealKey')).toMatchObject({ error: { code: 'unavailable' } })
+    expect(await call('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', sealedPassword: sealed }] })).toMatchObject({ error: { code: 'unavailable' } })
+  })
+})

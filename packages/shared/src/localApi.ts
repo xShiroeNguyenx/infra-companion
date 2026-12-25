@@ -135,7 +135,23 @@ export interface HostProposalRecord {
   added: Array<{ id: string; label: string }>
   /** Sau khi duyệt: số dòng người dùng bỏ qua. */
   skipped: number
+  /** Ai đề xuất: không có = token API (`tokenId` / `tokenName`); 'plugin' = plugin (`tokenId` là `plugin:<id>`). */
+  origin?: 'plugin'
+  /** Không có = đề xuất THÊM; 'remove' = đề xuất GỠ (chỉ plugin, chỉ host do chính nó thêm). */
+  kind?: 'remove'
+  /** Đề xuất gỡ: id host, cùng thứ tự với `rows` (rows là ảnh chụp tên / địa chỉ lúc đề xuất). */
+  hostIds?: string[]
+  /** Sau khi duyệt đề xuất gỡ: host đã gỡ. */
+  removed?: Array<{ id: string; label: string }>
+  /**
+   * Số dòng plugin gửi kèm mật khẩu (đã mã hoá, chỉ main giải được). Chỉ là con số: giá trị không bao
+   * giờ rời main, kể cả bản mã.
+   */
+  passwords?: number
 }
+
+/** Đề xuất của plugin dùng chung hàng chờ với token API; `tokenId` của nó có tiền tố này. */
+export const PLUGIN_PROPOSAL_PREFIX = 'plugin:'
 
 /** Dòng đề xuất kèm thông tin lúc duyệt — tính ở main khi vault đang mở. */
 export interface HostProposalReviewRow extends HostProposalRow {
@@ -144,6 +160,40 @@ export interface HostProposalReviewRow extends HostProposalRow {
   duplicateOf: { id: string; label: string } | null
   /** Nhóm có sẵn trùng tên `group`; null = không có / không khớp. */
   groupId: string | null
+  /**
+   * Host đã có CÙNG TÊN nhưng KHÁC địa chỉ — dấu hiệu đề xuất giả một máy quen để người dùng bấm kết
+   * nối rồi gửi mật khẩu sang máy lạ. Hộp duyệt cảnh báo và bỏ tick sẵn.
+   */
+  sameLabelAs?: { id: string; label: string; hostname: string } | null
+  /** Đề xuất gỡ: những gì mất theo nếu gỡ host này (tính lúc mở hộp duyệt). */
+  removal?: HostRemovalImpact
+  /** Plugin gửi kèm mật khẩu cho dòng này (chỉ cờ, không có giá trị). */
+  hasPassword?: boolean
+}
+
+/** Gỡ một host kéo theo gì. */
+export interface HostRemovalImpact {
+  /** Host còn tồn tại không (có thể đã bị người dùng xoá tay). */
+  exists: boolean
+  /** Còn đúng là do plugin này thêm không. */
+  owned: boolean
+  /** Tunnel của host (bị xoá theo). */
+  tunnels: number
+  /** Cặp replication dùng host này. */
+  replPairs: number
+  /** Host khác dùng host này làm jump host (sẽ không kết nối được). */
+  jumpFor: string[]
+}
+
+export interface HostRemovalAcceptInput {
+  id: string
+  /** Chỉ số các dòng được tick. */
+  rows: number[]
+}
+
+export interface HostRemovalAcceptResult {
+  removed: number
+  skipped: number
 }
 
 export interface HostProposalDetailDto extends Omit<HostProposalRecord, 'rows'> {
@@ -167,6 +217,8 @@ export interface HostProposalAcceptInput {
   useSuggestedGroups: boolean
   auth: HostProposalAuth
   jumpHostId: string | null
+  /** Dòng có mật khẩu plugin gửi kèm thì dùng mật khẩu đó (mặc định true). false = bỏ hết mật khẩu kèm theo. */
+  usePluginPasswords?: boolean
 }
 
 export interface HostProposalAcceptResult {

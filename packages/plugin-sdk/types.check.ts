@@ -32,6 +32,13 @@ async function typesCheck(): Promise<void> {
   const hosts: InfraHost[] = await infra.hosts.list()
   void hosts
 
+  const proposal: InfraHostProposal = await infra.hosts.proposeAdd([{ hostname: 'app-01.example.com', tags: ['production'] }], { note: 'from inventory' })
+  const later = await infra.hosts.proposal(proposal.id)
+  const kind: 'add' | 'remove' = later.kind
+  const mine = await infra.hosts.owned()
+  if (mine.length > 0) await infra.hosts.proposeRemove(mine.map((h) => h.id))
+  void kind
+
   const answer = await infra.ai.ask({ system: 'Be brief.', input: 'Explain load average.' })
   const text: string = answer.text
   void text

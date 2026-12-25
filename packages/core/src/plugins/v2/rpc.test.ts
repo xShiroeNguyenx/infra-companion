@@ -96,3 +96,40 @@ describe('sanitizeTerminalInsert', () => {
     expect(sanitizeTerminalInsert('echo\tổ đĩa')).toBe('echo ổ đĩa')
   })
 })
+
+describe('validatePluginParams — đề xuất host', () => {
+  test('proposeAdd chuẩn hoá dòng, từ chối field mang bí mật và field lạ', () => {
+    const ok = validatePluginParams('hosts.proposeAdd', { hosts: [{ hostname: 'App-01.Example.com', protocol: 'rdp' }], note: 'from inventory' })
+    expect(ok).toMatchObject({ ok: true, value: { note: 'from inventory', rows: [{ label: 'app-01.example.com', hostname: 'app-01.example.com', port: 3389, protocol: 'rdp' }] } })
+    expect(validatePluginParams('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', password: 'x' }] })).toMatchObject({ ok: false })
+    expect(validatePluginParams('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', color: 'red' }] })).toMatchObject({ ok: false })
+    expect(validatePluginParams('hosts.proposeAdd', { hosts: [] })).toMatchObject({ ok: false })
+  })
+
+  test('proposeRemove: id hợp lệ, bỏ trùng, không rỗng', () => {
+    expect(validatePluginParams('hosts.proposeRemove', { hostIds: ['h1', 'h1', 'h2'] })).toMatchObject({ ok: true, value: { hostIds: ['h1', 'h2'], note: null } })
+    expect(validatePluginParams('hosts.proposeRemove', { hostIds: [] })).toMatchObject({ ok: false })
+    expect(validatePluginParams('hosts.proposeRemove', { hostIds: ['../x'] })).toMatchObject({ ok: false })
+  })
+
+  test('proposal cần id dạng p_…', () => {
+    expect(validatePluginParams('hosts.proposal', { id: 'p_abc' })).toMatchObject({ ok: true, value: { id: 'p_abc' } })
+    expect(validatePluginParams('hosts.proposal', { id: 'token-1' })).toMatchObject({ ok: false })
+  })
+})
+
+describe('validatePluginParams — mật khẩu gửi kèm', () => {
+  const sealed = 'k'.repeat(16) + '.' + 'A'.repeat(512)
+  test('chỉ nhận bản mã; mật khẩu chữ thường bị từ chối và lời lỗi không chép giá trị', () => {
+    expect(validatePluginParams('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', sealedPassword: sealed }, { hostname: 'app-02.example.com' }] })).toMatchObject({
+      ok: true,
+      value: { sealed: [sealed, null], rows: [{ hostname: 'app-01.example.com' }, { hostname: 'app-02.example.com' }] }
+    })
+    const plain = validatePluginParams('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', password: 'plain-text-pass' }] })
+    expect(plain).toMatchObject({ ok: false })
+    expect(JSON.stringify(plain)).not.toContain('plain-text-pass')
+    const bad = validatePluginParams('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', sealedPassword: 'plain-text-pass' }] })
+    expect(bad).toMatchObject({ ok: false })
+    expect(JSON.stringify(bad)).not.toContain('plain-text-pass')
+  })
+})
