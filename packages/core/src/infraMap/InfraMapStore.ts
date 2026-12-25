@@ -127,8 +127,14 @@ function cleanStoredHost(hostId: string, raw: unknown): StoredHost | null {
   }
 }
 
-/** `traffic`: socket của đoạn `@@ti` (không có = không đo lưu lượng lần này). */
-export type ScanOutcome = { ok: true; scan: ConnScanDto; traffic?: ParsedTraffic | null } | { ok: false; error: string }
+/**
+ * `traffic`: socket của đoạn `@@ti` (không có = không đo lưu lượng lần này).
+ * `knownIps`: IP của các host trong vault — chỉ kết nối tới IP nội bộ hoặc IP này mới bị báo "mất"
+ * (xem `watchesLoss`); không có = chưa biết, theo dõi mọi IP.
+ */
+export type ScanOutcome =
+  | { ok: true; scan: ConnScanDto; traffic?: ParsedTraffic | null; knownIps?: ReadonlySet<string> }
+  | { ok: false; error: string }
 
 export class InfraMapStore {
   private hosts = new Map<string, StoredHost>()
@@ -220,7 +226,7 @@ export class InfraMapStore {
         scan.trafficWindowMs = t.windowMs
         scan.trafficState = t.state
       }
-      const updated = updateConnHistory(h.history, scan, hostId, now)
+      const updated = updateConnHistory(h.history, scan, hostId, now, { knownIps: outcome.knownIps })
       h.history = updated.history
       this.pendingEvents.push(...updated.events)
       h.ok = true

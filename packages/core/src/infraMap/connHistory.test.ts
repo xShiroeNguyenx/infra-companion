@@ -8,6 +8,7 @@ import {
   isStable,
   lostFromHistory,
   updateConnHistory,
+  watchesLoss,
   type ConnHistory
 } from './connHistory'
 
@@ -201,5 +202,68 @@ describe('cleanConnHistory', () => {
     })
     const bad = { ...old, recent: -1, recentN: 99, lostLog: ['x', 5] }
     expect(cleanConnHistory({ k: bad }).k).toMatchObject({ recent: 0, recentN: 0, lostLog: [5] })
+  })
+})
+
+describe('updateConnHistory — chỉ báo "mất" khi đầu kia có địa chỉ cố định', () => {
+  /** IP internet bất kỳ (dịch vụ ngoài, IP xoay vòng theo DNS). */
+  const EXT = conn('203.0.113.10', 443, 2)
+  /** Host người dùng đã thêm, có IP public. */
+  const OWN = conn('203.0.113.11', 3306, 2)
+  const KNOWN: ReadonlySet<string> = new Set(['203.0.113.11'])
+
+  function runWith(scans: ConnScanDto[], knownIps: ReadonlySet<string> | undefined, start: ConnHistory = {}, t0 = 0) {
+    let history = start
+    const events: ReturnType<typeof updateConnHistory>['events'] = []
+    let t = t0
+    for (const s of scans) {
+      t += MIN
+      const r = updateConnHistory(history, s, 'app-01', t, { knownIps })
+      history = r.history
+      events.push(...r.events)
+    }
+    return { history, events, t }
+  }
+  const lostThenGone = (c: ScanConn): ConnScanDto[] => [scan([c]), scan([c]), scan([c]), scan([]), scan([])]
+
+  it('watchesLoss: nội bộ, loopback, IP host đã thêm thì có; IP internet thì không; chưa biết tập IP thì theo dõi hết', () => {
+    expect(watchesLoss('10.20.30.43', KNOWN)).toBe(true)
+    expect(watchesLoss('127.0.0.1', KNOWN)).toBe(true)
+    expect(watchesLoss('::1', KNOWN)).toBe(true)
+    expect(watchesLoss('203.0.113.11', KNOWN)).toBe(true)
+    expect(watchesLoss('203.0.113.10', KNOWN)).toBe(false)
+    expect(watchesLoss('203.0.113.10', undefined)).toBe(true)
+  })
+
+  it('IP internet đổi theo DNS: IP cũ vắng không bị báo mất, nhưng vẫn được nhớ để vẽ sơ đồ', () => {
+    const r = runWith(lostThenGone(EXT), KNOWN)
+    expect(r.events).toEqual([])
+    expect(lostFromHistory(r.history)).toEqual([])
+    expect(r.history['out|203.0.113.10|443']).toMatchObject({ seen: 3, miss: 2, lostAt: null })
+  })
+
+  it('host đã thêm có IP public, và DB nội bộ: vẫn báo mất như cũ', () => {
+    expect(runWith(lostThenGone(OWN), KNOWN).events.map((e) => [e.kind, e.peerIp])).toEqual([['lost', '203.0.113.11']])
+    expect(runWith(lostThenGone(DB), KNOWN).events.map((e) => [e.kind, e.peerIp])).toEqual([['lost', '10.20.30.43']])
+  })
+
+  it('vault khoá (không có tập IP): giữ cách cũ, IP internet vẫn có thể báo mất', () => {
+    expect(runWith(lostThenGone(EXT), undefined).events.map((e) => e.kind)).toEqual(['lost'])
+  })
+
+  it('báo mất giả cũ tới IP internet được gỡ im lặng ở lần quét kế, không bắn "nối lại"', () => {
+    const old = runWith(lostThenGone(EXT), undefined)
+    expect(lostFromHistory(old.history)).toHaveLength(1)
+    const fixed = runWith([scan([EXT])], KNOWN, old.history, old.t)
+    expect(fixed.events).toEqual([])
+    expect(lostFromHistory(fixed.history)).toEqual([])
+    const stillGone = runWith([scan([])], KNOWN, old.history, old.t)
+    expect(stillGone.events).toEqual([])
+    expect(lostFromHistory(stillGone.history)).toEqual([])
+  })
+
+  it('SYN-SENT kéo dài tới IP internet vẫn báo (đầu kia không trả lời là lỗi thật)', () => {
+    const syn = conn('203.0.113.10', 443, 3, 'syn-sent')
+    expect(runWith([scan([syn]), scan([syn])], KNOWN).events.map((e) => e.kind)).toEqual(['syn'])
   })
 })

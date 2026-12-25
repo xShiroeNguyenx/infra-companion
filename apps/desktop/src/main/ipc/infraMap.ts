@@ -115,7 +115,7 @@ async function scanOneUnbounded(sender: WebContents | null, hostId: string): Pro
       // Output bị cắt có thể cắt giữa đoạn @@ti → mốc byte lần này không đủ, đừng tính socket mới từ nó
       traffic.truncated = true
     }
-    return getStore().record(hostId, { ok: true, scan, traffic })
+    return getStore().record(hostId, { ok: true, scan, traffic, knownIps: knownPeerIps() })
   } catch (error) {
     if (error instanceof NeedsDesktopError) {
       watchBlocked.set(hostId, Date.now() + WATCH_BLOCK_MS)
@@ -140,6 +140,20 @@ function inventoryIps(): Record<string, string[]> {
   } catch {
     return {}
   }
+}
+
+/**
+ * Mọi IP thuộc về host trong vault (IP host tự khai khi quét, inventory, hostname là IP). Kết nối ra
+ * chỉ bị báo "mất" khi đầu kia là IP nội bộ hoặc nằm trong tập này — IP internet xoay vòng theo DNS
+ * (Google, CDN) thì không (xem `watchesLoss`). Vault khoá → undefined = chưa biết, theo dõi như cũ.
+ */
+function knownPeerIps(): ReadonlySet<string> | undefined {
+  const vault = getVault()
+  if (vault.state() !== 'unlocked') return undefined
+  const { ownIps } = hostIpIndex(vault.listHosts(), getStore().list(), inventoryIps())
+  const all = new Set<string>()
+  for (const ips of ownIps.values()) for (const ip of ips) all.add(ip)
+  return all
 }
 
 /**

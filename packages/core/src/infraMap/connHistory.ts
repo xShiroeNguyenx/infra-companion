@@ -1,5 +1,5 @@
 import type { ConnScanDto, LostConnDto, MapScanEvent } from '@infra/shared'
-import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isPrivateIp } from '@infra/shared'
+import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isLoopbackIp, isPrivateIp } from '@infra/shared'
 
 /**
  * Lịch sử kết nối của MỘT host qua các lần quét sơ đồ — để phát hiện kết nối bị MẤT (docs/infra-map.md,
@@ -17,7 +17,11 @@ import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isPrivateIp } from '@infra/shar
  *  - phải vắng 2 lần quét LIÊN TIẾP (một lần vắng có thể là pool vừa đóng mở lại);
  *  - lần quét bị cắt (trần dòng) không tính là "vắng" — có thể dòng đó nằm ở phần bị cắt;
  *  - chống nảy: đã báo "mất" 2 lần trong 1 giờ thì các lần mất / nối lại tiếp theo của kết nối đó
- *    chỉ đổi trạng thái (sơ đồ vẫn hiện), không bắn thêm sự kiện, cho tới khi yên được 1 giờ.
+ *    chỉ đổi trạng thái (sơ đồ vẫn hiện), không bắn thêm sự kiện, cho tới khi yên được 1 giờ;
+ *  - chỉ theo dõi "mất" khi đầu kia có địa chỉ CỐ ĐỊNH: IP nội bộ, loopback, hoặc IP của một host
+ *    người dùng đã thêm (`knownIps`). Dịch vụ internet (Google, CDN, API bên thứ ba) trả IP xoay vòng
+ *    theo DNS: client chuyển sang IP mới mỗi vài phút, IP cũ "vắng" dù dịch vụ vẫn sống — báo theo
+ *    từng IP là báo giả hàng loạt. Kết nối đó vẫn được nhớ (sơ đồ vẫn vẽ, SYN-SENT / CLOSE-WAIT vẫn báo).
  *
  * Cũng ghi SYN-SENT kéo dài (bên kia không trả lời — tường lửa, máy chết, service chết) và CLOSE-WAIT
  * dồn (app không đóng socket — rò kết nối) khi chúng kéo dài 2 lần quét, mỗi đợt báo MỘT lần.
@@ -104,6 +108,20 @@ interface Agg {
   tw: number
 }
 
+export interface ConnHistoryOptions {
+  /**
+   * IP của các host người dùng đã thêm (kể cả IP public). Không truyền = chưa biết (vault đang khoá):
+   * khi đó theo dõi "mất" cho MỌI IP như trước, để không lặng lẽ bỏ sót host thật có IP public.
+   */
+  knownIps?: ReadonlySet<string>
+}
+
+/** Có theo dõi "mất kết nối" tới IP này không — chỉ địa chỉ cố định (xem đầu file). */
+export function watchesLoss(ip: string, knownIps?: ReadonlySet<string>): boolean {
+  if (!knownIps) return true
+  return isPrivateIp(ip) || isLoopbackIp(ip) || knownIps.has(ip)
+}
+
 /**
  * Cập nhật lịch sử bằng một lần quét THÀNH CÔNG. Trả lịch sử mới (không sửa bản cũ) và các sự kiện
  * cần báo: kết nối mất / nối lại, SYN-SENT kéo dài, CLOSE-WAIT dồn.
@@ -112,10 +130,21 @@ export function updateConnHistory(
   prev: ConnHistory,
   scan: ConnScanDto,
   hostId: string,
-  now: number
+  now: number,
+  opts: ConnHistoryOptions = {}
 ): { history: ConnHistory; events: MapScanEvent[] } {
   const history: ConnHistory = {}
-  for (const [k, e] of Object.entries(prev)) history[k] = { ...e }
+  for (const [k, e] of Object.entries(prev)) {
+    const copy = { ...e }
+    // Mục đang "mất" mà đầu kia không còn được theo dõi (báo giả cũ tới IP internet xoay vòng):
+    // gỡ trạng thái mất, im lặng — không bắn "nối lại" cho một lần mất vốn không có thật
+    if (copy.dir === 'out' && copy.lostAt !== null && !watchesLoss(copy.peerIp, opts.knownIps)) {
+      copy.lostAt = null
+      copy.quiet = false
+      copy.lostLog = []
+    }
+    history[k] = copy
+  }
   const events: MapScanEvent[] = []
   const event = (kind: MapScanEvent['kind'], e: { dir: 'in' | 'out'; peerIp: string; port: number; process: string | null }, count: number): void => {
     events.push({ kind, hostId, dir: e.dir, peerIp: e.peerIp, port: e.port, process: e.process, count, at: now })
@@ -229,7 +258,7 @@ export function updateConnHistory(
 
   for (const e of Object.values(history)) {
     if (e.dir !== 'out' || e.lostAt !== null || e.miss < LOST_MISSES || e.lastSeen === null) continue
-    if (!isStable(e)) continue
+    if (!watchesLoss(e.peerIp, opts.knownIps) || !isStable(e)) continue
     e.lostAt = now
     e.lostLog = e.lostLog.filter((t) => now - t < FLAP_WINDOW_MS)
     // Đang nảy: vẫn ghi là mất (sơ đồ hiện đúng), nhưng không bắn thêm sự kiện

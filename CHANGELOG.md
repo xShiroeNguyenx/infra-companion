@@ -5,6 +5,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.19.1] — 2026-12-25
+
+### Fixed
+
+- **The infrastructure map no longer reports lost connections to internet services.** Services such as Google, CDNs and third-party APIs answer from a different IP every few minutes, so a server talking to them kept switching addresses and the old address looked lost (`Lost connection to …:443` on several hosts, with nothing actually down). A connection is now reported lost only when the other end has a fixed address: a private IP, loopback, or one of your hosts (including hosts with a public IP). Connections to internet services still show on the map, and a connection that gets no answer (SYN-SENT) or piles up CLOSE-WAIT is still reported for any address. Existing false alerts clear themselves at the next scan, without a "reconnected" notice. While the vault is locked the map keeps the old behaviour, so it never quietly stops watching one of your hosts.
+
 ## [0.19.0] — 2026-12-25
 
 ### Added

@@ -81,6 +81,13 @@ lần quét THÀNH CÔNG:
   hiện tại). Kết nối chập chờn (cron, job theo giờ) không bao giờ bị báo mất. Trước đây tỉ lệ tính
   trên cả đời mục: một đợt báo giả dài kéo tỉ lệ xuống và giữ nó ở đó nhiều ngày.
 - **Mất** = kết nối ổn định vắng mặt 2 lần quét liền. Lần quét bị cắt output không tính là vắng.
+- **Chỉ địa chỉ cố định mới bị báo mất**: IP nội bộ, loopback, hoặc IP của một host trong vault (kể
+  cả IP public; main gom từ IP host tự khai khi quét, inventory và hostname là IP). Dịch vụ internet
+  (Google, CDN, API bên thứ ba) trả IP xoay vòng theo DNS: client đổi sang IP mới mỗi vài phút nên
+  IP cũ "vắng" dù dịch vụ vẫn sống, và cùng một IP bị báo mất trên cả cụm ở các giờ khác nhau. Kết
+  nối đó vẫn được nhớ và vẽ; SYN-SENT / CLOSE-WAIT vẫn báo với mọi IP. Mục đang "mất" kiểu cũ được
+  gỡ im lặng ở lần quét kế (không bắn "nối lại"). Vault khoá (không có tập IP) → theo dõi mọi IP
+  như trước, để không lặng lẽ bỏ sót host thật.
 - **Chống nảy**: một kết nối đã báo "mất" 2 lần trong 1 giờ thì các lần mất / nối lại sau đó chỉ đổi
   trạng thái trên sơ đồ, không ghi thêm sự kiện, cho tới khi yên được 1 giờ.
 - **SYN-SENT** hoặc **CLOSE-WAIT ≥ 20** kéo dài 2 lần quét → một cảnh báo mỗi đợt (không lặp mỗi lần quét).
