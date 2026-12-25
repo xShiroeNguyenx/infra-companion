@@ -87,6 +87,7 @@ import { VrmHeartBurst } from './VrmHeartBurst'
 import { VrmConfettiBurst, VrmZzz } from './VrmCompanionFx'
 import { VrmMiniFrame } from './VrmMiniFrame'
 import { useVrmRest } from '../lib/useVrmRest'
+import { useVrmAway } from '../lib/useVrmAway'
 import { useVrmMini } from '../lib/useVrmMini'
 import { useEventsStore } from '../stores/events'
 import { useUiStore } from '../stores/ui'
@@ -1233,10 +1234,16 @@ function VrmStageShell({
     stage.canvas.style.borderRadius = miniOn ? '50%' : ''
     stage.setFraming(miniOn ? 'bust' : 'full')
   }, [stage, miniOn])
-  // Thu gọn = NGỪNG VẼ. Chấm tròn là khung hình cuối, trình duyệt tự co lại — không tốn GPU nữa
+  /**
+   * Không ai dùng app (mất focus, không rê chuột, không sự kiện — `useVrmAway`) → đứng yên ở khung
+   * cuối. Cờ bận gán ở dưới, sau khi biết đang ló ra / đi dạo hay không: hook đọc nó lúc hết giờ.
+   */
+  const awayBusyRef = useRef(false)
+  const still = useVrmAway({ enabled: stage !== null, busyRef: awayBusyRef })
+  // Thu gọn hoặc đang đứng yên = NGỪNG VẼ. Chấm tròn là khung hình cuối, trình duyệt tự co lại — không tốn GPU nữa
   useEffect(() => {
-    stage?.setPaused(collapsedOn)
-  }, [stage, collapsedOn])
+    stage?.setPaused(collapsedOn || still)
+  }, [stage, collapsedOn, still])
   // Chế độ yên: không tự xoay một vòng (cử chỉ nhỏ, nháy mắt vẫn còn). Bong bóng cũng vậy: quay một
   // vòng trong khung chỉ thấy đầu là vài giây nhìn vào gáy
   useEffect(() => {
@@ -1351,9 +1358,10 @@ function VrmStageShell({
   const hintsDone = useVrmHintsStore((s) => s.done)
   const markHintDone = useVrmHintsStore((s) => s.markDone)
   const hintBusyRef = useRef(false)
-  // Thu gọn = user muốn nó đứng ngoài lề → gợi ý, giới thiệu công cụ và clip chờ đều nghỉ
+  // Thu gọn = user muốn nó đứng ngoài lề → gợi ý, giới thiệu công cụ và clip chờ đều nghỉ. Đứng yên
+  // cũng vậy: không ai nhìn, mà sân khấu đã dừng thì đi dạo / ló ra chỉ là trượt một tấm ảnh tĩnh
   hintBusyRef.current =
-    !!menu || !!toolRing || !!side || showSettings || chatOpen || dockOpen || !!bubble || collapsedOn
+    !!menu || !!toolRing || !!side || showSettings || chatOpen || dockOpen || !!bubble || collapsedOn || still
   /** Lượt ló ra (`useVrmPeek`) chờ cả lượt xuất hiện và hộp thoại của app — chúng không làm đi dạo/gợi ý phải chờ. */
   const peekBlockRef = useRef(false)
   peekBlockRef.current = hintBusyRef.current || intro.active || !!openModal
@@ -1728,6 +1736,22 @@ function VrmStageShell({
     hintBusyRef.current = true
     peekBlockRef.current = true
   }
+  /**
+   * Nhân vật đang làm gì đó trên màn hình → chưa được đứng yên (`useVrmAway` đọc lúc hết giờ). Dừng
+   * giữa lượt ló ra là đóng băng nửa người dưới mép khung; dừng lúc bong bóng cảnh báo đang hiện là
+   * mất phản ứng. Không tính chat / dock đang mở: chúng có thể mở cả ngày, mà chữ không cần canvas chạy.
+   */
+  awayBusyRef.current =
+    !!menu ||
+    !!toolRing ||
+    !!side ||
+    showSettings ||
+    !!bubble ||
+    celebrate !== null ||
+    intro.active ||
+    peek.active ||
+    strollingRef.current ||
+    miniPose.dragging
   // Cho console/harness: `vrmPeekNow()` ló ngay, khỏi chờ 2–3 phút; `vrmPeekNow('side')` chọn đúng kiểu
   useEffect(() => {
     const w = window as unknown as { vrmPeekNow?: (kind?: 'edge' | 'floor' | 'side') => void }
@@ -1759,6 +1783,9 @@ function VrmStageShell({
       )}
       <div
         ref={panelRef}
+        // Đứng yên: hoạt ảnh CSS quanh nhân vật (vòng sáng, lấp lánh, dấu "!") dừng theo canvas — một
+        // hoạt ảnh CSS còn chạy là trình duyệt vẫn ghép cả cửa sổ 60 lần/giây (main.css)
+        data-vrm-still={still ? '' : undefined}
         /**
          * Chưa kéo lần nào → neo ở **góc dưới-phải**, đo từ hai mép đó chứ không phải left/top.
          *

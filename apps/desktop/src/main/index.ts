@@ -453,9 +453,10 @@ void app.whenReady().then(() => {
   win.on('show', retireOverlay)
   win.on('restore', retireOverlay)
   /**
-   * Ở khay đủ lâu thì bảo renderer gỡ nhân vật 3D: ẩn cửa sổ chỉ làm Chromium ngừng vẽ, bộ nhớ GPU
-   * vẫn giữ nguyên (số đo ở `vrmRelease.ts`). Chỉ tính vào khay (`hide`), không tính thu nhỏ xuống
-   * taskbar. Đếm giờ ở main vì hẹn giờ của trang đang ẩn bị Chromium bóp nhịp.
+   * Ở khay hoặc thu nhỏ xuống taskbar đủ lâu thì bảo renderer gỡ nhân vật 3D: ẩn cửa sổ chỉ làm
+   * Chromium ngừng vẽ, bộ nhớ GPU vẫn giữ nguyên (số đo ở `vrmRelease.ts`). Thu nhỏ cũng là không ai
+   * nhìn thấy nhân vật; trước 0.19.2 chỉ tính vào khay. Đếm giờ ở main vì hẹn giờ của trang đang ẩn
+   * bị Chromium bóp nhịp.
    *
    * Nghe cả `restore`: cửa sổ bị thu nhỏ rồi mới vào khay thì `showMainWindow` mở bằng `restore()`,
    * lỡ sự kiện này là nhân vật không bao giờ trở lại.
@@ -470,9 +471,19 @@ void app.whenReady().then(() => {
     }
   })
   win.on('hide', park.hidden)
+  win.on('minimize', park.hidden)
   win.on('show', park.shown)
   win.on('restore', park.shown)
   win.on('closed', park.cancel)
+  /**
+   * Focus của CỬA SỔ (cấp hệ điều hành) cho nhân vật: mất focus đủ lâu thì nó đứng yên (`vrmAway.ts`).
+   * Cửa sổ vẫn hiện mà không có focus thì Chromium vẫn vẽ đủ nhịp, nên renderer phải biết để tự dừng.
+   */
+  const sendFocus = (focused: boolean): void => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.VRM_WINDOW_FOCUS, focused)
+  }
+  win.on('focus', () => sendFocus(true))
+  win.on('blur', () => sendFocus(false))
   // Câu hỏi từ main (host key mới, mật khẩu) gửi tới cửa sổ chính đang ẩn → hiện nó lên, không
   // thì câu hỏi hết giờ trong im lặng và tunnel bật từ khay "không lên" không rõ vì sao.
   setPromptVisibilityHook((target) => {

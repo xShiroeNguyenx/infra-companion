@@ -1581,6 +1581,17 @@ body,
   }
 }
 
+/*
+ * Nhân vật đang đứng yên vì không ai dùng app (useVrmAway): mọi hoạt ảnh CSS trong thẻ nhân vật dừng
+ * theo canvas. Chỉ cần MỘT hoạt ảnh vô hạn còn chạy là trình duyệt vẫn ghép cả cửa sổ 60 lần/giây.
+ * `paused` chứ không `none`: tỉnh lại thì chạy tiếp từ chỗ dừng, không nhảy về khung đầu.
+ */
+[data-vrm-still] *,
+[data-vrm-still] *::before,
+[data-vrm-still] *::after {
+  animation-play-state: paused !important;
+}
+
 /* Vòng sáng dưới chân trợ lý ảo (VrmGroundRing). Chỉ transform/opacity → GPU ghép lớp, không vẽ lại. */
 .ui-vrm-ring-spin {
   animation: ui-vrm-ring-spin 24s linear infinite;

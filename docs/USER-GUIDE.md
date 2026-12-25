@@ -1769,6 +1769,8 @@ Your own model works too: drop a `.vrm` on **Thêm nhân vật từ file VRM** i
 
 **When the app is in the tray.** Minimise it and alerts still reach you: the character appears in the corner of your desktop in a transparent frameless window. It **does not take focus** from whatever you are typing in, fades after fifteen seconds, and stays as long as your cursor rests on it. Click it and the app comes back. Turn this off in the assistant's settings.
 
+**When you are not using the app.** If the window stays on screen while you work in another app, the character stops after ten seconds and holds its last pose, so it uses no processor or graphics time. Point at the window, switch back to the app, or let an alert arrive, and it moves again at once; an alert still gets its expression, its bubble and its buttons. It never stops in the middle of something, such as peeking out, strolling or showing a bubble. If the app is minimised or in the tray for a minute, the character is taken off the graphics card completely and comes back when you open the app.
+
 **Interacting with it** — all of it is invisible, so the character occasionally mentions one of these in its own voice, and only the ones you have not used yet:
 
 | Gesture | What happens |

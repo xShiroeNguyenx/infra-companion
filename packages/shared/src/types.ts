@@ -3290,6 +3290,8 @@ export interface InfraApi {
     readMotion(id: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: string }>
     /** App ở khay đủ lâu → `true`: gỡ nhân vật 3D để trả GPU. Cửa sổ hiện lại → `false`: dựng lại. */
     onPark(cb: (parked: boolean) => void): () => void
+    /** Cửa sổ chính được (`true`) / mất (`false`) focus của hệ điều hành — để nhân vật đứng yên khi không ai dùng app. */
+    onWindowFocus(cb: (focused: boolean) => void): () => void
     /**
      * Lưu ảnh chụp nhân vật. `name` chỉ là tên GỢI Ý trong hộp Lưu; nơi lưu do user chọn. Main
      * từ chối bytes không phải PNG hoặc quá `SNAPSHOT_MAX_BYTES`.

@@ -468,6 +468,7 @@ const api: InfraApi = {
     downloadMotions: () => ipcRenderer.invoke(IPC.VRM_MOTION_DOWNLOAD),
     readMotion: (id) => ipcRenderer.invoke(IPC.VRM_MOTION_READ, id),
     onPark: (cb) => subscribe<boolean>(IPC.VRM_PARK, cb),
+    onWindowFocus: (cb) => subscribe<boolean>(IPC.VRM_WINDOW_FOCUS, cb),
     savePng: (bytes, name) => ipcRenderer.invoke(IPC.VRM_SAVE_PNG, bytes, name)
   },
   vrmOverlay: {

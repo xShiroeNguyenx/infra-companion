@@ -654,6 +654,11 @@ export const IPC = {
   VRM_OVERLAY_STAGE: 'vrm:overlay-stage',
   /** Main → cửa sổ chính: `true` = ở khay đủ lâu, gỡ nhân vật 3D để trả GPU; `false` = dựng lại. */
   VRM_PARK: 'vrm:park',
+  /**
+   * Main → cửa sổ chính: cửa sổ vừa được / mất focus của hệ điều hành. Không dùng `blur` của trang:
+   * bấm vào iframe plugin cũng làm trang `blur` dù user vẫn đang trong app (xem `vrmAway.ts`).
+   */
+  VRM_WINDOW_FOCUS: 'vrm:window-focus',
   /** Lưu ảnh chụp nhân vật (PNG nền trong suốt) — main mở hộp Lưu, kiểm chữ ký PNG rồi mới ghi. */
   VRM_SAVE_PNG: 'vrm:save-png',
   /**

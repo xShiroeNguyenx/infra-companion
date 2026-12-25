@@ -5,6 +5,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.19.2] — 2026-12-25
+
+### Changed
+
+- **The 3D character rests when you are not using the app.** When the app window stays on screen while you work in another app, the character kept drawing 30 frames a second. On one machine that was about a third of a CPU core for drawing plus another third for the graphics process, all day, even in bubble mode. Now it stops after ten seconds without focus and holds its last pose, which brings both to zero. Pointing at the window, switching back to the app or an incoming alert wakes it at once, and an alert still gets its expression, bubble and buttons. It never stops in the middle of peeking out, strolling, a bubble or a menu, and the glow and sparkles around it pause with it.
+- **Minimising the app now frees the character's graphics memory too.** After a minute minimised to the taskbar, the character is taken off the graphics card, as it already was after a minute in the tray, and comes back when you open the app.
+
 ## [0.19.1] — 2026-12-25
 
 ### Fixed

@@ -311,6 +311,31 @@ thường): vẫn chạy **120 FPS** ở khung to, vừa xoay vừa bật vật 
 277 ms. Phải đo thẳng hàm bị nghi, và đo ở kích thước khung thật — harness khung nhỏ cho 120 FPS ở
 mọi model nên không phân biệt được gì.
 
+### 5.3 Đứng yên khi không ai dùng app (v0.19.2)
+
+Đo trên bản cài 0.19.0 (bong bóng 136 px, 30 FPS, cửa sổ app HIỆN nhưng user làm việc ở app khác):
+renderer 36% một lõi + tiến trình GPU 29% một lõi, liên tục. Thu thành chấm thì còn 4% + 0,1%, tức
+cả phần còn lại của app chỉ tốn chừng đó. Chromium chỉ hãm trang bị ẨN; cửa sổ hiện mà không focus
+vẫn vẽ đủ nhịp.
+
+- Luật (`shared/vrmAway.ts`, test `core/src/vrm/away.test.ts`): mất focus + không hoạt động 10 giây
+  → `setPaused(true)`, đứng ở khung cuối. Đứng yên chứ không hạ FPS: 5 FPS trông giật.
+- Hook `lib/useVrmAway.ts`. Focus lấy từ main (`IPC.VRM_WINDOW_FOCUS`, sự kiện `focus`/`blur` của
+  `BrowserWindow`), **không** dùng `blur` của trang: bấm vào iframe plugin cũng làm trang `blur`.
+- Tỉnh: focus lại, `pointermove`/`pointerdown`/`wheel` trong cửa sổ (chuột lướt qua cửa sổ không focus
+  vẫn tới), sự kiện mới không phải `marker`.
+- Không đứng yên khi đang bận (`awayBusyRef` trong `VrmPanel`): menu, bảng bên, cài đặt, bong bóng
+  thoại, pháo giấy, lượt xuất hiện, đang ló ra, đang đi dạo, đang kéo bong bóng. Thiếu cờ nào là nhân
+  vật đóng băng giữa chừng (nửa người dưới mép khung). Thêm hiệu ứng mới có chuyển động dài → thêm cờ.
+- Đứng yên thì `hintBusyRef` cũng bật: đi dạo, ló ra, clip chờ, gợi ý đều chờ.
+- Hoạt ảnh CSS trong thẻ nhân vật dừng theo bằng `[data-vrm-still]` (main.css,
+  `animation-play-state: paused`). Một hoạt ảnh vô hạn còn chạy là trình duyệt ghép cả cửa sổ 60 lần/giây.
+- Thu nhỏ xuống taskbar 60 giây → gỡ sân khấu như khi vào khay (`win.on('minimize', park.hidden)`).
+  Cửa sổ còn hiện thì KHÔNG gỡ: gỡ là khung trống trơn ngay trước mắt user.
+- Đo lại: thêm `onWindowFocus` vào mock rồi chạy kịch bản `away` của harness bong bóng
+  (`mini.cjs … --only=away`, biến `AWAY_HASH=mini=0` cho dạng toàn thân). `percentCPUUsage` của
+  Electron tính theo cả máy: nhân với số lõi để so với Task Manager theo từng lõi.
+
 ---
 
 ## 6. Hai loại rig — bẫy dấu xoay
