@@ -5,6 +5,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.19.3] — 2026-12-25
+
+### Fixed
+
+- **The 3D character's speech bubble now points at the character wherever it stands.** The bubble had a single frame with its tail fixed about two thirds of the way across. Near the left edge of the window the tail pointed at empty space more than 100 px away. Near the right edge it was off by about 30 px. Dragged up to the top edge, the bubble covered the character. There are now four frames, with the tail at the bottom left, bottom middle, bottom right, and top middle, and the app picks the one that reaches the character and lines the tail tip up with the character's centre. When there is no room above the character, the bubble opens below it with the tail pointing up.
+
 ## [0.19.2] — 2026-12-25
 
 ### Changed

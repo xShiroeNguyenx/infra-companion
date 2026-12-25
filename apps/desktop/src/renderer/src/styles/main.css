@@ -4756,18 +4756,31 @@ button.kh-tile:hover {
 }
 
 /*
- * Bong bóng thoại của nhân vật: khung ảnh vẽ sẵn, cắt 9 mảnh (border-image) nên co giãn theo chữ.
- * Ảnh gốc 1086×362 (đã nửa độ phân giải); ở tỉ lệ 0,26 mỗi pixel ảnh = 0,26px màn hình.
- * Các lát cắt tránh phần trang trí: trái 390 (qua vòng quỹ đạo), phải 461 (gồm mũi nhọn + hoa),
- * trên 115 (gồm tai mèo), dưới 102 (gồm mũi nhọn). Mảnh giữa là nền tím phẳng nên kéo thoải mái.
+ * Bong bóng thoại của nhân vật: bốn khung ảnh vẽ sẵn, mũi nhọn ở dưới-trái / dưới-giữa / dưới-phải /
+ * trên-giữa. Nơi gọi chọn khung theo chỗ nhân vật đứng (`vrmBubblePlace` ở @infra/shared) để mũi nhọn
+ * chỉ đúng vào nhân vật, kể cả khi nhân vật sát mép cửa sổ.
+ *
+ * Ảnh rộng 1018px, hiện ở 284px (tỉ lệ 0,279): bề ngang luôn đúng tỉ lệ nên KHÔNG cắt dọc, chỉ cắt
+ * ba dải ngang (border-image, lát trái/phải = 0):
+ * - Dải trên 206px ảnh (mèo, mũi trên, hoa anh đào): không bao giờ giãn.
+ * - Dải dưới 99px ảnh (chấm trắng, cánh hoa, mũi dưới; khung mũi trên chỉ 56px): không bao giờ giãn.
+ * - Dải giữa 10px ảnh, chỗ hai mép chỉ còn đường viền: giãn khi chữ dài hoặc có nút.
+ * min-height = chiều cao tự nhiên của ảnh. Thấp hơn thì trình duyệt thu nhỏ CẢ viền, khung bị méo.
+ * Bốn ảnh cùng một khung cắt nên thân bong bóng trùng nhau từng pixel và dùng chung lề chữ.
+ * Đổi ảnh thì đo lại các số này và số trong `VRM_BUBBLE`.
  * Khung luôn màu tím như bản vẽ; mức độ nằm ở ô biểu tượng (xanh / vàng / đỏ).
  */
 .vrm-say {
   --say: #b79bff;
-  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  min-height: 88px;
   color: #f4efff;
   font-size: 13px;
   line-height: 1.3;
+}
+.vrm-say.tail-up {
+  min-height: 76px;
 }
 .vrm-say.is-success {
   --say: #4ade80;
@@ -4782,17 +4795,32 @@ button.kh-tile:hover {
   position: absolute;
   inset: 0;
   border-style: solid;
-  border-width: 30px 120px 26px 101px;
+  border-width: 57.47px 0 27.62px 0;
   border-color: transparent;
-  border-image: url('../assets/bubble/speech-frame.webp') 115 461 102 390 fill / 30px 120px 26px 101px stretch;
+  border-image: url('../assets/bubble/speech-frame-center.webp') 206 0 99 0 fill / 57.47px 0 27.62px 0 stretch;
   pointer-events: none;
+}
+.vrm-say.tail-left .vrm-say-frame {
+  border-image-source: url('../assets/bubble/speech-frame-left.webp');
+}
+.vrm-say.tail-right .vrm-say-frame {
+  border-image-source: url('../assets/bubble/speech-frame-right.webp');
+}
+.vrm-say.tail-up .vrm-say-frame {
+  border-width: 57.47px 0 15.62px 0;
+  border-image: url('../assets/bubble/speech-frame-up.webp') 206 0 56 0 fill / 57.47px 0 15.62px 0 stretch;
 }
 .vrm-say-body {
   position: relative;
   display: flex;
+  flex: 1;
   align-items: flex-start;
   gap: 9px;
-  padding: 33px 30px 30px 38px;
+  padding: 28px 34px 25px 36px;
+}
+/* Khung mũi trên không có phần mũi bên dưới: thấp hơn đúng 12px (`VRM_BUBBLE_UP_SHORTER`) */
+.vrm-say.tail-up .vrm-say-body {
+  padding-bottom: 13px;
 }
 .vrm-say-icon {
   display: inline-flex;

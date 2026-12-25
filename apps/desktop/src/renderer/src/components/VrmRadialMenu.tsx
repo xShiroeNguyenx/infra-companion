@@ -4,7 +4,10 @@ import {
   clampAnswer,
   matchOpenIntent,
   openedLine,
-  placeVrmPanel
+  placeVrmPanel,
+  VRM_BUBBLE,
+  VRM_BUBBLE_UP_SHORTER,
+  vrmBubblePlace
 } from '@infra/shared'
 import { useT } from '../i18n'
 import { MiniMarkdown } from '../lib/miniMarkdown'
@@ -782,28 +785,32 @@ export function VrmSpeechBubble({
    */
   readonly opaque?: boolean
 }) {
-  // Kẹp trong cửa sổ: nhân vật đứng sát mép phải nên bong bóng căn giữa theo khung sẽ tràn ra
-  // Khung ảnh cắt 9 mảnh: ở tỉ lệ 0,13 nó tự nhiên rộng ~282px, vừa cửa sổ nhân vật (300px)
-  const W = 284
-  // Mũi nhọn của khung nằm ở ~66% chiều ngang: đặt sao cho nó chỉ xuống giữa nhân vật
-  const left = Math.min(Math.max(8, anchor.left + anchor.width / 2 - W * 0.66), Math.max(8, window.innerWidth - W - 8))
-  /** Đáy khung (chính là mũi nhọn) đặt sát đỉnh đầu theo chiều cao ĐO ĐƯỢC: có hàng nút thì bong bóng cao hơn. */
+  /**
+   * Chiều cao ĐO ĐƯỢC, quy về khung mũi dưới (có hàng nút hay chữ dài thì bong bóng cao hơn). Khung mũi
+   * trên thấp hơn đúng `VRM_BUBBLE_UP_SHORTER` nên quy đổi qua lại không dao động giữa hai khung.
+   */
   const boxRef = useRef<HTMLDivElement | null>(null)
-  const [height, setHeight] = useState(80)
+  const [height, setHeight] = useState(88)
+  // Chọn khung (mũi trái / giữa / phải / trên) và chỗ đặt để đầu mũi nhọn chỉ đúng tâm nhân vật,
+  // kể cả khi nhân vật sát mép cửa sổ (trước 0.19.3 một khung duy nhất, sát mép là lệch hẳn)
+  const place = vrmBubblePlace({ anchor, height, viewWidth: window.innerWidth, viewHeight: window.innerHeight })
   useLayoutEffect(() => {
     const h = boxRef.current?.offsetHeight
-    if (h && Math.abs(h - height) > 1) setHeight(h)
+    if (!h) return
+    const down = place.tail === 'up' ? h + VRM_BUBBLE_UP_SHORTER : h
+    if (Math.abs(down - height) > 1) setHeight(down)
   })
   const kind = toneKind === 'success' ? 'success' : severity === 'critical' ? 'critical' : severity === 'warning' ? 'warning' : 'info'
 
   return (
     <div
       ref={boxRef}
-      style={{ left, top: Math.max(8, anchor.top - 2 - height), width: W }}
+      style={{ left: place.left, top: place.top, width: VRM_BUBBLE.width }}
       data-vrm-overlay
+      data-tail={place.tail}
       onPointerEnter={actions?.length ? () => onHover?.(true) : undefined}
       onPointerLeave={actions?.length ? () => onHover?.(false) : undefined}
-      className={`vrm-say is-${kind} ${actions?.length ? 'pointer-events-auto' : 'pointer-events-none'} fixed z-50`}
+      className={`vrm-say tail-${place.tail} is-${kind} ${actions?.length ? 'pointer-events-auto' : 'pointer-events-none'} fixed z-50`}
     >
       {/* Khung vẽ sẵn (mèo, hoa anh đào, vòng sáng, mũi nhọn) — chỉ để trang trí */}
       <div aria-hidden className="vrm-say-frame" />

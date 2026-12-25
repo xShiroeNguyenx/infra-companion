@@ -13,6 +13,7 @@ không phải ước lượng.
 |---|---|
 | Đổi tư thế, chuyển động tự sinh của nhân vật | **2**, 3, 4 |
 | Sửa bất cứ thứ gì **bám cạnh** nhân vật (cột, bảng, lề, né dock) | **11** ← đọc trước, đây là chỗ sai nhiều nhất |
+| Đổi ảnh khung bong bóng thoại, chỗ đặt bong bóng | **11.5** ← ảnh và số đo phải khớp từng pixel |
 | Thêm/sửa mục trong bảng cài đặt | **12** |
 | Clip `.vrma` — thêm clip, đổi nguồn tải, gán vai trò | 10.3, **13** |
 | Thêm trường cấu hình / IPC mới | **9** |
@@ -930,6 +931,37 @@ an toàn (phần thò ra ngoài cửa sổ chỉ là lề trong suốt).
 - Thanh cuộn ẩn bằng class `.scroll-hidden` ở `styles/main.css`. ⚠️ **Chỉ `::-webkit-scrollbar`,
   KHÔNG `scrollbar-width: none`** — Chromium ≥121 thấy `scrollbar-width` là vô hiệu hoá toàn bộ
   `::-webkit-scrollbar-*` trên element đó, kết quả ngược hẳn ý định (thanh native to đùng).
+
+### 11.5 Bong bóng thoại: bốn khung, mũi nhọn chỉ đúng nhân vật (v0.19.3)
+
+Trước 0.19.3 chỉ có một khung, mũi nhọn cố định ở ~66% bề ngang. Bong bóng (284px) bị kẹp trong
+cửa sổ nên nhân vật đứng sát mép là mũi nhọn chỉ ra chỗ trống: sát mép trái lệch ~120px, sát mép
+phải ~30px; kéo nhân vật lên sát mép trên thì bong bóng đè lên chính nó.
+
+Giờ có bốn ảnh ở `assets/bubble/`: `speech-frame-left|center|right.webp` (mũi dưới ở ~6% / 50% /
+~91% bề ngang) và `speech-frame-up.webp` (mũi trên ở giữa). Hàm thuần `vrmBubblePlace` ở
+`packages/shared/src/vrmBubble.ts` (test: `packages/core/src/vrm/bubble.test.ts`) chọn khung và chỗ đặt:
+
+- Ưu tiên đặt **trên** đầu, mũi giữa. Mũi giữa không với tới tâm nhân vật (bong bóng chạm mép cửa
+  sổ) thì đổi sang mũi trái hoặc phải. Hai mũi bên đủ để canh **trúng** tâm ở mọi vị trí hợp lệ.
+- Không đủ chỗ trên đầu thì đặt **dưới** nhân vật với khung mũi trên. Khung này chỉ có mũi giữa nên
+  sát mép thì có thể lệch, chấp nhận.
+- Không đủ chỗ cả trên lẫn dưới (nhân vật toàn thân choán cửa sổ, cửa sổ ngoài desktop) thì vẫn đặt
+  trên và kẹp vào cửa sổ như cũ.
+- Đầu mũi nhọn nằm cách đỉnh (hoặc đáy) nhân vật đúng `gap` = 2px.
+
+**Ảnh và CSS phải khớp nhau từng pixel.** Bốn ảnh cắt chung một khung 1018px nên thân bong bóng
+trùng nhau và dùng chung lề chữ; khung mũi trên thấp hơn 43px ảnh (= `VRM_BUBBLE_UP_SHORTER` ≈ 12px
+màn hình). Ảnh hiện ở đúng tỉ lệ 284/1018 nên chỉ cắt ba **dải ngang** (border-image, lát trái/phải
+= 0): dải trên 206px ảnh và dải dưới 99px (khung mũi trên: 56px) không bao giờ giãn, chỉ dải giữa
+10px (chỗ hai mép chỉ còn đường viền) giãn khi chữ dài hoặc có nút. `min-height` bằng chiều cao tự
+nhiên (88px / 76px): thấp hơn thì trình duyệt thu nhỏ cả viền và khung méo.
+
+**Đổi ảnh thì đo lại hết:** đầu mũi nhọn trong `VRM_BUBBLE.tip` (x từ trái; `edge` từ đáy ảnh với
+mũi dưới, từ đỉnh ảnh với mũi trên), `srcWidth`, `srcHeight`, lát cắt và lề chữ trong
+`styles/main.css`. Cách đo đã dùng: tìm pixel trắng thấp nhất (mũi dưới) hoặc cao nhất trong vùng
+giữa (mũi trên) của từng ảnh. Kiểm bằng harness `apps/desktop/_harness/mini` với `--only=say`
+(7 chỗ đứng, in toạ độ khung và canvas để so đầu mũi với tâm nhân vật).
 
 ---
 
