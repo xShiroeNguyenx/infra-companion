@@ -1,16 +1,36 @@
 # Infra Companion
 
-> A next-generation desktop SSH client — everything Termius does, plus local-first vault encryption, self-hosted E2EE sync, bulk execution, real-time monitoring, embedded VNC & RDP, AI assistance with local LLM support, **a self-managed local PHP/WordPress dev stack**, and more.
+**A free, open-source SSH client that lets AI help with your servers without giving it your passwords.**
 
-[![Latest release](https://img.shields.io/github/v/release/xShiroeNguyenx/infra-companion?label=latest%20release)](https://github.com/xShiroeNguyenx/infra-companion/releases/latest)  &nbsp;|&nbsp; Windows · macOS · Linux  &nbsp;|&nbsp; Electron 42 · React 19 · TypeScript
+Your servers, keys and passwords stay in an encrypted vault on your computer, and you work in the terminal as usual. When Claude Code, Codex or another AI client needs to look at a server, it asks through the app. It never receives the password or the key, commands that would change the server are refused, and anything that is not a well-known read command waits for your click.
 
-[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors)](https://github.com/sponsors/xShiroeNguyenx)
+[![Latest release](https://img.shields.io/github/v/release/xShiroeNguyenx/infra-companion?label=latest%20release)](https://github.com/xShiroeNguyenx/infra-companion/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/xShiroeNguyenx)
 
-🌐 **[Live landing page](https://xshiroenguyenx.github.io/infra-companion/)** &nbsp;·&nbsp; ⬇️ **[Download](https://github.com/xShiroeNguyenx/infra-companion/releases/latest)** &nbsp;·&nbsp; 📖 **[User guide](docs/USER-GUIDE.md)**
+**[Download for Windows, macOS or Linux](https://github.com/xShiroeNguyenx/infra-companion/releases/latest)** &nbsp;·&nbsp; [User guide](docs/USER-GUIDE.md) &nbsp;·&nbsp; [Website](https://xshiroenguyenx.github.io/infra-companion/)
 
-> The landing page deploys to GitHub Pages on its own — pushing changes under `docs/landing/` to `main` (or running the workflow manually) publishes it **without rebuilding the app** (see `.github/workflows/pages.yml`). One-time setup: **Settings → Pages → Build and deployment → Source = GitHub Actions**.
+![Approval dialog: claude-code wants to run a curl command on app-01, with the reason it is asking and the Deny and Allow buttons](docs/landing/screenshots/mcp-approval.png)
 
-![Infra Companion dashboard](docs/landing/screenshots/dashboard.png)
+## What you can do with it
+
+- **Let an AI investigate a server.** You choose which servers it can see and whether each command needs your approval. It knows a server by its name, not its address, and every call it makes is listed in the app. To have an AI set up a server, you start a setup session yourself and approve its commands.
+- **Reach servers that are awkward to reach.** Jump hosts, gates that need `su` or a second `ssh`, SFTP and tunnels through the same path. Nothing to install on the server.
+- **See all your servers at once.** Load, memory and disk, a map of which server depends on which, missing patches, MySQL replication, Docker containers, and one command run on many servers.
+- **Add plugins without trusting them with everything.** Each one runs in a sandbox, reaches only the servers you pick for it, and shows you the scripts it will run before you allow it.
+
+It also has split panes, session recording, snippets, encrypted sync through your own folder, Google Drive, WebDAV or S3, a built-in AI assistant that can use a local model through Ollama, and [more](#features).
+
+## Is it for you?
+
+**A good fit** if you look after a few to a few dozen Linux servers, alone or in a small team, especially older ones behind a gate, and you want help from AI without pasting a root password into it.
+
+**Not a fit, at least for now,** if you need a shared team server with roles, a Kubernetes browser, or a vendor with a support contract. This is a young project with one maintainer. See [Known limitations](#known-limitations).
+
+## Try it in five minutes
+
+1. [Download the installer](https://github.com/xShiroeNguyenx/infra-companion/releases/latest). The Windows one is not code-signed yet, so SmartScreen shows a warning ([what to do](#download)).
+2. Choose a master password. It encrypts the vault on your computer, and there is no account to create.
+3. Add a server, or import from `~/.ssh/config`, PuTTY, MobaXterm, WinSCP or Termius. Click it to open a terminal.
+4. To connect an AI, open **All features → MCP server**, create a token, switch the server on, share one host as *always ask*, and paste the command shown there into Claude Code. The [guide](docs/USER-GUIDE.md) covers it in section 14E.
 
 ## Screenshots
 
@@ -18,25 +38,10 @@ All screenshots show the real app filled with sample servers.
 
 | | |
 |---|---|
-| <a href="docs/landing/screenshots/ai-answer.png"><img src="docs/landing/screenshots/ai-answer.png" alt="AI assistant answer with the commands it ran" /></a><br>**AI assistant**: checks the server with read-only commands and shows each one | <a href="docs/landing/screenshots/mcp-approval.png"><img src="docs/landing/screenshots/mcp-approval.png" alt="Approval dialog for a command an AI wants to run" /></a><br>**You approve** any command outside the known read-only list |
+| <a href="docs/landing/screenshots/ai-answer.png"><img src="docs/landing/screenshots/ai-answer.png" alt="AI assistant answer with the commands it ran" /></a><br>**AI assistant**: checks the server with read-only commands and shows each one | <a href="docs/landing/screenshots/dashboard.png"><img src="docs/landing/screenshots/dashboard.png" alt="Infra Companion dashboard" /></a><br>**Dashboard**: your tools, the state of your servers and what just happened |
 | <a href="docs/landing/screenshots/infra-office.png"><img src="docs/landing/screenshots/infra-office.png" alt="Infra office view" /></a><br>**Infra office**: sessions, AI agents and tunnels at a glance | <a href="docs/landing/screenshots/metrics-history.png"><img src="docs/landing/screenshots/metrics-history.png" alt="Metrics history charts" /></a><br>**Metrics history**: load, CPU, RAM, disk and connections per minute |
 | <a href="docs/landing/screenshots/domain-map.png"><img src="docs/landing/screenshots/domain-map.png" alt="Point a domain at one server" /></a><br>**Domain → server** without editing the hosts file | <a href="docs/landing/screenshots/docker.png"><img src="docs/landing/screenshots/docker.png" alt="Docker containers on a host" /></a><br>**Docker** containers, logs and disk usage over SSH |
 | <a href="docs/landing/screenshots/security.png"><img src="docs/landing/screenshots/security.png" alt="Fleet security check" /></a><br>**Security check** across the whole fleet | <a href="docs/landing/screenshots/dashboard-light.png"><img src="docs/landing/screenshots/dashboard-light.png" alt="Dashboard in the light theme" /></a><br>**Three themes**: Dark, Light and Neon |
-
----
-
-## Why Infra Companion?
-
-| Pain point with Termius | How Infra Companion solves it |
-|-------------------------|-------------------------------|
-| Forced cloud account to sync | Local-first; sync via your own folder/WebDAV/S3/Git (zero-knowledge E2EE) |
-| Expensive subscription ($10–30/user/month) | Free and open — host it yourself |
-| No monitoring, no bulk execution | Built-in dashboard (CPU/RAM/disk, no agent) + parallel bulk runner |
-| No AI, or AI locked to their cloud | Claude / OpenAI / Gemini / **Ollama local** (100% private) |
-| No session recording | Full asciinema-compatible recording & replay |
-| No secrets manager integration | Pull credentials live from 1Password, Bitwarden, HashiCorp Vault |
-| SFTP can't reach internal hosts via jump chain | SFTP tunneled over nested SSH — works with login-script hosts |
-| Closed-source, no plugin system | Auditable core; sandboxed plugins with a public SDK |
 
 ---
 
@@ -329,6 +334,8 @@ pnpm test         # unit tests (crypto, sync-merge, ssh_config parser)
 ```
 
 > **Note:** Do not run `npx electron .` at the repo root — the app entry point is inside `apps/desktop`. Always use `pnpm dev` or `pnpm start`.
+
+> **Website:** changes under `docs/landing/` on `main` are published to GitHub Pages on their own, without rebuilding the app (see `.github/workflows/pages.yml`). One-time setup: **Settings → Pages → Source = GitHub Actions**.
 
 ### Running tests
 
