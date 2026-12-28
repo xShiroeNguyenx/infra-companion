@@ -24,7 +24,10 @@ import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isLoopbackIp, isPrivateIp } fro
  *    từng IP là báo giả hàng loạt. Kết nối đó vẫn được nhớ (sơ đồ vẫn vẽ, SYN-SENT / CLOSE-WAIT vẫn báo).
  *
  * Cũng ghi SYN-SENT kéo dài (bên kia không trả lời — tường lửa, máy chết, service chết) và CLOSE-WAIT
- * dồn (app không đóng socket — rò kết nối) khi chúng kéo dài 2 lần quét, mỗi đợt báo MỘT lần.
+ * dồn (app không đóng socket — rò kết nối) khi chúng kéo dài 2 lần quét, mỗi đợt báo MỘT lần. Một đợt chỉ
+ * hết khi các lần quét thấy yên suốt `PROBLEM_QUIET_MS`: client gọi máy chết theo nhịp (httpd thử lại
+ * backend mỗi phút) nên SYN-SENT lúc quét trúng lúc không, coi mỗi lần quét trượt là hết đợt thì một sự cố
+ * báo hàng chục lần. Lúc app tắt không tính là yên — chỉ lần quét mới cho biết điều đó.
  */
 
 export interface ConnHistoryEntry {
@@ -54,9 +57,13 @@ export interface ConnHistoryEntry {
   /** Số kết nối ESTAB lần cuối có ESTAB. */
   lastCount: number
   synStreak: number
+  /** Đợt SYN-SENT hiện tại đã báo. */
   synAlerted: boolean
+  /** Lần quét đầu tiên không còn thấy SYN-SENT kể từ lần thấy gần nhất (null = đang thấy / không có đợt nào). */
+  synQuietSince: number | null
   cwStreak: number
   cwAlerted: boolean
+  cwQuietSince: number | null
 }
 
 export type ConnHistory = Record<string, ConnHistoryEntry>
@@ -65,6 +72,8 @@ export const LOST_MIN_SEEN = 3
 export const LOST_MIN_RATIO = 0.6
 export const LOST_MISSES = 2
 export const PROBLEM_STREAK = 2
+/** SYN-SENT / CLOSE-WAIT phải vắng suốt chừng này thì đợt cũ mới hết, lần sau mới báo lại. */
+export const PROBLEM_QUIET_MS = 3600_000
 /** Kết nối mất mà không nối lại: thôi nhắc sau 24 giờ (máy kia có thể đã bị bỏ hẳn). */
 export const LOST_FORGET_MS = 24 * 3600_000
 /** Mục không thấy lại trong 7 ngày thì quên. */
@@ -94,6 +103,28 @@ export function isStable(e: Pick<ConnHistoryEntry, 'seen' | 'recent' | 'recentN'
 function pushRecent(e: ConnHistoryEntry, seen: boolean): void {
   e.recent = (e.recent * 2 + (seen ? 1 : 0)) % WINDOW_MOD
   e.recentN = Math.min(STABLE_WINDOW, e.recentN + 1)
+}
+
+/** Ghi một lần quét vào đợt SYN-SENT / CLOSE-WAIT; trả true đúng một lần mỗi đợt, lúc cần báo. */
+function trackProblem(e: ConnHistoryEntry, kind: 'syn' | 'cw', present: boolean, now: number): boolean {
+  const streak = kind === 'syn' ? 'synStreak' : 'cwStreak'
+  const alerted = kind === 'syn' ? 'synAlerted' : 'cwAlerted'
+  const quietSince = kind === 'syn' ? 'synQuietSince' : 'cwQuietSince'
+  if (present) {
+    e[streak] += 1
+    e[quietSince] = null
+    if (e[streak] < PROBLEM_STREAK || e[alerted]) return false
+    e[alerted] = true
+    return true
+  }
+  e[streak] = 0
+  if (!e[alerted]) return false
+  e[quietSince] ??= now
+  if (now - e[quietSince] >= PROBLEM_QUIET_MS) {
+    e[alerted] = false
+    e[quietSince] = null
+  }
+  return false
 }
 
 interface Agg {
@@ -201,8 +232,10 @@ export function updateConnHistory(
         lastCount: 0,
         synStreak: 0,
         synAlerted: false,
+        synQuietSince: null,
         cwStreak: 0,
-        cwAlerted: false
+        cwAlerted: false,
+        cwQuietSince: null
       }
       history[key] = e
     }
@@ -222,35 +255,15 @@ export function updateConnHistory(
       }
     } else e.miss += 1
 
-    if (a.dir === 'out' && a.syn > 0) {
-      e.synStreak += 1
-      if (e.synStreak >= PROBLEM_STREAK && !e.synAlerted) {
-        event('syn', e, a.syn)
-        e.synAlerted = true
-      }
-    } else {
-      e.synStreak = 0
-      e.synAlerted = false
-    }
-    if (a.cw >= MAP_CLOSE_WAIT_WARN) {
-      e.cwStreak += 1
-      if (e.cwStreak >= PROBLEM_STREAK && !e.cwAlerted) {
-        event('closewait', e, a.cw)
-        e.cwAlerted = true
-      }
-    } else {
-      e.cwStreak = 0
-      e.cwAlerted = false
-    }
+    if (trackProblem(e, 'syn', a.dir === 'out' && a.syn > 0, now)) event('syn', e, a.syn)
+    if (trackProblem(e, 'cw', a.cw >= MAP_CLOSE_WAIT_WARN, now)) event('closewait', e, a.cw)
   }
 
   for (const [key, e] of Object.entries(history)) {
     if (agg.has(key)) continue
-    e.synStreak = 0
-    e.synAlerted = false
-    e.cwStreak = 0
-    e.cwAlerted = false
     if (scan.truncated) continue // có thể nằm ở phần bị cắt
+    trackProblem(e, 'syn', false, now)
+    trackProblem(e, 'cw', false, now)
     e.scans += 1
     e.miss += 1
     pushRecent(e, false)
@@ -332,8 +345,10 @@ export function cleanConnHistory(raw: unknown): ConnHistory {
       lastCount: num(o.lastCount) ?? 0,
       synStreak: num(o.synStreak) ?? 0,
       synAlerted: o.synAlerted === true,
+      synQuietSince: num(o.synQuietSince),
       cwStreak: num(o.cwStreak) ?? 0,
-      cwAlerted: o.cwAlerted === true
+      cwAlerted: o.cwAlerted === true,
+      cwQuietSince: num(o.cwQuietSince)
     }
     n += 1
   }

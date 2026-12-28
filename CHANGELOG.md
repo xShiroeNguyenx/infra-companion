@@ -5,6 +5,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.20.1] — 2026-12-28
+
+### Fixed
+
+- **The infrastructure map reports a dead connection once, not again and again.** When a server kept trying to reach a machine that did not answer, the attempt (SYN-SENT) showed up in some scans and not in others, and every gap started a new alert, so one dead backend could fill Notifications. The same happened with CLOSE-WAIT moving around its limit. Now one problem gives one alert, and a new alert comes only after an hour of scans without it. Time when the app is closed does not count as quiet, and neither does a scan whose output was cut short. If the problem never goes away, you may get a reminder after a day, then about once a week.
+
 ## [0.20.0] — 2026-12-25
 
 ### Added

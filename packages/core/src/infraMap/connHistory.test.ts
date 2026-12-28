@@ -3,6 +3,7 @@ import type { ConnScanDto, ScanConn } from '@infra/shared'
 import {
   FLAP_WINDOW_MS,
   LOST_FORGET_MS,
+  PROBLEM_QUIET_MS,
   STABLE_WINDOW,
   cleanConnHistory,
   isStable,
@@ -182,6 +183,60 @@ describe('updateConnHistory — chống nảy mất / nối lại', () => {
     const r = run([S, S, S, M, M, S, S, M, M, S, S])
     const later = run([S, S, M, M], r.history, r.t + FLAP_WINDOW_MS)
     expect(later.events.map((e) => e.kind)).toEqual(['lost'])
+  })
+})
+
+describe('updateConnHistory — một đợt SYN-SENT / CLOSE-WAIT chỉ báo một lần', () => {
+  const syn = conn('10.20.30.45', 8080, 1, 'syn-sent', 'httpd')
+  const cw = conn('10.20.30.46', 8080, 30, 'close-wait', 'httpd')
+  const QUIET_SCANS = PROBLEM_QUIET_MS / MIN
+
+  it('SYN-SENT lúc quét trúng lúc không (httpd thử lại backend theo nhịp) → một cảnh báo cho cả ngày', () => {
+    const cycle = [scan([syn]), scan([syn]), scan([]), scan([syn]), scan([syn]), scan([]), scan([])]
+    const r = run(Array.from({ length: 100 }, () => cycle).flat())
+    expect(r.events.map((e) => e.kind)).toEqual(['syn'])
+  })
+
+  it('CLOSE-WAIT lên xuống quanh ngưỡng cũng chỉ báo một lần', () => {
+    const low = conn('10.20.30.46', 8080, 5, 'close-wait', 'httpd')
+    const r = run(Array.from({ length: 20 }, () => [scan([cw]), scan([cw]), scan([low])]).flat())
+    expect(r.events.map((e) => e.kind)).toEqual(['closewait'])
+  })
+
+  it('yên đủ 1 giờ thì đợt sau báo lại; chưa đủ thì không', () => {
+    const quiet = (n: number): ConnScanDto[] => Array.from({ length: n }, () => scan([]))
+    const first = run([scan([syn]), scan([syn])])
+    // Lần quét yên đầu tiên là mốc 0, nên cần thêm một lần nữa để đủ 1 giờ
+    const tooSoon = run([...quiet(QUIET_SCANS), scan([syn]), scan([syn])], first.history, first.t)
+    expect(tooSoon.events).toEqual([])
+    const later = run([...quiet(QUIET_SCANS + 1), scan([syn]), scan([syn])], first.history, first.t)
+    expect(later.events.map((e) => e.kind)).toEqual(['syn'])
+  })
+
+  it('app tắt nhiều giờ không phải là yên: mở lại vẫn thấy lỗi cũ thì không báo lại', () => {
+    const first = run([scan([syn]), scan([syn])])
+    const saved = cleanConnHistory(JSON.parse(JSON.stringify(first.history)))
+    expect(run([scan([syn]), scan([syn])], saved, first.t + 10 * PROBLEM_QUIET_MS).events).toEqual([])
+  })
+
+  it('lần quét bị cắt không cho biết gì: không đếm là yên, không ngắt chuỗi đang thấy', () => {
+    expect(run([scan([syn]), scan([], true), scan([syn])]).events.map((e) => e.kind)).toEqual(['syn'])
+    const first = run([scan([syn]), scan([syn])])
+    const cut = Array.from({ length: QUIET_SCANS * 2 }, () => scan([], true))
+    expect(run([...cut, scan([syn]), scan([syn])], first.history, first.t).events).toEqual([])
+  })
+
+  it('hai đầu kia khác nhau là hai sự cố, mỗi cái báo riêng', () => {
+    const other = conn('10.20.30.47', 8080, 1, 'syn-sent', 'httpd')
+    const r = run([scan([syn]), scan([syn, other]), scan([syn, other])])
+    expect(r.events.map((e) => e.peerIp)).toEqual(['10.20.30.45', '10.20.30.47'])
+  })
+
+  it('bản lưu cũ (chưa có mốc yên) vẫn giữ cờ đã báo', () => {
+    const { synQuietSince: _s, cwQuietSince: _c, ...old } = run([scan([syn]), scan([syn])]).history['out|10.20.30.45|8080']!
+    const back = cleanConnHistory({ 'out|10.20.30.45|8080': old })
+    expect(back['out|10.20.30.45|8080']).toMatchObject({ synAlerted: true, synQuietSince: null, cwQuietSince: null })
+    expect(run([scan([]), scan([syn]), scan([syn])], back, 2 * MIN).events).toEqual([])
   })
 })
 

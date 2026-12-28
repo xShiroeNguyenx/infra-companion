@@ -90,7 +90,10 @@ lần quét THÀNH CÔNG:
   như trước, để không lặng lẽ bỏ sót host thật.
 - **Chống nảy**: một kết nối đã báo "mất" 2 lần trong 1 giờ thì các lần mất / nối lại sau đó chỉ đổi
   trạng thái trên sơ đồ, không ghi thêm sự kiện, cho tới khi yên được 1 giờ.
-- **SYN-SENT** hoặc **CLOSE-WAIT ≥ 20** kéo dài 2 lần quét → một cảnh báo mỗi đợt (không lặp mỗi lần quét).
+- **SYN-SENT** hoặc **CLOSE-WAIT ≥ 20** kéo dài 2 lần quét → một cảnh báo mỗi đợt. Một đợt chỉ hết khi các
+  lần quét thấy yên suốt 1 giờ (`PROBLEM_QUIET_MS`): client gọi máy chết theo nhịp nên lúc quét trúng lúc
+  không, trước v0.20.1 mỗi lần quét trượt là hết đợt và báo lại từ đầu. Lúc app tắt và lần quét bị cắt
+  output không tính là yên. Lỗi không bao giờ hết thì vẫn được nhắc lại khi mục bị quên (dòng cuối).
 - Kết nối vào chỉ theo dõi CLOSE-WAIT từ IP nội bộ (client internet đến rồi đi liên tục).
 - Quên sau 24 giờ mất hoặc 7 ngày không thấy; tối đa 400 mục mỗi host.
 
