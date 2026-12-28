@@ -186,3 +186,48 @@ describe('validateManifestV2 — danh mục và nhãn (lọc ở Plugin Center)'
     expect(errorsOf(base({ tags })).join('\n')).toContain('tags')
   })
 })
+
+describe('contributes.checks', () => {
+  const check = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ id: 'disk', title: 'Disk', entry: 'check.html', target: 'host', scripts: ['df'], ...over })
+  const withChecks = (checks: unknown, over: Record<string, unknown> = {}): Record<string, unknown> =>
+    base({
+      permissions: ['hosts.exec', 'db.query'],
+      contributes: {
+        scripts: [
+          { id: 'df', file: 'df.sh', interpreter: 'sh', description: 'df' },
+          { id: 'orders', file: 'orders.sql', interpreter: 'sql', description: 'orders' }
+        ],
+        checks
+      },
+      ...over
+    })
+
+  test('hợp lệ: mặc định 30 phút, tối thiểu 5; plugin chỉ có phép kiểm cũng được', () => {
+    const res = validateManifestV2(withChecks([check(), check({ id: 'orders', target: 'db', scripts: ['orders', 'orders'], defaultEveryMinutes: 60, minEveryMinutes: 1, titles: { vi: 'Đơn hàng' } })]), 'disk-report')
+    if (!res.ok) throw new Error(res.errors.join('; '))
+    expect(res.manifest.contributes.checks).toEqual([
+      { id: 'disk', title: 'Disk', titles: {}, entry: 'check.html', target: 'host', scripts: ['df'], defaultEveryMinutes: 30, minEveryMinutes: 5 },
+      { id: 'orders', title: 'Disk', titles: { vi: 'Đơn hàng' }, entry: 'check.html', target: 'db', scripts: ['orders'], defaultEveryMinutes: 60, minEveryMinutes: 5 }
+    ])
+  })
+
+  test('không khai thì là mảng rỗng', () => {
+    const res = validateManifestV2(base(), 'disk-report')
+    expect(res.ok && res.manifest.contributes.checks).toEqual([])
+  })
+
+  test.each([
+    ['không phải mảng', {}, 'mảng tối đa 8'],
+    ['quá 8 phép kiểm', Array.from({ length: 9 }, (_, i) => check({ id: `c${i}` })), 'mảng tối đa 8'],
+    ['trùng id', [check(), check()], 'trùng'],
+    ['trang không phải .html', [check({ entry: 'check.js' })], '.entry'],
+    ['target lạ', [check({ target: 'cluster' })], '.target'],
+    ['không có script', [check({ scripts: [] })], 'ít nhất một'],
+    ['script chưa khai', [check({ scripts: ['gone'] })], 'không có script "gone"'],
+    ['kiểm host bằng script SQL', [check({ scripts: ['orders'] })], 'không hợp với target'],
+    ['kiểm DB bằng script shell', [check({ target: 'db' })], 'không hợp với target'],
+    ['chu kỳ không phải số nguyên', [check({ defaultEveryMinutes: 2.5 })], 'defaultEveryMinutes']
+  ])('từ chối: %s', (_name, checks, needle) => {
+    expect(errorsOf(withChecks(checks)).join('\n')).toContain(needle)
+  })
+})

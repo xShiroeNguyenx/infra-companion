@@ -8,7 +8,7 @@ from this SDK. The app checks every call against the permissions the user grante
 - [`infra-plugin.js`](infra-plugin.js): the SDK, one file you copy into your plugin.
 - [`infra-plugin.d.ts`](infra-plugin.d.ts): types, for autocomplete in your editor.
 - [`template/my-plugin`](template/my-plugin): a starter plugin.
-- [`examples/`](examples): three complete plugins (see [Examples](#examples)).
+- [`examples/`](examples): four complete plugins (see [Examples](#examples)).
 
 ## Contents
 
@@ -20,6 +20,7 @@ from this SDK. The app checks every call against the permissions the user grante
 - [API reference](#api-reference)
 - [Events](#events)
 - [Running commands on hosts](#running-commands-on-hosts)
+- [Scheduled checks](#scheduled-checks)
 - [Background page and palette commands](#background-page-and-palette-commands)
 - [Matching the app theme](#matching-the-app-theme)
 - [Themes for the app](#themes-for-the-app)
@@ -110,10 +111,12 @@ in the package. `import 'infra-plugin.js'` from your bundle also works; it sets 
 | `background` | Optional HTML file for a hidden page that runs while the plugin is on. |
 | `contributes.tabs` | Up to 8. `titles` may translate the title for `vi`, `en`, `ja`. A tab may have its own `icon`. |
 | `contributes.commands` | Up to 32 palette commands. The id must start with `<plugin id>.`. `titles` works like for tabs. A plugin with commands needs a tab or a background page to receive them. |
-| `contributes.scripts` | Up to 32. Needs `hosts.exec`. `interpreter` is `sh` or `awk`, the file is at most 256 KiB, and `description` (up to 200 characters) is shown to the user. |
+| `contributes.scripts` | Up to 32. `interpreter` is `sh` or `awk` (needs `hosts.exec`), or `sql` (needs `db.query`). The file is at most 256 KiB, and `description` (up to 200 characters) is shown to the user. |
+| `contributes.checks` | Up to 8 checks the user can put on a schedule. App 0.21.0+; older apps ignore the field. See [Scheduled checks](#scheduled-checks). |
 | `contributes.themes` | Up to 4 themes for the app's own interface. Needs `theme`. See [Themes for the app](#themes-for-the-app). |
 
-A plugin needs at least one tab, a background page or a theme. A theme-only plugin is fine.
+A plugin needs at least one tab, a background page, a theme or a check. A theme-only plugin is fine. A plugin
+with only checks loads from app 0.21.0 on, so give it `"engines": { "infra": ">=0.21.0" }`.
 
 ## Permissions
 
@@ -258,6 +261,16 @@ The result: `{ jobId, exitCode, error, timedOut, truncated, cancelled, stdout, s
 `refused`, `unreachable`, `dns`, `hostkey`, `agent`, `vault-locked`, `other`), never the raw message, which
 could contain the host's address.
 
+### Scheduled checks (app 0.21.0+)
+
+Only for the page in `contributes.checks[].entry`. See [Scheduled checks](#scheduled-checks).
+
+| Method | Description |
+|---|---|
+| `checks.run(handler)` | Call it once. Runs `handler(run)` for the current run and reports the signals it returns. If it throws, the app records "could not check" with your message. |
+| `checks.current()` | `{ runId, checkId, target: { kind, id, label } }`, or `null` on any other page. |
+| `checks.report(runId, signals)` / `checks.fail(runId, message)` | What `run` uses. One of them ends the run. |
+
 ### AI (permission `ai`)
 
 | Method | Description |
@@ -331,6 +344,73 @@ awk: echo <base64 of the script> | base64 -d | nice -n 19 awk -v name='value' �
   no longer matches what the user approved.
 
 See [`examples/access-log-analyzer/scripts/analyze.sh`](examples/access-log-analyzer/scripts/analyze.sh).
+
+## Scheduled checks
+
+A check is a page the app opens hidden on a schedule, with nobody at the computer. It looks at one host or one
+database connection and returns the problems it found. The app compares them with the previous run and
+notifies the user only when something changed.
+
+```json
+"contributes": {
+  "scripts": [{ "id": "df", "file": "scripts/df.sh", "interpreter": "sh", "description": "Free space (read-only df)." }],
+  "checks": [{
+    "id": "disk",
+    "title": "Disk space",
+    "titles": { "vi": "Dung lượng đĩa", "ja": "ディスク容量" },
+    "entry": "check.html",
+    "target": "host",
+    "scripts": ["df"],
+    "defaultEveryMinutes": 60,
+    "minEveryMinutes": 15
+  }]
+}
+```
+
+```js
+// check.js, loaded by check.html after infra-plugin.js
+infra.checks.run(async (run) => {
+  const res = await infra.hosts.runScript(run.target.id, 'df')
+  const disks = parse(res.stdout)
+  if (res.error || !disks) throw new Error('df did not finish') // "could not check"
+  return disks
+    .filter((d) => d.used >= 85)
+    .map((d) => ({ key: 'space:' + d.mount, level: d.used >= 95 ? 'danger' : 'warn', title: d.mount + ' is ' + d.used + '% full' }))
+})
+```
+
+- `target` is `host` (scripts in `sh` / `awk`) or `db` (scripts in `sql`). `scripts` lists the only scripts a run
+  may use; the user sees that list when turning the check on.
+- Nothing is scheduled by installing a plugin. The user turns a check on per host or connection, under
+  **Scheduled jobs → Plugin checks**, and picks how often. The app never runs one more often than every 5 minutes.
+- Return `[]` only when you really looked and found nothing. If the output is cut short or a tool is missing,
+  throw: the app then keeps the earlier problems open instead of calling them solved.
+
+**Signals**
+
+| Field | Rules |
+|---|---|
+| `key` | Identity of the problem, up to 200 characters. Same key, same problem, so never put a measurement in it: `disk_low`, not `disk_4pct`. One problem per object: `no_pk:shop.orders`. |
+| `level` | `danger` notifies at once. `warn` notifies after two runs in a row. `info` is only shown in the list. |
+| `title` | One line, up to 160 characters. It goes into notifications and, for `danger`, the user's webhook: no secrets. |
+| `detail` | Optional, up to 500 characters. Shown in the app only. |
+
+At most 50 signals per run. A duplicate key or a field that breaks a rule rejects the whole report.
+A problem is over once it has been missing for two runs and at least an hour.
+
+**What a run may do**
+
+- Only `checks.*`, `app.info`, `storage.*` and the declared scripts, on `run.target.id`. Anything else rejects with
+  `unattended`, even on a host the user picked for your tab.
+- The app never shows a dialog during a run. An unknown host key or a missing password ends it as "could not check".
+- A run has 3 minutes. The app keeps the clock and cancels what is still running.
+- The page is hidden, so the browser slows timers down to about one per second. Wait for promises, not for `setTimeout`.
+- Do not navigate away from the entry page: the run belongs to that page.
+- Every run starts with a fresh page. Keep what you need between runs in `infra.storage`. Counters that only grow
+  since the server started never go back to zero, so compare with the previous value yourself.
+- Use a page of its own for the check, not your tab's page.
+
+See [`examples/disk-check`](examples/disk-check).
 
 ## Background page and palette commands
 
@@ -627,6 +707,7 @@ string; English reaches the most users.
 | `vault-locked` | Storage is unavailable until the user unlocks the app |
 | `no-terminal` | `terminal.insert` with no terminal open |
 | `rate-limited` | Too many toasts |
+| `unattended` | Not available in a [scheduled check](#scheduled-checks), or not on that run's target |
 | `invalid-params` | A parameter is missing, too long or malformed (the message says which) |
 | `disabled`, `incompatible`, `unavailable` | The plugin is off, needs a newer app, or was removed |
 | `failed` | Something went wrong in the app; details are not passed to plugins |
@@ -762,6 +843,7 @@ node infra-publish.mjs price                      # list prices and the link eac
 |---|---|
 | [`hello-world`](examples/hello-world) | Theme variables, languages, storage, clipboard, toasts, a palette command. No permissions. |
 | [`output-highlighter`](examples/output-highlighter) | A background page watching the terminal (`terminal.read`), a palette command handled in the background, typing into the terminal (`terminal.insert`), sharing state between pages through storage. |
+| [`disk-check`](examples/disk-check) | A [scheduled check](#scheduled-checks) with no page of its own: a read-only script, thresholds, translated signals (`hosts.exec`). |
 | [`access-log-analyzer`](examples/access-log-analyzer) | Host picker, a declared read-only script with values passed safely, cancelling a job, saving a report, asking the AI and opening the AI chat (`hosts.exec`, `ai`). |
 
 ## License

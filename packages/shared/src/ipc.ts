@@ -400,6 +400,22 @@ export const IPC = {
   PLUGINS_V2_DB_DELETE: 'plugins-v2:db-delete',
   PLUGINS_V2_DB_TEST: 'plugins-v2:db-test',
   PLUGINS_V2_NOTIFY: 'plugins-v2:notify',
+  // Kiểm tra định kỳ của plugin (docs/plugin-checks.md)
+  PLUGIN_CHECKS_OVERVIEW: 'plugin-checks:overview',
+  PLUGIN_CHECKS_SAVE: 'plugin-checks:save',
+  PLUGIN_CHECKS_DELETE: 'plugin-checks:delete',
+  PLUGIN_CHECKS_RUN_NOW: 'plugin-checks:run-now',
+  PLUGIN_CHECKS_RUNS: 'plugin-checks:runs',
+  /** Kết nối DB người dùng đã khai cho plugin; `pick` mở hộp khai / chọn kết nối. */
+  PLUGIN_CHECKS_PICK_DB: 'plugin-checks:pick-db',
+  PLUGIN_CHECKS_CHANGED: 'plugin-checks:changed',
+  /** Main → renderer: dựng / gỡ iframe ẩn của một lượt. */
+  PLUGIN_CHECKS_FRAME_OPEN: 'plugin-checks:frame-open',
+  PLUGIN_CHECKS_FRAME_CLOSE: 'plugin-checks:frame-close',
+  /** Lớp iframe vừa gắn vào trang hỏi: những iframe nào đang phải có (tin `frame-open` có thể đã tới trước lúc nó nghe). */
+  PLUGIN_CHECKS_FRAMES: 'plugin-checks:frames',
+  /** Renderer → main: iframe của lượt nạp lỗi hoặc không qua kiểm cách ly. */
+  PLUGIN_CHECKS_FRAME_LOST: 'plugin-checks:frame-lost',
   PLUGINS_V2_OPEN_CHAT: 'plugins-v2:open-chat',
   /** renderer → main: theme plugin đang dùng (hoặc null) — main chỉ phục vụ file của theme này cho trang app. */
   PLUGINS_V2_SET_THEME: 'plugins-v2:set-theme',

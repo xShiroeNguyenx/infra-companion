@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { collectAttention, type AttentionKind, type MetricHistoryHostDto, type MetricHistoryPointDto, type TunnelRuleDto } from '@infra/shared'
+import { collectAttention, pluginCheckAttention, type AttentionKind, type MetricHistoryHostDto, type MetricHistoryPointDto, type TunnelRuleDto } from '@infra/shared'
 import type { WorkspaceTab } from '../../stores/tabs'
 import { useDataStore } from '../../stores/data'
 import { pinnedFirst, useFavoritesStore, useTunnelFavoritesStore } from '../../stores/favorites'
@@ -23,16 +23,18 @@ import { ToolGrid } from './ToolGrid'
 import { GroupHostsPanel } from './GroupHostsPanel'
 import { APP_SHORTCUTS, terminalShortcuts } from '../../lib/shortcutList'
 import { useHttpChecksStore } from '../../stores/httpChecks'
+import { usePluginChecksStore } from '../../stores/pluginChecks'
 import { useT } from '../../i18n'
 
 const LOCALES = { vi: 'vi-VN', en: 'en-US', ja: 'ja-JP' } as const
 
 /** Nhãn cho từng loại vấn đề trên dải "Cần chú ý". */
-const ATTENTION_LABEL: Record<AttentionKind, 'dashboard.attHostDown' | 'dashboard.attTunnel' | 'dashboard.attRepl' | 'dashboard.attHttp'> = {
+const ATTENTION_LABEL: Record<AttentionKind, 'dashboard.attHostDown' | 'dashboard.attTunnel' | 'dashboard.attRepl' | 'dashboard.attHttp' | 'dashboard.attCheck'> = {
   'host-down': 'dashboard.attHostDown',
   'tunnel-error': 'dashboard.attTunnel',
   replication: 'dashboard.attRepl',
-  'http-down': 'dashboard.attHttp'
+  'http-down': 'dashboard.attHttp',
+  'plugin-check': 'dashboard.attCheck'
 }
 
 // Giống Sidebar: user@host hoặc user@host:port thì coi là quick-connect target
@@ -154,6 +156,8 @@ export function DashboardView({ active }: { active: boolean }) {
   // Theo dõi URL: check đang BÁO (fail liên tiếp đủ số lần) cũng lên dải "Cần chú ý"
   const httpChecks = useHttpChecksStore((s) => s.checks)
   const httpSummaries = useHttpChecksStore((s) => s.summaries)
+  // Kiểm tra định kỳ của plugin: cùng những vấn đề đã báo, và chỉ mức nguy hiểm
+  const checksOverview = usePluginChecksStore((s) => s.overview)
   const attention = useMemo(
     () =>
       collectAttention({
@@ -164,9 +168,10 @@ export function DashboardView({ active }: { active: boolean }) {
         tunnelState: tunnelStates,
         replicaIssues,
         httpChecks,
-        httpState: httpSummaries
+        httpState: httpSummaries,
+        checkIssues: pluginCheckAttention(checksOverview?.schedules ?? [])
       }),
-    [watcherEnabled, hosts, hostStatuses, tunnels, tunnelStates, replicaIssues, httpChecks, httpSummaries]
+    [watcherEnabled, hosts, hostStatuses, tunnels, tunnelStates, replicaIssues, httpChecks, httpSummaries, checksOverview]
   )
 
   // Cheat sheet: phím app (cố định) + 4 phím terminal theo đúng giá trị user đang đặt

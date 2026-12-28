@@ -3,7 +3,6 @@ import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
   DB_CONNECTIONS_MAX,
   PluginCallError,
-  classifySshError,
   dbConnectionDto,
   dbSecretKey,
   dbSecretPrefix,
@@ -12,15 +11,16 @@ import {
   parseDbConnection,
   runSqlScript,
   sqlErrorCode,
+  sshErrorCodeOf,
   type PluginBrokerAdapters,
   type PluginDbConnection,
   type ReplEndpointTarget
 } from '@infra/core'
 import { IPC, PLUGIN_DB_PICK_TIMEOUT_MS, type PluginV2DbConnectionDto, type PluginV2DbSaveResult, type PluginV2DbTestResult } from '@infra/shared'
-import { ConnectCancelledError, makeHostKeyVerifier, prepareConnection } from './connection'
+import { ConnectCancelledError, NeedsDesktopError, makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
 import { recordDailyActivity } from './dailyReport'
 import { askRenderer } from './prompts'
-import { borrowTunnel } from './tunnels'
+import { TunnelStartError, borrowTunnel, borrowTunnelUnattended } from './tunnels'
 import { getVault, touchActivity } from './vault'
 
 /**
@@ -42,14 +42,18 @@ class DbPathError extends Error {
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** Người gọi phải đóng `probe` rồi gọi `release` (trả tunnel đã mượn). */
-async function openSession(sender: WebContents, c: PluginDbConnection) {
+/**
+ * Người gọi phải đóng `probe` rồi gọi `release` (trả tunnel đã mượn). `sender` null = lượt kiểm tra định kỳ,
+ * không có ai để hỏi: thiếu mật khẩu hay host key lạ thì hỏng với mã nói được lý do.
+ */
+async function openSession(sender: WebContents | null, c: PluginDbConnection) {
   const common = { probeMode: 'driver' as const, dbUser: c.user, dbPassword: c.password }
   let target: ReplEndpointTarget
   let release = (): void => undefined
   try {
     if (c.sourceKind === 'tunnel') {
-      const borrowed = await borrowTunnel(sender, c.sourceId)
+      if (!sender && !getVault().getTunnel(c.sourceId)) throw new DbPathError('host-not-found', 'Tunnel của kết nối này đã bị xoá')
+      const borrowed = sender ? await borrowTunnel(sender, c.sourceId) : await borrowTunnelUnattended(c.sourceId)
       const { rule } = borrowed
       release = borrowed.release
       target = { ...common, hostId: rule.hostId, dbPort: rule.bindPort, chain: [], localAddress: { host: rule.bindHost || '127.0.0.1', port: rule.bindPort } }
@@ -65,16 +69,18 @@ async function openSession(sender: WebContents, c: PluginDbConnection) {
   } catch (e) {
     if (e instanceof DbPathError) throw e
     if (e instanceof ConnectCancelledError) throw new DbPathError('canceled', e.message)
+    if (e instanceof NeedsDesktopError) throw new DbPathError('needs-user', e.message)
+    if (!sender && e instanceof TunnelStartError) throw new DbPathError(`ssh-${e.code}`, e.message)
     if (/Vault đang khoá/.test(messageOf(e))) throw new PluginCallError('vault-locked', 'Infra Companion đang khoá')
     throw new DbPathError(c.sourceKind === 'tunnel' ? 'tunnel' : 'ssh-other', messageOf(e))
   }
   try {
-    const session = await openEndpointProbe(target, makeHostKeyVerifier(sender))
+    const session = await openEndpointProbe(target, sender ? makeHostKeyVerifier(sender) : makeKnownHostVerifier(() => undefined))
     return { probe: session.probe, hostId: target.hostId, release }
   } catch (e) {
     release()
     // Lỗi của MySQL thì ra số; còn lại là lỗi của chặng SSH
-    const code = sqlErrorCode(e) ?? (c.sourceKind === 'tunnel' ? 'failed' : `ssh-${classifySshError(e instanceof Error ? e : new Error(String(e)))}`)
+    const code = sqlErrorCode(e) ?? (c.sourceKind === 'tunnel' ? 'failed' : `ssh-${sshErrorCodeOf(e)}`)
     throw new DbPathError(code, messageOf(e))
   }
 }
@@ -92,6 +98,12 @@ function loadAll(pluginId: string): PluginDbConnection[] {
     .map((k) => parseDbConnection(vault.pluginSecretGet('db', k)))
     .filter((c): c is PluginDbConnection => c !== null)
     .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** Kết nối DB của một plugin (id + nhãn) cho màn hình kiểm tra định kỳ. Vault khoá thì ném. */
+export function pluginDbConnection(pluginId: string, id: string): { id: string; label: string } | null {
+  const c = load(pluginId, id)
+  return c ? { id: c.id, label: c.label } : null
 }
 
 /** Gỡ plugin → mật khẩu DB của nó không ở lại. */
@@ -119,9 +131,9 @@ export function pluginDbAdapter(mainSender: () => WebContents | null): NonNullab
     },
     run: async (req) => {
       requireUnlocked()
-      const sender = mainSender()
+      const sender = req.unattended ? null : mainSender()
       const c = load(req.pluginId, req.connectionId)
-      if (!sender || !c) return { connected: false, code: 'failed' }
+      if (!c || (!sender && !req.unattended)) return { connected: false, code: 'failed' }
       let opened: Awaited<ReturnType<typeof openSession>>
       try {
         opened = await openSession(sender, c)
@@ -131,7 +143,8 @@ export function pluginDbAdapter(mainSender: () => WebContents | null): NonNullab
         return { connected: false, code: e.code }
       }
       try {
-        recordDailyActivity('plugin', { hostIds: [opened.hostId], detail: req.pluginName })
+        // Báo cáo hằng ngày chỉ gồm việc người dùng làm
+        if (!req.unattended) recordDailyActivity('plugin', { hostIds: [opened.hostId], detail: req.pluginName })
         return await runSqlScript(opened.probe, req.statements, { signal: req.signal, ...(req.timeoutMs === null ? {} : { timeoutMs: req.timeoutMs }) })
       } finally {
         opened.release()
@@ -141,7 +154,11 @@ export function pluginDbAdapter(mainSender: () => WebContents | null): NonNullab
 }
 
 /** IPC của hộp khai kết nối. `known`: plugin có thật; `fromApp`: lời gọi đến từ trang app, không phải iframe. */
-export function registerPluginDbIpc(fromApp: (event: IpcMainInvokeEvent) => boolean, known: (id: unknown) => id is string): void {
+export function registerPluginDbIpc(
+  fromApp: (event: IpcMainInvokeEvent) => boolean,
+  known: (id: unknown) => id is string,
+  onDeleted: (pluginId: string, connectionId: string) => void
+): void {
   const guard = (event: IpcMainInvokeEvent, pluginId: unknown): string => {
     if (!fromApp(event) || !known(pluginId)) throw new Error('Lời gọi không hợp lệ')
     touchActivity()
@@ -169,7 +186,10 @@ export function registerPluginDbIpc(fromApp: (event: IpcMainInvokeEvent) => bool
 
   ipcMain.handle(IPC.PLUGINS_V2_DB_DELETE, (event, raw: unknown, id: unknown) => {
     const pluginId = guard(event, raw)
-    if (typeof id === 'string') getVault().pluginSecretDelete('db', dbSecretKey(pluginId, id))
+    if (typeof id === 'string') {
+      getVault().pluginSecretDelete('db', dbSecretKey(pluginId, id))
+      onDeleted(pluginId, id)
+    }
     return dtos(pluginId)
   })
 

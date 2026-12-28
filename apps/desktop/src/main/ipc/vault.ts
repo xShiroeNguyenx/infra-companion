@@ -52,7 +52,7 @@ function dekFilePath(): string {
   return join(app.getPath('userData'), 'vault-dek.bin')
 }
 
-function isRemembered(): boolean {
+export function isRemembered(): boolean {
   return existsSync(dekFilePath())
 }
 

@@ -153,6 +153,13 @@ interface UiState {
   openNetTool: (tool: 'scan') => void
   clearNetTool: () => void
   /**
+   * Trang Lịch chạy tự động mở thẳng vào mục Kiểm tra của plugin (nút trên thẻ plugin). `newFor`: mở
+   * luôn form bật kiểm tra cho plugin đó; null = chỉ hiện danh sách. Mọi `setModal` đều xoá, nên lần mở
+   * sau từ chỗ khác không rơi vào form cũ.
+   */
+  pluginChecksIntent: { newFor: string | null } | null
+  openPluginChecks: (newFor: string | null) => void
+  /**
    * Trợ lý AI (F09) — DOCK cạnh terminal, nên có cờ riêng thay vì nằm trong `modal`.
    *
    * `modal` chỉ giữ được MỘT giá trị: để AI ở đó thì mở bất cứ hộp nào khác là AI bị đóng và
@@ -263,6 +270,12 @@ export const useUiStore = create<UiState>((set, get) => ({
     get().setModal('net')
   },
   clearNetTool: () => set({ netTool: null }),
+  pluginChecksIntent: null,
+  openPluginChecks: (newFor) => {
+    // Một lần set duy nhất: JobsModal chỉ đọc yêu cầu lúc mount
+    useToolUsageStore.getState().record('jobs')
+    set({ modal: 'jobs', pluginChecksIntent: { newFor } })
+  },
   // Mở cửa sổ chẩn đoán (từ menu/palette/pill) luôn xoá cờ thu nhỏ để hiện đầy đủ.
   setModal: (modal) => {
     // Đếm lượt dùng cho lưới công cụ Dashboard. Đặt ở ĐÂY vì mọi đường mở công cụ (menu `⋯`,
@@ -309,7 +322,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       set({ vrmPanelOpen: true, vrmSettingsRequested: true })
       return
     }
-    set({ modal })
+    set({ modal, pluginChecksIntent: null })
   },
   // Mở panel = đưa nó lên MẶT TRƯỚC của dock chung. Không kéo tab theo thì bấm "Trợ lý AI" lúc
   // đang xem tab chẩn đoán sẽ như không có gì xảy ra — panel đã mở sẵn, chỉ nằm ở tab kia.

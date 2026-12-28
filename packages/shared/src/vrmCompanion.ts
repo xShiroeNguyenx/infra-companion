@@ -128,6 +128,8 @@ export function eventActions(ev: {
         return [{ tool: 'tunnels', hostId: h }]
       case 'map':
         return [{ tool: 'infra-map', hostId: h }]
+      case 'check':
+        return [{ tool: 'jobs', hostId: h }]
       default:
         // terminal = user đang ngồi ngay ở terminal đó; user/app/remote không có công cụ riêng
         return []

@@ -4,7 +4,7 @@ import * as net from 'node:net'
 import { Transform, type Duplex, type TransformCallback } from 'node:stream'
 import type { Client } from 'ssh2'
 import type { TunnelRuleDto, TunnelStateDto, TunnelStatus } from '@infra/shared'
-import { establishChain, type ChainEndpoint } from './establish'
+import { establishChain, sshErrorCodeOf, type ChainEndpoint, type SshErrorCode } from './establish'
 import {
   loginScriptEntersAnotherHost,
   planExecFromLoginSteps,
@@ -68,6 +68,8 @@ interface ActiveTunnel {
   closeChain: (() => void) | null
   status: TunnelStatus
   detail?: string
+  /** Mã lỗi của lần bật hỏng gần nhất. */
+  errorCode?: SshErrorCode
   stopping: boolean
   loginSteps?: LoginStepLike[]
   temporary: boolean
@@ -101,6 +103,11 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
   isRunning(ruleId: string): boolean {
     const tunnel = this.active.get(ruleId)
     return tunnel !== undefined && (tunnel.status === 'active' || tunnel.status === 'starting')
+  }
+
+  /** Vì sao lần bật gần nhất hỏng (`detail` trong state là câu cho người đọc); null = không hỏng lúc bật. */
+  startError(ruleId: string): SshErrorCode | null {
+    return this.active.get(ruleId)?.errorCode ?? null
   }
 
   async start(rule: TunnelRuleDto, config: TunnelConnectionConfig): Promise<void> {
@@ -152,6 +159,7 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
     } catch (error) {
       this.teardown(tunnel)
       if (!tunnel.stopping) {
+        tunnel.errorCode = sshErrorCodeOf(error)
         this.setState(tunnel, 'error', error instanceof Error ? error.message : String(error))
       }
     }

@@ -5,6 +5,7 @@ import { runInThisContext, Script } from 'node:vm'
 import { afterAll, describe, expect, test } from 'vitest'
 import { classifyMcpCommand } from '../../mcp/commandPolicy'
 import { discoverPluginsV2 } from './discover'
+import { validatePluginParams } from './rpc'
 import { buildScriptCommand } from './script'
 import { probeShells, runInShell } from './shellForTests'
 
@@ -33,10 +34,10 @@ const ALL_FILES = PACKAGE_DIRS.flatMap(filesUnder)
 const rel = (p: string): string => relative(SDK_DIR, p).replaceAll('\\', '/')
 
 describe('plugin mẫu nạp được', () => {
-  test('3 plugin mẫu đều hợp lệ, không gói nào hỏng', () => {
+  test('mọi plugin mẫu đều hợp lệ, không gói nào hỏng', () => {
     const scan = discoverPluginsV2(EXAMPLES_DIR)
     expect(scan.invalid).toEqual([])
-    expect(scan.valid.map((p) => p.id).sort()).toEqual(['access-log-analyzer', 'hello-world', 'output-highlighter'])
+    expect(scan.valid.map((p) => p.id).sort()).toEqual(['access-log-analyzer', 'disk-check', 'hello-world', 'output-highlighter'])
   })
 
   test('dự án mẫu hợp lệ', () => {
@@ -163,6 +164,54 @@ describe('Access Log Analyzer — phân tích output', () => {
   })
 })
 
+// ── Disk check: phép kiểm định kỳ mẫu ─────────────────────────────────────────────────────────
+
+interface DiskModule {
+  parse(lines: string[]): { space: Array<{ mount: string; used: number }>; inodes: Array<{ mount: string; used: number }>; complete: boolean }
+  signals(parsed: unknown, t: (key: string, vars: Record<string, unknown>) => string): Array<{ key: string; level: string; title: string; detail: string | null }>
+}
+
+function loadDiskCheck(): DiskModule {
+  const mod = { exports: {} as unknown }
+  ;(runInThisContext(`(function (module) {\n${readFileSync(join(EXAMPLES_DIR, 'disk-check', 'disk.js'), 'utf8')}\n})`) as (m: typeof mod) => void)(mod)
+  return mod.exports as DiskModule
+}
+
+describe('Disk check — dấu hiệu', () => {
+  const disk = loadDiskCheck()
+  const t = (key: string, vars: Record<string, unknown>): string => `${key} ${Object.values(vars).join(' ')}`
+  const OUT = [
+    '@@SPACE@@',
+    'Filesystem     1024-blocks      Used Available Capacity Mounted on',
+    '/dev/sda1         41152736  39900000   1252736      97% /',
+    '/dev/sdb1        104857600  92274688  12582912      88% /var/lib/mysql data',
+    '/dev/sdc1        104857600  10485760  94371840      10% /backup',
+    'tmpfs              4015000   4015000         0     100% /run',
+    '/dev/loop3           56960     56960         0     100% /snap/core/1',
+    '@@INODES@@',
+    'Filesystem        Inodes  IUsed   IFree IUse% Mounted on',
+    '/dev/sda1        2621440 2500000  121440   96% /',
+    '@@DONE@@'
+  ]
+
+  test('ngưỡng 85 / 95, bỏ tmpfs và loop, key không chứa số đo, app nhận được', () => {
+    const signals = disk.signals(disk.parse(OUT), t)
+    expect(signals.map((s) => [s.key, s.level])).toEqual([
+      ['space:/', 'danger'],
+      ['inodes:/', 'danger'],
+      ['space:/var/lib/mysql data', 'warn']
+    ])
+    expect(signals[0]).toMatchObject({ title: 'space / 97', detail: 'free 1.2 GB 39 GB' })
+    expect(validatePluginParams('checks.report', { runId: 'chk_1', signals })).toMatchObject({ ok: true })
+  })
+
+  test('output cụt hoặc rỗng → không trọn vẹn, plugin phải báo không kiểm được', () => {
+    expect(disk.parse(OUT.slice(0, 4)).complete).toBe(false)
+    expect(disk.parse(['@@SPACE@@', '@@INODES@@', '@@DONE@@']).complete).toBe(false)
+    expect(disk.parse(OUT).complete).toBe(true)
+  })
+})
+
 const { shell, probes } = probeShells()
 const canRun = shell !== undefined
 
@@ -246,5 +295,16 @@ describe.skipIf(!canRun)('Access Log Analyzer — script chạy thật trong sh'
     expect(missing.parsed.error).toBe('unreadable')
     expect(missing.status).toBe(3)
     expect(analyze(plain, { lines: '5; rm -rf /' }).parsed.error).toBe('bad-lines')
+  })
+})
+
+describe.skipIf(!canRun)('Disk check — script chạy thật trong sh', () => {
+  test('ra ít nhất một ổ đĩa và chạy trọn', { timeout: 90_000 }, () => {
+    const source = readFileSync(join(EXAMPLES_DIR, 'disk-check', 'scripts', 'df.sh'), 'utf8')
+    const built = buildScriptCommand({ interpreter: 'sh', source, vars: {}, positional: [] })
+    if (!built.ok) throw new Error(built.error)
+    const res = runInShell(shell!, built.command, 60_000)
+    expect(res.status, res.stderr).toBe(0)
+    expect(loadDiskCheck().parse(res.stdout.split(/\r?\n/)).complete, res.stdout).toBe(true)
   })
 })

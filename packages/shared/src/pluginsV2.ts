@@ -4,6 +4,8 @@
  * hiện nội dung lúc người dùng duyệt.
  */
 
+import type { PluginCheckDefDto } from './pluginChecks'
+
 export type PluginV2Category = 'monitoring' | 'tools' | 'utilities' | 'system' | 'other' | 'appearance'
 export const PLUGIN_V2_CATEGORIES: readonly PluginV2Category[] = ['monitoring', 'tools', 'utilities', 'system', 'other', 'appearance']
 
@@ -77,6 +79,8 @@ export interface PluginV2Dto {
   hasBackground: boolean
   /** Trang nền trong gói (iframe ẩn sống suốt lúc plugin bật), vd `background.html`. */
   background: string | null
+  /** Phép kiểm người dùng có thể bật theo lịch. */
+  checks: PluginCheckDefDto[]
   /** Theme góp cho giao diện app (cần quyền `theme`). */
   themes: PluginV2ThemeDto[]
   scriptCount: number
@@ -239,6 +243,8 @@ export type PluginV2ActionResult = { ok: true; overview: PluginsV2OverviewDto } 
 /** main → renderer: một sự kiện cho iframe của plugin (`exec.data`, `exec.exit`, `terminal.data`…). */
 export interface PluginV2EventEnvelope {
   pluginId: string
+  /** Lượt kiểm định kỳ mà sự kiện này thuộc về; null = tab / trang nền của plugin. */
+  checkRunId: string | null
   event: { v: 2; kind: 'event'; name: string; data: unknown }
 }
 

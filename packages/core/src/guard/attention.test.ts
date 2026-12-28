@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { collectAttention, type AttentionInput } from '@infra/shared'
+import { collectAttention, pluginCheckAttention, type AttentionInput, type PluginCheckIncidentDto, type PluginCheckScheduleDto } from '@infra/shared'
 
 /** Thực thi ở `packages/shared` — renderer không import được `@infra/core` (CLAUDE.md §5). */
 function input(over: Partial<AttentionInput> = {}): AttentionInput {
@@ -114,5 +114,21 @@ describe('collectAttention', () => {
 
   test('không truyền phần URL (Dashboard cũ) → không ảnh hưởng', () => {
     expect(collectAttention(input({ httpChecks: undefined, httpState: undefined }))).toEqual([])
+  })
+})
+
+describe('kiểm tra định kỳ của plugin', () => {
+  const issue = (over: Partial<PluginCheckIncidentDto> = {}): PluginCheckIncidentDto => ({ key: 'space:/', level: 'danger', title: '/ 97%', detail: null, since: 1, lastSeenAt: 1, present: true, notified: true, ...over })
+  const schedule = (incidents: PluginCheckIncidentDto[] | null, enabled = true): PluginCheckScheduleDto =>
+    ({ id: 's1', enabled, target: { kind: 'host', id: 'h1', label: 'app-01' }, incidents }) as PluginCheckScheduleDto
+
+  test('chỉ vấn đề nguy hiểm, đã báo, lượt gần nhất còn thấy; mỗi lịch một mục', () => {
+    expect(pluginCheckAttention([schedule([issue(), issue({ key: 'space:/var', title: '/var 99%' })])])).toEqual([{ id: 's1', label: 'app-01', detail: '/ 97% (+1)' }])
+    for (const quiet of [[issue({ level: 'warn' })], [issue({ notified: false })], [issue({ present: false })], [], null]) expect(pluginCheckAttention([schedule(quiet)])).toEqual([])
+    expect(pluginCheckAttention([schedule([issue()], false)])).toEqual([])
+  })
+
+  test('lên dải', () => {
+    expect(collectAttention(input({ checkIssues: [{ id: 's1', label: 'app-01', detail: '/ 97%' }] }))).toEqual([{ kind: 'plugin-check', id: 'check:s1', label: 'app-01', detail: '/ 97%' }])
   })
 })

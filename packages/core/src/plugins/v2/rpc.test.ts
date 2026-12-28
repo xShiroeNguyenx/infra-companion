@@ -133,3 +133,28 @@ describe('validatePluginParams — mật khẩu gửi kèm', () => {
     expect(JSON.stringify(bad)).not.toContain('plain-text-pass')
   })
 })
+
+describe('validatePluginParams — checks.report', () => {
+  const good = { key: 'no_pk:shop.orders', level: 'warn', title: 'Bảng không có khoá chính' }
+  const report = (signals: unknown) => validatePluginParams('checks.report', { runId: 'chk_1', signals })
+
+  test('hợp lệ; tiêu đề về một dòng, detail rỗng thành null; danh sách rỗng là "ổn"', () => {
+    expect(report([{ ...good, title: ' a\n\tb ', detail: ' ' }])).toEqual({ ok: true, value: { runId: 'chk_1', signals: [{ ...good, title: 'a b', detail: null }] } })
+    expect(report([])).toMatchObject({ ok: true })
+  })
+
+  test.each([
+    ['không phải mảng', undefined, 'mảng'],
+    ['quá 50', Array.from({ length: 51 }, (_, i) => ({ ...good, key: `k${i}` })), '50'],
+    ['trùng key', [good, good], 'trùng'],
+    ['key rỗng', [{ ...good, key: '' }], 'key'],
+    ['key có xuống dòng', [{ ...good, key: 'a\nb' }], 'key'],
+    ['mức lạ', [{ ...good, level: 'critical' }], 'level'],
+    ['tiêu đề quá dài', [{ ...good, title: 'x'.repeat(161) }], 'title'],
+    ['detail quá dài', [{ ...good, detail: 'x'.repeat(501) }], 'detail'],
+    ['một cái hỏng là từ chối cả lượt', [good, { key: 'b' }], 'signals[1]']
+  ])('từ chối: %s', (_name, signals, needle) => {
+    const res = report(signals)
+    expect(res.ok ? '' : res.error).toContain(needle)
+  })
+})

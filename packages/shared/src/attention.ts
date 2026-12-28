@@ -8,7 +8,7 @@
  * Hàm thuần ở `packages/shared` (không phải core) vì renderer không được import `@infra/core`.
  */
 
-export type AttentionKind = 'host-down' | 'tunnel-error' | 'replication' | 'http-down'
+export type AttentionKind = 'host-down' | 'tunnel-error' | 'replication' | 'http-down' | 'plugin-check'
 
 export interface AttentionItem {
   kind: AttentionKind
@@ -32,6 +32,8 @@ export interface AttentionInput {
   /** Theo dõi URL (tuỳ chọn — Dashboard cũ không truyền): danh sách check + tóm tắt theo id. */
   httpChecks?: Array<{ id: string; label: string }>
   httpState?: Record<string, { alerting: boolean; last?: { error: string | null } | null } | undefined>
+  /** Vấn đề mức nguy hiểm ĐÃ BÁO của kiểm tra định kỳ (nơi gọi lọc sẵn), mỗi máy + phép kiểm một mục. */
+  checkIssues?: Array<{ id: string; label: string; detail?: string }>
 }
 
 /**
@@ -72,6 +74,8 @@ export function collectAttention(input: AttentionInput): AttentionItem[] {
       items.push({ kind: 'http-down', id: `http:${check.id}`, label: check.label, detail: state.last?.error ?? undefined })
     }
   }
+
+  for (const check of input.checkIssues ?? []) items.push({ kind: 'plugin-check', id: `check:${check.id}`, label: check.label, detail: check.detail })
 
   return items
 }

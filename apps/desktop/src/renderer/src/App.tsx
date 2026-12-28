@@ -48,12 +48,13 @@ import { ReloadGuardModal } from './components/ReloadGuardModal'
 import { RecordingsModal } from './components/RecordingsModal'
 import { SettingsModal } from './components/SettingsModal'
 import { HelpModal, type HelpTab } from './components/HelpModal'
-import { PluginBackgroundLayer, PluginTabsLayer } from './components/plugins/PluginFrames'
+import { PluginBackgroundLayer, PluginChecksLayer, PluginTabsLayer } from './components/plugins/PluginFrames'
 import { PluginDbPickPrompt } from './components/plugins/PluginDbDialog'
 import { PluginConsentDialog, PluginHostPickPrompt } from './components/plugins/PluginDialogs'
 import { PluginThemeHost, resetToBuiltInTheme } from './components/plugins/PluginThemeHost'
 import { LANGUAGE_NATIVE, LANGUAGE_TIP } from './components/LanguageSwitcher'
 import { invokePluginCommand, startPluginBridge } from './lib/pluginBridge'
+import { usePluginChecksStore } from './stores/pluginChecks'
 import { pluginRunnable, pluginText, setPluginActionErrorText, usePluginsV2Store } from './stores/pluginsV2'
 import { setMarketTexts } from './stores/pluginMarket'
 import { useAiChatStore } from './stores/aiChat'
@@ -161,6 +162,7 @@ export default function App() {
   // store chung để Sidebar/palette cùng mở — tránh 2 instance modal dẫm chân nhau
   const modal = useUiStore((s) => s.modal)
   const netTool = useUiStore((s) => s.netTool)
+  const pluginChecksIntent = useUiStore((s) => s.pluginChecksIntent)
   const setModal = useUiStore((s) => s.setModal)
   const pluginPanel = usePluginStore((s) => s.panel)
   const monitorActive = useMonitorStore((s) => s.active)
@@ -325,6 +327,8 @@ export default function App() {
     const store = usePluginsV2Store.getState()
     void store.load()
     const offChanged = window.infra.pluginsV2.onChanged((o) => usePluginsV2Store.getState().apply(o))
+    void usePluginChecksStore.getState().load()
+    const offChecks = window.infra.pluginChecks.onChanged((o) => usePluginChecksStore.getState().apply(o))
     const offPick = window.infra.pluginsV2.onPickHost((q) => usePluginsV2Store.getState().pushPick(q))
     const offDb = window.infra.pluginsV2.onPickDb((q) => usePluginsV2Store.getState().pushDb(q))
     const offNotify = window.infra.pluginsV2.onNotify((n) =>
@@ -338,6 +342,7 @@ export default function App() {
     return () => {
       stopBridge()
       offChanged()
+      offChecks()
       offPick()
       offDb()
       offNotify()
@@ -818,6 +823,7 @@ export default function App() {
 
       <PromptsHost />
       <PluginBackgroundLayer />
+      <PluginChecksLayer />
       <PluginConsentDialog />
       <PluginHostPickPrompt />
       <PluginDbPickPrompt />
@@ -829,7 +835,7 @@ export default function App() {
       {modal === 'notifications' && <NotificationsModal onClose={() => setModal(null)} />}
       {modal === 'client-import' && <ClientImportModal onClose={() => setModal(null)} />}
       {modal === 'runbooks' && <RunbooksModal onClose={() => setModal(null)} />}
-      {modal === 'jobs' && <JobsModal onClose={() => setModal(null)} />}
+      {modal === 'jobs' && <JobsModal checks={pluginChecksIntent ?? undefined} onClose={() => setModal(null)} />}
       {modal === 'security' && <SecurityAuditModal onClose={() => setModal(null)} />}
       {modal === 'folder-sync' && <FolderSyncModal onClose={() => setModal(null)} />}
       {modal === 'net' && (

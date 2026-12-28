@@ -1,4 +1,4 @@
-import { LOCAL_API_LIMITS, type HostProposalRow } from '@infra/shared'
+import { LOCAL_API_LIMITS, type HostProposalRow, type PluginCheckSignal } from '@infra/shared'
 import { parseHostProposal } from '../../localApi/hostProposal'
 import { isPluginMethod, type PluginMethod } from './permissions'
 import { SEALED_PASSWORD_RE } from './sealedSecret'
@@ -32,6 +32,10 @@ export interface PluginParamsMap {
   /** `runId` do SDK sinh, để huỷ được khi lời gọi còn đang chờ. */
   'db.runScript': { connectionId: string; scriptId: string; runId: string; timeoutMs: number | null }
   'db.cancel': { runId: string }
+  'checks.current': Record<string, never>
+  'checks.report': { runId: string; signals: PluginCheckSignal[] }
+  /** Plugin tự nói lượt này không kiểm được (đọc output hỏng, thiếu quyền trên server…). */
+  'checks.fail': { runId: string; message: string }
   'ai.ask': { system: string; input: string; maxTokens: number | null }
   'ai.openChat': { title: string; brief: string; question: string | null; hostIds: string[] }
   'storage.get': { key: string }
@@ -60,6 +64,12 @@ const NUL_RE = /\u0000/
 const PROPOSAL_ID_RE = /^p_[A-Za-z0-9_-]{1,64}$/
 /** Số host tối đa một lần đề xuất gỡ. */
 export const PROPOSE_REMOVE_MAX = 100
+
+/** `disk_low`, `no_pk:shop.orders`: tên vấn đề, có thể ghép tên đối tượng. */
+const CHECK_KEY_RE = /^[^\u0000-\u001f\u007f]{1,200}$/
+export const CHECK_SIGNALS_MAX = 50
+export const CHECK_TITLE_MAX = 160
+export const CHECK_DETAIL_MAX = 500
 
 export const EXEC_TIMEOUT_MIN_MS = 1_000
 /** Trần 15 phút — bằng trần một phần của tính năng quét log có sẵn. */
@@ -153,6 +163,28 @@ function stringArray(v: unknown, key: string, max: number, re?: RegExp): string[
   })
 }
 
+/** Chữ thuần một dòng: xuống dòng và ký tự điều khiển thành dấu cách (tiêu đề đi vào thông báo và webhook). */
+const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim()
+
+/** Dấu hiệu của một lượt kiểm. Một cái sai là từ chối cả lượt: bỏ bớt trong im lặng sẽ thành "vấn đề đã hết". */
+function checkSignals(v: unknown): PluginCheckSignal[] {
+  if (!Array.isArray(v) || v.length > CHECK_SIGNALS_MAX) throw new Bad(`signals phải là mảng tối đa ${CHECK_SIGNALS_MAX} dấu hiệu`)
+  const seen = new Set<string>()
+  return v.map((raw, i) => {
+    const where = `signals[${i}]`
+    if (!isObject(raw)) throw new Bad(`${where} phải là object`)
+    const { key, level } = raw
+    if (typeof key !== 'string' || !CHECK_KEY_RE.test(key) || key.trim() !== key) throw new Bad(`${where}.key phải là chuỗi 1–200 ký tự, không ký tự điều khiển`)
+    if (seen.has(key)) throw new Bad(`${where}.key trùng: "${key.slice(0, 60)}"`)
+    seen.add(key)
+    if (level !== 'danger' && level !== 'warn' && level !== 'info') throw new Bad(`${where}.level phải là danger / warn / info`)
+    const title = oneLine(str(raw, 'title', CHECK_TITLE_MAX)!)
+    if (title === '') throw new Bad(`${where}.title không được rỗng`)
+    const detail = str(raw, 'detail', CHECK_DETAIL_MAX, { optional: true, allowEmpty: true })
+    return { key, level, title, detail: detail === null || detail.trim() === '' ? null : detail.trim() }
+  })
+}
+
 /** Giá trị lưu kho phải đi qua JSON được (main lưu dạng JSON mã hoá) và dưới trần. */
 function jsonValue(v: unknown): unknown {
   if (v === undefined) throw new Bad('value bắt buộc (muốn xoá thì dùng storage.delete)')
@@ -186,6 +218,7 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
     case 'hosts.owned':
     case 'hosts.sealKey':
     case 'db.list':
+    case 'checks.current':
     case 'terminal.subscribe':
     case 'terminal.unsubscribe':
       return {}
@@ -213,6 +246,10 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
       }
     case 'db.cancel':
       return { runId: matching(p, 'runId', CALL_ID_RE)! }
+    case 'checks.report':
+      return { runId: matching(p, 'runId', CALL_ID_RE)!, signals: checkSignals(p.signals) }
+    case 'checks.fail':
+      return { runId: matching(p, 'runId', CALL_ID_RE)!, message: oneLine(str(p, 'message', CHECK_DETAIL_MAX)!) }
     case 'hosts.cancel':
       return { jobId: matching(p, 'jobId', CALL_ID_RE)! }
     case 'hosts.proposeAdd': {

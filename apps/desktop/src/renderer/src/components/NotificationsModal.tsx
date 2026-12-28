@@ -39,7 +39,7 @@ const MAX_OCCURRENCES = 20
 const HOUR_MARKS = [0, 6, 12, 18, 24]
 
 /** Tab nguồn hiện thẳng trên thanh; các nguồn còn lại nằm trong menu "Khác". */
-const MAIN_SOURCES: readonly AppEventSource[] = ['monitor', 'replication', 'watcher', 'tunnel', 'http', 'map', 'terminal']
+const MAIN_SOURCES: readonly AppEventSource[] = ['monitor', 'replication', 'watcher', 'tunnel', 'http', 'map', 'check', 'terminal']
 const MORE_SOURCES: readonly AppEventSource[] = EVENT_SOURCES.filter((s) => !MAIN_SOURCES.includes(s))
 
 const SOURCE_KEY: Record<AppEventSource, I18nKey> = {
@@ -49,6 +49,7 @@ const SOURCE_KEY: Record<AppEventSource, I18nKey> = {
   tunnel: 'events.src.tunnel',
   http: 'events.src.http',
   map: 'events.src.map',
+  check: 'events.src.check',
   terminal: 'events.src.terminal',
   user: 'events.src.user',
   app: 'events.src.app',

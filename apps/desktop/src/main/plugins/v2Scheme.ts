@@ -180,12 +180,15 @@ export function isFromMainFrame(win: BrowserWindow | null, senderFrame: WebFrame
 /**
  * iframe của plugin phải chạy ở tiến trình khác trang app (out-of-process iframe). Chung tiến trình
  * thì một lỗi renderer trong plugin chạm được tới trang app → không chấp nhận.
+ *
+ * `mine(run)`: chỉ xét những iframe của nơi gọi. Iframe của lượt kiểm tra định kỳ mang `?run=<id>`; nó đến
+ * rồi đi giữa lúc một tab đang được kiểm, nên gộp chung thì tab hỏng lây.
  */
-export async function verifyPluginFrame(win: BrowserWindow | null, pluginId: string): Promise<PluginV2FrameCheck> {
+export async function verifyPluginFrame(win: BrowserWindow | null, pluginId: string, mine: (run: string | null) => boolean): Promise<PluginV2FrameCheck> {
   if (!win || win.isDestroyed()) return { ok: false, reason: 'not-found' }
   const main = win.webContents.mainFrame
   const prefix = `${PLUGIN_PREFIX}${pluginId}/`
-  const frames = main.framesInSubtree.filter((f) => f !== main && frameUrl(f).startsWith(prefix))
+  const frames = main.framesInSubtree.filter((f) => f !== main && frameUrl(f).startsWith(prefix) && mine(new URL(frameUrl(f)).searchParams.get('run')))
   if (frames.length === 0) return { ok: false, reason: 'not-found' }
   for (const f of frames) {
     if (f.osProcessId === main.osProcessId || f.processId === main.processId) return { ok: false, reason: 'same-process' }

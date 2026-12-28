@@ -4,7 +4,9 @@ import { Server } from 'ssh2'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { ChainEndpoint } from './establish'
 import { classifySshError, friendlySshError } from './establish'
+import { execStream } from './execStream'
 import { testSshLogin, testTcpPort } from './testConnection'
+import { TunnelService } from './TunnelService'
 
 /**
  * Chạy với một sshd THẬT của ssh2 trên 127.0.0.1 (cổng ephemeral), không giả lập: lỗi xác thực, hop
@@ -116,6 +118,26 @@ describe('testSshLogin', () => {
     const r = await testSshLogin([endpoint()], slow)
     expect(r.ok).toBe(true)
     expect(r.ms).toBeLessThan(1400)
+  })
+})
+
+describe('mã lỗi nối SSH ra tới nơi gọi, không bị phân loại lại trên câu tiếng Việt', () => {
+  const run = (chain: ChainEndpoint[], verify: () => Promise<boolean>): Promise<unknown> =>
+    new Promise((resolve) => execStream(chain, 'true', verify, { onLines: () => undefined, onClose: resolve }))
+
+  test('execStream', async () => {
+    expect(await run([endpoint({ password: 'wrong' })], accept)).toMatchObject({ code: null, errorCode: 'auth' })
+    expect(await run([endpoint({ port: closedPort })], accept)).toMatchObject({ errorCode: 'refused' })
+    expect(await run([endpoint()], async () => false)).toMatchObject({ errorCode: 'hostkey' })
+  })
+
+  test('TunnelService.startError', async () => {
+    const service = new TunnelService()
+    const rule = { id: 'r1', hostId: 'h1', type: 'L' as const, label: 'db-tunnel', bindHost: '127.0.0.1', bindPort: 0, destHost: '10.20.30.40', destPort: 3306, autoStart: false }
+    await service.start(rule, { chain: [endpoint({ password: 'wrong' })], verifyHostKey: accept })
+    expect(service.startError('r1')).toBe('auth')
+    service.stopAll()
+    expect(service.startError('r1')).toBeNull()
   })
 })
 

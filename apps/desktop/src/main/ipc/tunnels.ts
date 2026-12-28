@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
-import { TunnelService } from '@infra/core'
+import { TunnelService, type SshErrorCode } from '@infra/core'
 import { IPC, pickAutoStartRules, type TunnelRuleDto, type TunnelRuleInput, type TunnelStateDto } from '@infra/shared'
 import { getVault, touchActivity } from './vault'
 import { makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
@@ -52,14 +52,17 @@ export async function autoStartTunnels(sender: WebContents): Promise<number> {
   return rules.length
 }
 
-/** Bật một tunnel rule (idempotent — đang chạy thì bỏ qua). `temporary`: tự tắt khi người mượn trả hết. */
-async function startRule(sender: WebContents, rule: TunnelRuleDto, temporary = false): Promise<void> {
+/**
+ * Bật một tunnel rule (idempotent — đang chạy thì bỏ qua). `temporary`: tự tắt khi người mượn trả hết.
+ * `sender` null = không có ai ở máy: không hỏi gì, host key lạ thì từ chối.
+ */
+async function startRule(sender: WebContents | null, rule: TunnelRuleDto, temporary = false): Promise<void> {
   const prepared = await prepareConnection(sender, rule.hostId)
   // Via host vào bằng login-script → truyền loginSteps để tunnel L đi qua exec (nc trên máy trong),
   // vì máy chỉ vào được bằng `ssh` trong shell (không nhận jump host -J).
   await service.start(rule, {
     chain: prepared.chain,
-    verifyHostKey: makeHostKeyVerifier(sender),
+    verifyHostKey: sender ? makeHostKeyVerifier(sender) : makeKnownHostVerifier(() => undefined),
     loginSteps: prepared.loginSteps,
     temporary
   })
@@ -114,7 +117,52 @@ export async function borrowTunnel(sender: WebContents, ruleId: string): Promise
   return { rule, release: service.borrow(ruleId) }
 }
 
-async function runningRule(sender: WebContents, ruleId: string, temporary: boolean): Promise<TunnelRuleDto> {
+/**
+ * Tunnel do kiểm tra định kỳ bật tạm → số lượt đang dùng. Chuyện của chúng không vào Thông báo: lượt kiểm
+ * tự đếm và báo một lần, còn ở đây mỗi lượt là một lần bật lại nên sẽ thành một dòng "Tunnel lỗi" mỗi lượt.
+ */
+const quiet = new Map<string, number>()
+
+/** `borrowTunnel` cho kiểm tra định kỳ: không ai ở máy, và tunnel bật hỏng thì gỡ hẳn, không để lại trạng thái lỗi. */
+export async function borrowTunnelUnattended(ruleId: string): Promise<{ rule: TunnelRuleDto; release: () => void }> {
+  // Tunnel người dùng đang bật thì mượn nhờ, và nó có hỏng cũng báo như thường
+  const mine = quiet.has(ruleId) || !service.isRunning(ruleId)
+  if (mine) quiet.set(ruleId, (quiet.get(ruleId) ?? 0) + 1)
+  const done = (): void => {
+    if (!mine) return
+    const left = (quiet.get(ruleId) ?? 1) - 1
+    if (left > 0) quiet.set(ruleId, left)
+    else quiet.delete(ruleId)
+  }
+  try {
+    const rule = await runningRule(null, ruleId, true)
+    const giveBack = service.borrow(ruleId)
+    return {
+      rule,
+      release: () => {
+        giveBack()
+        done()
+      }
+    }
+  } catch (e) {
+    if (mine && !service.isRunning(ruleId)) service.stop(ruleId)
+    done()
+    throw e
+  }
+}
+
+/** Tunnel không bật được, kèm mã để nơi gọi nói đúng lý do. */
+export class TunnelStartError extends Error {
+  constructor(
+    message: string,
+    readonly code: SshErrorCode
+  ) {
+    super(message)
+    this.name = 'TunnelStartError'
+  }
+}
+
+async function runningRule(sender: WebContents | null, ruleId: string, temporary: boolean): Promise<TunnelRuleDto> {
   const rule = getVault().getTunnel(ruleId)
   if (!rule) {
     throw new Error('Tunnel đã bị xoá — mở phần khai báo cặp và chọn lại tunnel (hoặc chuyển về host SSH)')
@@ -127,7 +175,7 @@ async function runningRule(sender: WebContents, ruleId: string, temporary: boole
   await startRule(sender, rule, temporary)
   if (!service.isRunning(ruleId)) {
     const detail = service.states().find((s) => s.ruleId === ruleId)?.detail
-    throw new Error(`Không bật được tunnel "${rule.label}"${detail ? ` — ${detail}` : ''}`)
+    throw new TunnelStartError(`Không bật được tunnel "${rule.label}"${detail ? ` — ${detail}` : ''}`, service.startError(ruleId) ?? 'other')
   }
   return rule
 }
@@ -149,6 +197,7 @@ export function registerTunnelsIpc(): () => void {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(IPC.TUNNELS_EVENT, state)
     }
+    if (quiet.has(state.ruleId)) return
     const prev = lastStatus.get(state.ruleId)
     lastStatus.set(state.ruleId, state.status)
     if (state.status === 'error' && prev !== 'error') {

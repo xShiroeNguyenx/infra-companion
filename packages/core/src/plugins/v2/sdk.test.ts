@@ -136,6 +136,9 @@ describe('SDK — khớp giao thức của core', () => {
     'db.pick': ['db.pick', [{ title: 'Chọn DB' }]],
     'db.runScript': ['db.runScript', ['c1', 'health', { timeoutMs: 60_000 }]],
     'db.cancel': ['db.cancel', ['r1']],
+    'checks.current': ['checks.current', []],
+    'checks.report': ['checks.report', ['chk_1', [{ key: 'disk_low', level: 'danger', title: 'Disk 96%' }]]],
+    'checks.fail': ['checks.fail', ['chk_1', 'df failed']],
     'ai.ask': ['ai.ask', [{ system: 's', input: 'i' }]],
     'ai.openChat': ['ai.openChat', [{ title: 't', brief: 'b' }]],
     'storage.get': ['storage.get', ['k']],
@@ -162,6 +165,63 @@ describe('SDK — khớp giao thức của core', () => {
     expect(sent, `hàm bọc ${path} không gửi ${method}`).toBeDefined()
     const checked = validatePluginParams(method, sent!.params)
     expect(checked, JSON.stringify(sent!.params)).toMatchObject({ ok: true })
+  })
+})
+
+describe('SDK — checks.run', () => {
+  const run = { runId: 'chk_1', checkId: 'disk', target: { kind: 'host', id: 'h1', label: 'app-01' } }
+  type Checks = { run(fn: (r: unknown) => unknown): Promise<unknown> }
+
+  test('handler trả danh sách → checks.report; danh sách rỗng cũng báo (nghĩa là ổn)', async () => {
+    const h = harness()
+    const done = (h.client.checks as Checks).run((r) => {
+      expect(r).toEqual(run)
+      return []
+    })
+    h.reply('c1', run)
+    await vi.waitFor(() => expect(h.posted).toHaveLength(2))
+    expect(h.posted[1]).toMatchObject({ method: 'checks.report', params: { runId: 'chk_1', signals: [] } })
+    h.reply('c2', null)
+    await done
+  })
+
+  test.each([
+    ['handler ném', () => { throw new Error('df failed') }, 'df failed'],
+    ['handler quên trả danh sách', () => undefined, 'did not return a list']
+  ])('%s → checks.fail, không bao giờ là "ổn"', async (_name, handler, needle) => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness()
+    const done = (h.client.checks as Checks).run(handler)
+    h.reply('c1', run)
+    await vi.waitFor(() => expect(h.posted).toHaveLength(2))
+    expect(h.posted[1]!.method).toBe('checks.fail')
+    expect(h.posted[1]!.params.message).toContain(needle)
+    h.reply('c2', null)
+    await done
+    spy.mockRestore()
+  })
+
+  test('app từ chối báo cáo (key trùng…) → checks.fail để lượt kết thúc ngay', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness()
+    const done = (h.client.checks as Checks).run(() => [])
+    h.reply('c1', run)
+    await vi.waitFor(() => expect(h.posted).toHaveLength(2))
+    h.fail('c2', 'invalid-params', 'signals[1].key trùng')
+    await vi.waitFor(() => expect(h.posted).toHaveLength(3))
+    expect(h.posted[2]).toMatchObject({ method: 'checks.fail', params: { message: 'signals[1].key trùng' } })
+    h.reply('c3', null)
+    await done
+    spy.mockRestore()
+  })
+
+  test('trang mở ngoài lịch → handler không chạy', async () => {
+    const h = harness()
+    const handler = vi.fn()
+    const done = (h.client.checks as Checks).run(handler)
+    h.reply('c1', null)
+    await expect(done).resolves.toBeNull()
+    expect(handler).not.toHaveBeenCalled()
   })
 })
 

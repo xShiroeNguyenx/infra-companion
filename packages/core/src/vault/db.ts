@@ -536,6 +536,41 @@ const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   CREATE INDEX idx_host_origins_ref ON host_origins(kind, ref);
+  `,
+  // v31 — Kiểm tra định kỳ của plugin: lịch người dùng đã bật + từng lượt chạy. Chỉ id và số đếm để trần,
+  // vì bộ hẹn giờ phải đọc được lịch và ghi lượt bỏ cả lúc vault khoá; tiêu đề / chi tiết vấn đề (tên bảng,
+  // tên ổ đĩa…) mã hoá bằng DEK. `host_id` chỉ có ở lịch kiểm host, để xoá host là lịch và kết quả đi theo;
+  // kết nối DB của plugin không có bảng riêng nên main tự xoá. `signals_enc` chỉ ghi khi tập vấn đề đổi so
+  // với lượt trước: ghi mọi lượt thì lịch 5 phút giữ 90 ngày sẽ phình vault.
+  `
+  CREATE TABLE plugin_checks (
+    id              TEXT PRIMARY KEY,
+    plugin_id       TEXT NOT NULL,
+    check_id        TEXT NOT NULL,
+    target_kind     TEXT NOT NULL CHECK (target_kind IN ('host','db')),
+    target_id       TEXT NOT NULL,
+    host_id         TEXT REFERENCES hosts(id) ON DELETE CASCADE,
+    every_minutes   INTEGER NOT NULL,
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    created_at      INTEGER NOT NULL,
+    enabled_at      INTEGER NOT NULL,
+    last_attempt_at INTEGER,
+    state_enc       TEXT,
+    UNIQUE (plugin_id, check_id, target_kind, target_id)
+  );
+  CREATE TABLE plugin_check_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_id TEXT NOT NULL REFERENCES plugin_checks(id) ON DELETE CASCADE,
+    started_at  INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    outcome     TEXT NOT NULL CHECK (outcome IN ('ok','failed','skipped')),
+    reason      TEXT,
+    danger      INTEGER NOT NULL DEFAULT 0,
+    warn        INTEGER NOT NULL DEFAULT 0,
+    info        INTEGER NOT NULL DEFAULT 0,
+    signals_enc TEXT
+  );
+  CREATE INDEX idx_plugin_check_runs ON plugin_check_runs(schedule_id, started_at);
   `
 ]
 

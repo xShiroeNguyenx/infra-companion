@@ -113,9 +113,9 @@ describe('manifest — contributes.themes', () => {
     expect(errors).toContain('lệnh cần tab hoặc trang nền để nhận')
   })
 
-  test('không có gì cả → lỗi nói đủ ba lựa chọn', () => {
+  test('không có gì cả → lỗi nói đủ các lựa chọn', () => {
     expect(errorsOf({ ...themeManifest({ permissions: [] }), contributes: {} })).toContain(
-      'plugin cần ít nhất một tab (contributes.tabs), trang nền (background) hoặc theme (contributes.themes)'
+      'plugin cần ít nhất một tab (contributes.tabs), trang nền (background), theme (contributes.themes) hoặc phép kiểm (contributes.checks)'
     )
   })
 
@@ -197,6 +197,7 @@ function dto(over: Partial<PluginV2Dto> = {}): PluginV2Dto {
     description: null,
     author: null,
     category: 'appearance',
+    checks: [],
     tags: [],
     icon: null,
     permissions: ['theme'],

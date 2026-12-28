@@ -78,9 +78,10 @@ describe('countUnread / defaultSeverity', () => {
     expect(defaultSeverity('marker')).toBe('info')
   })
 
-  test('bộ nguồn đủ 10, có user (marker tay), terminal (F25 báo động theo mẫu), remote (điện thoại) và map (sơ đồ hạ tầng)', () => {
-    expect(EVENT_SOURCES).toHaveLength(10)
+  test('bộ nguồn đủ 11, có user (marker tay), terminal (F25 báo động theo mẫu), remote (điện thoại) và map (sơ đồ hạ tầng)', () => {
+    expect(EVENT_SOURCES).toHaveLength(11)
     expect(EVENT_SOURCES).toContain('map')
+    expect(EVENT_SOURCES).toContain('check')
     expect(EVENT_SOURCES).toContain('user')
     expect(EVENT_SOURCES).toContain('terminal')
     expect(EVENT_SOURCES).toContain('remote')

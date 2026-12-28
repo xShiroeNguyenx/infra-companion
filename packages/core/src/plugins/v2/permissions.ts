@@ -24,6 +24,9 @@ export const PLUGIN_METHODS = [
   'db.pick',
   'db.runScript',
   'db.cancel',
+  'checks.current',
+  'checks.report',
+  'checks.fail',
   'ai.ask',
   'ai.openChat',
   'storage.get',
@@ -62,6 +65,10 @@ export const METHOD_PERMISSION: Record<PluginMethod, PluginPermission | null> = 
   'db.pick': 'db.query',
   'db.runScript': 'db.query',
   'db.cancel': 'db.query',
+  // Chỉ có nghĩa trong một lượt kiểm tra định kỳ người dùng đã bật; script nó chạy vẫn cần quyền như thường
+  'checks.current': null,
+  'checks.report': null,
+  'checks.fail': null,
   'ai.ask': 'ai',
   'ai.openChat': 'ai',
   'storage.get': null,
@@ -75,6 +82,25 @@ export const METHOD_PERMISSION: Record<PluginMethod, PluginPermission | null> = 
   'terminal.unsubscribe': 'terminal.read',
   'terminal.insert': 'terminal.insert'
 }
+
+/**
+ * Lượt kiểm tra định kỳ chạy lúc không có ai ngồi trước máy: chỉ được gọi những thứ không cần người
+ * bấm, không tốn tiền, và không chạm gì ngoài mục tiêu của lượt.
+ */
+export const UNATTENDED_METHODS: ReadonlySet<PluginMethod> = new Set<PluginMethod>([
+  'app.info',
+  'checks.current',
+  'checks.report',
+  'checks.fail',
+  'hosts.runScript',
+  'hosts.cancel',
+  'db.runScript',
+  'db.cancel',
+  'storage.get',
+  'storage.set',
+  'storage.delete',
+  'storage.keys'
+])
 
 export function isPluginMethod(value: unknown): value is PluginMethod {
   return typeof value === 'string' && (PLUGIN_METHODS as readonly string[]).includes(value)

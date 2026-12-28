@@ -28,6 +28,8 @@ type InfraErrorCode =
   | 'vault-locked'
   | 'no-terminal'
   | 'rate-limited'
+  /** Not allowed in a scheduled check: nobody is at the computer. */
+  | 'unattended'
   | 'failed'
   | 'aborted'
 
@@ -104,6 +106,29 @@ type InfraDbRun =
     }
   /** code: MySQL error number, "tunnel", "login-script", "host-not-found", "refused", "timeout", "canceled", "ssh-…" or "failed". */
   | { connected: false; code: string }
+
+/** One problem a scheduled check found. */
+interface InfraCheckSignal {
+  /**
+   * Identity of the problem, up to 200 characters. Same key = same problem, so never put a measurement in it:
+   * "disk_low", not "disk_4pct". One problem per object: "no_pk:shop.orders".
+   */
+  key: string
+  /** "info" is only shown in the app, it never notifies. */
+  level: 'danger' | 'warn' | 'info'
+  /** One line, up to 160 characters. Goes into notifications: no secrets. Measurements belong here. */
+  title: string
+  /** Up to 500 characters. */
+  detail?: string | null
+}
+
+interface InfraCheckRun {
+  runId: string
+  /** Id in contributes.checks. */
+  checkId: string
+  /** The only host or database connection this run may touch. */
+  target: { kind: 'host' | 'db'; id: string; label: string }
+}
 
 /** A host the user chose for this plugin. Never contains an address, user name or key. */
 interface InfraHost {
@@ -279,6 +304,19 @@ interface InfraClient {
     /** Runs a script with interpreter "sql" from contributes.scripts. A failed connection resolves with connected: false. */
     runScript(connectionId: string, scriptId: string, options?: { timeoutMs?: number | null; signal?: AbortSignal }): Promise<InfraDbRun>
     cancel(runId: string): Promise<null>
+  }
+  /** Checks from contributes.checks, run on a schedule the user turned on. Needs app 0.21.0. */
+  checks: {
+    /**
+     * Call once in the check page. Runs the handler for the current run and reports what it returns: [] means
+     * "checked, all good". If it throws, the app records "could not check" with your message.
+     */
+    run(handler: (run: InfraCheckRun) => InfraCheckSignal[] | Promise<InfraCheckSignal[]>): Promise<null>
+    /** null when the page was not opened by the scheduler. */
+    current(): Promise<InfraCheckRun | null>
+    /** At most 50 signals with unique keys; one invalid signal rejects the whole report. */
+    report(runId: string, signals: InfraCheckSignal[]): Promise<null>
+    fail(runId: string, message: string): Promise<null>
   }
   /** Permission `ai`. Uses the AI provider the user configured (it may cost them money). */
   ai: {

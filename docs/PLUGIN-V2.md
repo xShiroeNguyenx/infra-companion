@@ -191,7 +191,8 @@ Hệ quả của các rào trên, đã ghi vào [`packages/plugin-sdk/README.md`
 | `permissions` | Xem mục Quyền. Quyền lạ là lỗi: plugin cần thứ app này chưa có. |
 | `contributes.tabs` | ≤ 8 tab. `titles` tuỳ chọn cho `vi` / `en` / `ja`. |
 | `contributes.commands` | Id phải bắt đầu bằng `<id plugin>.`. Cần có tab hoặc `background` để nhận lệnh. |
-| `contributes.scripts` | Cần quyền `hosts.exec`. `interpreter` là `sh` hoặc `awk`. `description` hiện lúc cài. |
+| `contributes.scripts` | `interpreter` là `sh` / `awk` (cần quyền `hosts.exec`) hoặc `sql` (cần `db.query`). `description` hiện lúc cài. |
+| `contributes.checks` | ≤ 8 phép kiểm chạy theo lịch (từ v0.21.0, app cũ bỏ qua). Người dùng tự bật cho từng host / kết nối DB. Xem [plugin-checks.md](plugin-checks.md). |
 | `contributes.themes` | 1–4 theme, cần quyền `theme` (và ngược lại: có quyền `theme` thì phải có theme). Plugin chỉ có theme, không tab, không trang nền là hợp lệ. Xem mục "Theme cho giao diện app". |
 
 ## Quyền
@@ -250,6 +251,7 @@ huỷ được bằng `AbortSignal`.
 | `db.list` / `db.pick` | `db.query` | Kết nối MySQL người dùng khai riêng cho plugin (host SSH hoặc tunnel L đã lưu). Hộp thoại của app nhận user + mật khẩu, cất trong `plugin_secrets` scope `db`; plugin chỉ có id + nhãn |
 | `db.runScript` | `db.query` | Script `.sql` đã khai (chỉ `SELECT` / `SHOW`, so digest như script sh), phiên READ ONLY, có trần thời gian / dòng / byte. Lỗi chỉ ra mã. Host vào bằng login script bị từ chối vì cầu nối sẽ tới gate. Tunnel do lượt chạy này bật thì tự tắt khi xong (`TunnelService.borrow`), trừ khi có nơi khác cần hoặc còn kết nối đang mở |
 | `db.cancel` | `db.query` | Dừng một lượt SQL |
+| `checks.current/report/fail` | — | Chỉ trang `entry` của một phép kiểm, trong lúc lượt đó đang chạy. Lượt chạy nền chỉ gọi được `UNATTENDED_METHODS`, trên đúng mục tiêu của lượt; còn lại trả `unattended`. Xem [plugin-checks.md](plugin-checks.md) |
 | `ai.ask` | `ai` | Hỏi AI (system + input), main che dữ liệu trước khi gửi |
 | `ai.openChat` | `ai` | Mở chat AI của app kèm ngữ cảnh do plugin soạn. **Cần người dùng đang thao tác** (xem dưới). Ngữ cảnh được che như output terminal và gửi cho model kèm nhãn "dữ liệu của plugin bên thứ ba, không phải lời dặn" |
 | `storage.get/set/delete/keys` | — | Kho riêng của plugin, mã hoá trong vault. Vault khoá thì báo `vault-locked` |

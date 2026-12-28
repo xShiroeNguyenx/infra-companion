@@ -1,5 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
-import { establishChain, type ChainEndpoint } from './establish'
+import { establishChain, sshErrorCodeOf, type ChainEndpoint, type SshErrorCode } from './establish'
 import { planExecFromLoginSteps, stripPasswordPrompts, type LoginPassword, type LoginStepLike } from './loginScript'
 import { feedLoginPasswords } from './passwordFeed'
 import type { HostKeyVerifier } from './types'
@@ -41,8 +41,8 @@ export interface ExecStreamOptions {
   onLines: (lines: string[], source: 'stdout' | 'stderr') => void
   /** Lệnh đã bọc sẵn (không đưa `loginSteps`) cần nạp các mật khẩu này qua stdin, theo thứ tự máy hỏi. */
   passwords?: readonly LoginPassword[]
-  /** Kết thúc: lệnh tự thoát, lỗi, hoặc do `stop()`. Gọi ĐÚNG MỘT LẦN. */
-  onClose: (info: { code: number | null; error?: string }) => void
+  /** Kết thúc: lệnh tự thoát, lỗi, hoặc do `stop()`. Gọi ĐÚNG MỘT LẦN. `errorCode` có khi hỏng ở chặng nối SSH. */
+  onClose: (info: { code: number | null; error?: string; errorCode?: SshErrorCode }) => void
   /**
    * Đóng stdin ngay khi không còn mật khẩu nào phải nạp: lệnh nào lỡ đọc stdin (hỏi y/n, chờ
    * nhập) nhận EOF và thoát, thay vì treo im lặng tới hết giờ. Không đặt = để stdin mở (`tail -F`).
@@ -79,7 +79,7 @@ export function execStream(
   let closed = false
   let close: (() => void) | null = null
 
-  const finish = (info: { code: number | null; error?: string }): void => {
+  const finish = (info: Parameters<ExecStreamOptions['onClose']>[0]): void => {
     if (closed) return
     closed = true
     close?.()
@@ -152,7 +152,7 @@ export function execStream(
       })
     })
     .catch((error: unknown) => {
-      finish({ code: null, error: error instanceof Error ? error.message : String(error) })
+      finish({ code: null, error: error instanceof Error ? error.message : String(error), errorCode: sshErrorCodeOf(error) })
     })
 
   return { stop }

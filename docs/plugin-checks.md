@@ -1,6 +1,6 @@
 # Kiểm tra định kỳ cho plugin (v0.21.0)
 
-> Trạng thái: **thiết kế, chưa code** (2026-12-28). Đọc kèm [PLUGIN-V2.md](PLUGIN-V2.md).
+> Trạng thái: **đã code** (2026-12-28), chưa thử với server thật. Phần "Đã kiểm" ở cuối nói rõ cái gì đã chạy. Đọc kèm [PLUGIN-V2.md](PLUGIN-V2.md).
 
 ## Mục tiêu
 
@@ -23,13 +23,15 @@ Bộ lịch (main) ──▶ renderer dựng iframe ẩn vai "check" (check.html
                         │  verifyFrame như mọi frame khác
                         ├─ checks.current  → { runId, checkId, target }
                         ├─ hosts.runScript / db.runScript   (đường có sẵn, script đã được đồng ý)
-                        └─ checks.report   → { runId, signals[] }
+                        └─ checks.report   → { runId, signals[] }   (hoặc checks.fail → { runId, message })
 main ──▶ so với lần trước (hàm thuần) ──▶ sự kiện, webhook, bảng tổng hợp ──▶ gỡ iframe
 ```
 
 - **Mỗi lượt một iframe mới, xong là gỡ.** Không giữ trang nền sống cả ngày, lượt sau không dính trạng thái
   lượt trước. Plugin muốn nhớ gì thì dùng `storage`.
-- **Main giữ đồng hồ**: quá hạn (mặc định 3 phút, trần 10 phút) thì huỷ lệnh đang chạy và ghi "không kiểm được".
+- **Main giữ đồng hồ**: quá 3 phút (`CHECK_DEADLINE_MS`) thì huỷ lệnh đang chạy và ghi "không kiểm được".
+- **`checks.fail`**: trang của plugin ném lỗi thì SDK gửi lý do, để khỏi chờ hết hạn mới biết.
+- **Không script nào tới được server mà plugin vẫn báo** thì tính là "không kiểm được", với mã lỗi kết nối. Plugin quên kiểm lỗi mà trả danh sách rỗng thì cũng không thành "ổn".
 
 Đã cân nhắc và bỏ:
 
@@ -68,21 +70,24 @@ main ──▶ so với lần trước (hàm thuần) ──▶ sự kiện, web
 
 Broker nhận vai của frame từ renderer, giống cờ `focused` hiện nay. Vai `check` chỉ được gọi:
 
-`app.info` · `checks.current` · `checks.report` · `hosts.runScript` / `hosts.cancel` · `db.runScript` /
+`app.info` · `checks.current` · `checks.report` · `checks.fail` · `hosts.runScript` / `hosts.cancel` · `db.runScript` /
 `db.cancel` · `storage.*`
 
 Mọi thứ khác trả lỗi `unattended`. Cụ thể:
 
 1. **Chỉ đúng mục tiêu của lượt**: `hostId` / `connectionId` khác với `checks.current` thì từ chối, kể cả
-   khi người dùng đã cấp host đó cho plugin ở chỗ khác.
+   khi người dùng đã cấp host đó cho plugin ở chỗ khác. Ngược lại, bật lịch cho một host **không** cấp host
+   đó cho tab của plugin.
 2. **Chỉ script có trong `scripts` của phép kiểm**, và vẫn so digest với bản đã đồng ý như bình thường.
    Plugin cập nhật mà chưa đồng ý lại thì lịch dừng và nói lý do.
 3. **Không bao giờ bật hộp hỏi.** Host key dùng `makeKnownHostVerifier` (đã có, làm cho điện thoại): lạ hoặc
    đổi thì từ chối và ghi "không kiểm được". Host cần nhập mã hai lớp cũng vậy.
 4. **Không `hosts.exec`** (có thể cần duyệt) và **không `ai.ask`** (tốn tiền mà không ai bấm).
 5. **Không `touchActivity()`**: đồng hồ nền không được giữ vault mở.
-6. **Không ghi vào Báo cáo hằng ngày**: báo cáo chỉ gồm việc người dùng làm. Hiện `onJobStart` và
-   `pluginDb.run` ghi cho mọi lượt chạy, nên hai chỗ đó cần biết lượt nào là của lịch.
+6. **Không ghi vào Báo cáo hằng ngày**: báo cáo chỉ gồm việc người dùng làm. `onJobStart` và
+   `pluginDb.run` ghi cho mọi lượt chạy, nên hai chỗ đó nhận cờ `unattended`.
+7. **Tunnel do lượt kiểm bật** không ghi sự kiện "Tunnel lỗi", và hỏng thì gỡ hẳn trạng thái lỗi: lỗi đó đã
+   nằm trong kết quả của lượt.
 
 **Tải lên server:** tối đa 2 lượt cùng lúc trên toàn app, một lượt trên mỗi host. Lượt trước chưa xong thì bỏ
 lượt sau, không dồn hàng. Mở app sau một đêm thì mỗi phép kiểm chỉ chạy một lần, rải đều chứ không cùng lúc.
@@ -116,12 +121,17 @@ tầng (v0.20.1): **một vấn đề là một đợt, báo một lần**.
 | `danger` mới | Báo ngay |
 | `warn` mới | Báo khi thấy ở 2 lượt liền |
 | `warn` → `danger` | Báo lại, kể cả đang trong đợt |
-| Vắng 2 lượt liền | Báo "đã hết", nhưng chỉ khi trước đó đã báo |
-| Quay lại trong 1 giờ kể từ khi hết | Mở lại đợt cũ, không báo thêm |
+| Vắng ít nhất 2 lượt liền **và** đã yên ít nhất 1 giờ | Báo "đã hết", nhưng chỉ khi trước đó đã báo |
+| Quay lại trước lúc đó | Vẫn là đợt cũ, không báo thêm |
 | Lượt lỗi, bị bỏ, hết giờ | Giữ nguyên trạng thái mọi vấn đề |
 | 3 lượt liền không kiểm được | Báo một lần "không kiểm được", kèm lý do |
 
-Lịch 6 giờ một lần thì "1 giờ" không có nghĩa, nên khoảng yên là số lớn hơn giữa 1 giờ và 2 lần chu kỳ.
+Bản thiết kế đầu báo "đã hết" ngay sau 2 lượt vắng rồi im lặng mở lại nếu nó quay lại trong 1 giờ. Bỏ cách đó:
+người dùng đọc "đã hết" trong khi vấn đề đang diễn ra mà không được báo gì thêm. Với lịch thưa (6 giờ một lần)
+thì điều kiện 2 lượt là thứ quyết định.
+
+**Đường ra ngoài app** (webhook, thông báo hệ điều hành) chỉ có mức `danger`: vấn đề mới hoặc nặng lên, và với
+webhook thì cả lúc đã hết. Dòng tóm tắt lượt đầu và "không kiểm được" chỉ ở trong app.
 
 **Đường ra:** Thông báo (`recordEvent`, thêm nguồn `check`), webhook của Monitoring nếu đang bật, dải "Cần chú
 ý" ở Dashboard, danh sách sự kiện cho điện thoại và MCP. `events.db` không mã hoá, nên `title` qua
@@ -141,8 +151,8 @@ bật "Ghi nhớ trên máy này". Vì vậy:
 
 | Thứ | Nơi | Ghi chú |
 |---|---|---|
-| Lịch (plugin, phép kiểm, id mục tiêu, chu kỳ, bật/tắt) | `plugin-checks.json` ở userData | Như `jobs.json`: phải đọc được lúc vault khoá để đếm lượt bỏ. Chỉ có id, không có tên hay địa chỉ |
-| Kết quả và trạng thái đợt | Vault, migration **v31** (nối cuối) | `title` / `detail` mã hoá. Giữ 90 ngày. Không sync |
+| Lịch (plugin, phép kiểm, id mục tiêu, chu kỳ, bật/tắt) | Vault, bảng `plugin_checks` (migration **v31**) | Phần id và giờ để trần, đọc được lúc vault khoá để đếm lượt bỏ. Không có tên hay địa chỉ. Xoá host thì lịch đi theo (`CASCADE`) |
+| Kết quả và trạng thái đợt | Vault, cùng migration | `title` / `detail` mã hoá. Mỗi lượt chỉ lưu dấu hiệu khi tập (key + mức) đổi. Giữ 90 ngày. Không sync |
 
 Gỡ plugin, xoá host hoặc xoá kết nối DB thì xoá lịch và kết quả đi kèm.
 
@@ -152,28 +162,38 @@ Nằm trong trang **Lịch chạy tự động** có sẵn (F40), thành mục t
 cụ mới vào menu.
 
 - **Danh sách theo máy**: mức nặng nhất, số vấn đề đang mở, lần kiểm gần nhất, độ phủ 24 giờ. Mở ra thấy từng
-  dấu hiệu và thời điểm bắt đầu. Nút: Kiểm ngay, Tạm dừng, Mở plugin.
+  dấu hiệu và lúc thấy lần đầu. Nút: Kiểm ngay, Tạm dừng, Mở plugin.
 - **Bật một phép kiểm**: chọn plugin, phép kiểm, mục tiêu, chu kỳ. Hiện script sẽ chạy. **Mặc định tắt**, cài
   plugin không tự bật gì.
 
-## Thứ tự làm
+## Quyết định đã chốt (2026-12-28)
 
-1. **Thử trước chỗ dễ hỏng nhất**: app nằm ở khay hơn 5 phút, dựng iframe ẩn rồi chạy trọn một lượt. Cửa sổ
-   chính đang để Chromium hãm trang ẩn, nên `setTimeout` trong plugin có thể chậm tới một phút. Nếu lượt chạy
-   không ổn định thì phải đổi cách dựng frame, và đó là lý do làm việc này đầu tiên.
-2. Hàm thuần có test: đọc `checks` trong manifest, kiểm `checks.report`, `checkState`, chọn lượt tới hạn.
-3. Broker: vai `check`, danh sách method, ràng buộc mục tiêu và script. Test từng thứ bị từ chối.
-4. Main: bộ lịch, migration v31, sự kiện, webhook. Renderer: lớp iframe `check`.
-5. Màn hình và i18n đủ 3 ngôn ngữ.
-6. SDK (`infra.checks`), README của SDK, plugin mẫu.
-7. MySQL Inspector là plugin đầu tiên. Dùng thật khoảng một tuần, đếm số báo nhầm, rồi mới sang plugin khác.
+1. **Vault khoá thì bỏ lượt**, không giữ credential ở nơi khác. Muốn kiểm cả lúc vắng mặt thì bật "Ghi nhớ".
+2. **Webhook chỉ nhận `danger`.**
+3. **Màn hình nằm trong trang Lịch chạy tự động**, không thêm công cụ mới.
 
-**Đạt khi:** một tuần chạy thật trên vài máy mà mỗi vấn đề chỉ báo một lần, không có hộp hỏi nào tự bật, và
-bảng độ phủ khớp với số lượt đã chạy.
+## Code ở đâu
 
-## Cần chốt trước khi code
+| Phần | File |
+|---|---|
+| Khi nào báo (hàm thuần) | `packages/core/src/plugins/v2/checkState.ts` |
+| Lượt nào tới hạn, độ phủ, mã lý do | `checkSchedule.ts` cùng thư mục |
+| Vòng đời một lượt | `checkRunner.ts` |
+| Lưu trữ | `checkStore.ts`, migration v31 ở `vault/db.ts` |
+| Đổi sự kiện thành câu chữ | `checkEvents.ts` |
+| Rào chắn | `permissions.ts` (`UNATTENDED_METHODS`), `broker.ts` |
+| Main | `apps/desktop/src/main/ipc/pluginChecks.ts` |
+| Màn hình | `components/plugins/PluginChecksView.tsx`, nút **Đặt lịch kiểm** trên thẻ plugin (`PluginCenter.tsx`, mở qua `pluginChecksIntent` ở `stores/ui.ts`), lớp iframe `PluginChecksLayer` ở `PluginFrames.tsx` |
 
-1. **Vault khoá thì bỏ lượt** (đề xuất), hay cho giữ credential của riêng các máy đã bật lịch trong RAM để
-   chạy tiếp? Cách sau kiểm được cả đêm mà không cần "Ghi nhớ", nhưng làm yếu ý nghĩa của việc khoá vault.
-2. **Webhook mặc định**: chỉ `danger` (đề xuất) hay cả `warn`?
-3. **Màn hình** nằm trong trang Lịch chạy tự động (đề xuất) hay thành một trang riêng?
+## Đã kiểm
+
+Chạy bản build của app với dữ liệu tạm, máy chủ SSH, MySQL và webhook giả trên cùng máy: host key lạ, sai mật
+khẩu, vấn đề mới, cảnh báo hai lượt, chạy lại không báo thêm, cửa sổ ẩn, khoá app giữa lượt, tắt và gỡ plugin,
+xoá host, DB qua tunnel tự bật tự tắt, tab plugin thường không gọi được phần của lượt kiểm.
+
+**Chưa kiểm:** server thật, MySQL thật, app nằm ở khay cả đêm, macOS và Linux.
+
+## Việc kế
+
+MySQL Inspector là plugin đầu tiên. Dùng thật khoảng một tuần trên vài máy, đếm số báo nhầm, rồi mới sang plugin
+khác. **Đạt khi** mỗi vấn đề chỉ báo một lần, không hộp hỏi nào tự bật, và độ phủ khớp với số lượt đã chạy.

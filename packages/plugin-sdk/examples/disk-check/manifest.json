@@ -1,0 +1,28 @@
+{
+  "apiVersion": 2,
+  "id": "disk-check",
+  "name": "Disk check",
+  "version": "1.0.0",
+  "description": "Sample plugin: a scheduled check that warns when a file system runs out of space or inodes.",
+  "author": "xShiroeNguyenx",
+  "category": "monitoring",
+  "tags": ["Sample", "Disk"],
+  "icon": "icon.svg",
+  "engines": { "infra": ">=0.21.0" },
+  "permissions": ["hosts.exec"],
+  "contributes": {
+    "scripts": [{ "id": "df", "file": "scripts/df.sh", "interpreter": "sh", "description": "Free space and free inodes of every file system (read-only df)." }],
+    "checks": [
+      {
+        "id": "disk",
+        "title": "Disk space",
+        "titles": { "vi": "Dung lượng đĩa", "ja": "ディスク容量" },
+        "entry": "check.html",
+        "target": "host",
+        "scripts": ["df"],
+        "defaultEveryMinutes": 60,
+        "minEveryMinutes": 15
+      }
+    ]
+  }
+}

@@ -12,8 +12,10 @@ import {
 import { useT, type I18nKey } from '../../i18n'
 import { usePluginStore } from '../../stores/plugins'
 import { pluginRunnable, pluginText, pluginsWithUpdates, usePluginsV2Store } from '../../stores/pluginsV2'
+import { usePluginChecksStore } from '../../stores/pluginChecks'
 import { useSettingsStore } from '../../stores/settings'
 import { useTabsStore } from '../../stores/tabs'
+import { useUiStore } from '../../stores/ui'
 import { Switch } from '../SettingsParts'
 import { Button, ConfirmModal } from '../ui'
 import { MarketTab, PluginRow } from './LegacyPlugins'
@@ -251,6 +253,8 @@ function PluginCard({ plugin: p }: { plugin: PluginV2Dto }) {
   const runnable = pluginRunnable(p)
   const store = usePluginsV2Store.getState
   const pluginTheme = useSettingsStore((s) => s.pluginTheme)
+  const scheduled = usePluginChecksStore((s) => s.overview?.schedules.filter((c) => c.pluginId === p.id).length ?? 0)
+  const locked = usePluginChecksStore((s) => s.overview?.vaultLocked ?? true)
 
   return (
     <div className="ui-card border-edge bg-panel relative flex flex-col gap-2 rounded-xl border p-3">
@@ -385,12 +389,23 @@ function PluginCard({ plugin: p }: { plugin: PluginV2Dto }) {
         </div>
       )}
 
-      <div className="border-edge mt-auto flex items-center gap-2 border-t pt-2">
+      <div className="border-edge mt-auto flex flex-wrap items-center gap-2 border-t pt-2">
         <Switch checked={p.enabled} label={t(p.enabled ? 'plugins.disable' : 'plugins.enable')} disabled={(!p.compatible || (p.origin !== null && p.origin.status !== 'ok')) && !p.enabled} onChange={(on) => void store().setEnabled(p.id, on)} />
         <span className="text-subtle min-w-0 flex-1 truncate text-[10px]">
           {p.commands.length > 0 ? `${t('plugins.commands', { n: p.commands.length })} · ` : ''}
           {t('pv2.card.updated', { ago: ago(p.updatedAt) })}
         </span>
+        {/* Bật plugin không tự bật phép kiểm nào: không có nút này thì plugin không có trang riêng trông như chẳng làm gì */}
+        {runnable && p.checks.length > 0 && (
+          <Button
+            variant={scheduled === 0 && p.tabs.length === 0 ? 'primary' : 'default'}
+            className="shrink-0 !px-2 !py-0.5 !text-[11px]"
+            title={t('pv2.card.checksTip')}
+            onClick={() => useUiStore.getState().openPluginChecks(scheduled === 0 && !locked ? p.id : null)}
+          >
+            {scheduled === 0 ? t('pv2.card.schedule') : t('pv2.card.scheduled', { n: scheduled })}
+          </Button>
+        )}
         {runnable &&
           p.tabs.slice(0, 2).map((page) => (
             <Button key={page.id} className="!px-2 !py-0.5 !text-[11px]" onClick={() => useTabsStore.getState().openPluginTab(p.id, page.id)} title={pluginText(page, lang)}>

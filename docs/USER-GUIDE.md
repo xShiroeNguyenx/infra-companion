@@ -1189,6 +1189,21 @@ The result reads top-down, widest first:
 
 **Test**: *+ New job* → *Command* → `uptime` → preset *Every 15 minutes* → tick two hosts → Save → the row shows the next run. **Run now** → the dot turns amber then green and the row reads *2/2 hosts OK*; expand *History* to see both outputs. Change the command to `exit 1` and run again → the row goes red, and 🔔 in the status bar gains an unread alert. Pause the job → the dot greys out and no next run is shown.
 
+#### Plugin checks (since v0.21.0)
+
+The second tab, **Plugin checks**, lets a plugin look at a server or a MySQL connection by itself and tell you **only when something changed**. Plugins that support it declare which checks they offer; installing one never turns anything on.
+
+- **Turn one on**: click **Schedule check** on the plugin's card (*Market → Installed*), or *+ Add check* on this tab → choose the check, tick the hosts (or pick a MySQL connection), choose how often → *Turn on*. The form lists the **only scripts** a run may use, the same ones you read when you allowed the plugin.
+- **When it notifies**: a **new** problem, one that got **worse**, one that is **over**, or three runs in a row that **could not check**. A problem that stays open is reported once, not on every run. Minor ones (amber) must show up twice in a row first. A problem counts as over once it has been gone for two runs and at least an hour. The first run only gives a one-line summary of what was already there.
+- **Where**: *Notifications* (🔔) and the Dashboard's *Needs attention* strip. **Critical** problems (red) also go to an OS notification and to the Monitoring webhook, if you turned those on; amber ones stay in the app.
+- **Each row** shows the open problems, when each was first seen, how many of the last 24 hours' runs happened, and why a run did not. *History* lists past runs; *Check now* does not wait for the schedule.
+- **Nothing pops up while you are away.** A run never asks a question: an unknown host key, a missing password or a two-factor prompt ends it as "could not check", with the reason. Connect to that server once yourself to settle it.
+- **The app must be running** (the tray is fine) **and the vault open.** The vault locks itself after 15 minutes without use, so to have checks run overnight, unlock with *Remember on this machine* ticked. Runs missed because of the lock are counted on the row and reported once.
+- Two checks run at a time at most, and one per server. After the computer was asleep, each check runs once, not once per missed slot.
+- Results are kept for 90 days, encrypted in the vault. Deleting the host, the MySQL connection or the plugin deletes its checks and their history.
+
+**Test**: turn on the sample plugin `disk-check` (in `packages/plugin-sdk/examples`; copy the folder into the plugins folder, then *Rescan*) → **Schedule check** on its card → tick a host → *Turn on* → *Check now* → the row says when it was checked and lists any file system above 85 %. Press *Check now* again → no second notification.
+
 ### 15N. Fleet security check — *All features* → 🛡️ Fleet security check
 
 **What it is**: one **read-only** command per host (no install, no `sudo`, up to 4 in parallel, through the login script like every other diagnostic), turned into a score out of 100 and a list of things to fix. What it looks at: whether sshd still accepts **passwords** or lets **root** log in, which ports listen **beyond loopback** (a MySQL on `127.0.0.1` is not a finding; the same port on `0.0.0.0` is), how many **failed logins** are in the auth log, whether **fail2ban** is present, `NOPASSWD` **sudo** rules, accounts with an **empty password** or a **second UID 0**, keys in root's `authorized_keys`, whether a **firewall** is active, whether **SELinux** is enforcing, and whether a **reboot is pending**.
@@ -1853,6 +1868,7 @@ Hair and skirt physics, cursor following and strolling have no switch: they are 
 - **Fleet inventory** is Linux-only (it reads `/proc`, `df`, `ss`/`netstat`) and version columns only cover PHP, nginx, Apache, MySQL/MariaDB, Node, Docker and Python.
 - **Import from other clients** never reads their stored passwords or key files; PuTTY `.ppk` keys must be converted to OpenSSH before importing in *Keys*. SecureCRT is not supported yet.
 - **Scheduled jobs** need the app running (pair them with close-to-tray) and the vault open; a run that meets a locked vault is recorded as *skipped*. Timing is checked every 30 seconds, so a job can start up to half a minute late, and the schedule is your machine's local time — including its daylight-saving jumps.
+- **Plugin checks** share those limits: app running, vault open. A check looks at one server or one MySQL connection at a time, runs at most every 5 minutes, and has 3 minutes to finish. MySQL behind a login script cannot be checked, for the same reason plugins cannot query it.
 - **Fleet security check** is Linux-only, needs no `sudo` and therefore cannot read `/etc/shadow`, a root-only `sshd_config` include, or anything else that requires privilege — it reports what an ordinary account can see. Results are not stored, so there is no history to compare.
 - **Terminal highlighting** colours only lines that are complete, so a progress line still being rewritten is coloured when it ends. A single huge burst of output is scanned only for its last 3,000 lines. Alerts depend on the app window's timers: when it is minimised to the tray, Chromium slows them, so an alert can arrive somewhat after the line itself.
 - **Shell integration** requires the snippet in the host's `.bashrc`; bash only for now (zsh and fish are not covered), and it applies to shells started after the snippet is added. A machine you have not set up simply shows nothing extra.

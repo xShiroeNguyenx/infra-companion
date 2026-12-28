@@ -66,7 +66,8 @@ import {
 import { PluginDistribution } from '../plugins/distribution'
 import { guardPluginFrames, isFromMainFrame, pluginSchemeHandled, servePluginScheme, verifyPluginFrame } from '../plugins/v2Scheme'
 import { onTrayThemeReset, setTrayPluginThemeActive, uiLanguage } from '../tray'
-import { makeHostKeyVerifier, prepareConnection } from './connection'
+import { NeedsDesktopError, makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
+import { registerPluginChecks, type PluginChecksHandle } from './pluginChecks'
 import { clearPluginDb, pluginDbAdapter, registerPluginDbIpc } from './pluginDb'
 import { askRenderer } from './prompts'
 import type { TerminalBridge } from './terminal'
@@ -93,6 +94,7 @@ const isLicenseId = (v: unknown): v is string => typeof v === 'string' && /^[0-9
 
 /** Mã lỗi kết nối cho plugin — không bao giờ là câu lỗi thô. */
 function execErrorCode(error: unknown): string {
+  if (error instanceof NeedsDesktopError) return 'needs-user'
   if (error && typeof error === 'object' && 'code' in error && typeof (error as { code: unknown }).code === 'string') {
     return (error as { code: string }).code
   }
@@ -140,7 +142,10 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       return parsePluginsState(null)
     }
   })()
-  /** Plugin có iframe đã qua kiểm "tiến trình riêng". Chưa qua thì main không nhận lời gọi nào của nó. */
+  /**
+   * Iframe đã qua kiểm "tiến trình riêng": id plugin (tab + trang nền) hoặc id lượt kiểm tra định kỳ. Chưa
+   * qua thì main không nhận lời gọi nào của nó.
+   */
   const verified = new Set<string>()
 
   // Nguồn plugin, Marketplace, mã kích hoạt, khoá nội dung của plugin hạn chế (plugins/distribution.ts)
@@ -242,6 +247,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
   const syncBroker = (): void => {
     broker.setPlugins(brokerPluginsFrom({ valid: scan.valid.filter((d) => dist.isRunnable(d)), invalid: scan.invalid }, state))
     refreshThemes()
+    checks?.onPluginsChanged()
   }
   const notifyChanged = (): void => send(IPC.PLUGINS_V2_CHANGED, overview())
 
@@ -292,6 +298,10 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       throw error
     }))
 
+  const dbAdapter = pluginDbAdapter(mainSender)
+  /** Kiểm tra định kỳ; null = chưa dựng xong (nó cần `broker`). */
+  let checks: PluginChecksHandle | null = null
+
   const adapters: PluginBrokerAdapters = {
     appVersion: app.getVersion(),
     onJobStart: ({ pluginName, hostId, command }) => recordDailyActivity('plugin', { hostIds: [hostId], detail: pluginName, command }),
@@ -331,7 +341,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       if (!hooks) throw new PluginCallError('unavailable', 'Hàng chờ đề xuất host chưa sẵn sàng')
       return hooks.ownedHosts(pluginId)
     },
-    db: pluginDbAdapter(mainSender),
+    db: dbAdapter,
     locale: () => uiLanguage(),
     listHosts,
     pickHost: async (req) => {
@@ -345,7 +355,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       })
       return typeof answer === 'string' ? answer : null
     },
-    execStream: (hostId, command, cb) => {
+    execStream: (hostId, command, cb, { unattended }) => {
       let handle: StreamHandle | null = null
       let stopped = false
       let closed = false
@@ -354,8 +364,9 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
         closed = true
         cb.onClose(info)
       }
-      const sender = mainSender()
-      if (!sender) {
+      // Lượt không người: không đưa cửa sổ nào cho phần kết nối thì nó không có cách nào bật hộp hỏi
+      const sender = unattended ? null : mainSender()
+      if (!sender && !unattended) {
         queueMicrotask(() => close({ exitCode: null, errorCode: 'other' }))
         return { stop: () => undefined }
       }
@@ -365,13 +376,13 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
             close({ exitCode: null })
             return
           }
-          handle = execStream(prepared.chain, command, makeHostKeyVerifier(sender), {
+          handle = execStream(prepared.chain, command, sender ? makeHostKeyVerifier(sender) : makeKnownHostVerifier(() => undefined), {
             loginSteps: prepared.loginSteps,
             closeStdin: true,
             onLines: (lines, source) => {
               if (!closed) cb.onLines(lines, source)
             },
-            onClose: (info) => close({ exitCode: info.code, ...(info.error ? { errorCode: execErrorCode(new Error(info.error)) } : {}) })
+            onClose: (info) => close({ exitCode: info.code, ...(info.error ? { errorCode: info.errorCode ?? execErrorCode(new Error(info.error)) } : {}) })
           })
         })
         .catch((error: unknown) => close({ exitCode: null, errorCode: execErrorCode(error) }))
@@ -470,12 +481,24 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       saveState(next)
       notifyChanged()
     },
-    emit: (pluginId, event) => send(IPC.PLUGINS_V2_EVENT, { pluginId, event }),
+    emit: (pluginId, event, checkRunId) => send(IPC.PLUGINS_V2_EVENT, { pluginId, checkRunId, event }),
     log: (pluginId, line) => console.warn(`[plugin:${pluginId}] ${line}`)
   }
 
   const broker = new PluginBroker(adapters)
   rescan()
+  checks = registerPluginChecks({
+    find,
+    isUnlocked: (d) => dist.isRunnable(d),
+    pluginState: (id) => state.plugins[id],
+    pickDb: dbAdapter.pick,
+    fromApp: (event) => fromApp(event),
+    mainSender,
+    stopRun: (runId) => {
+      verified.delete(runId)
+      broker.stopCheckRun(runId)
+    }
+  })
 
   // Phục vụ file cho plugin đã quét thấy và hợp lệ (cả lúc tắt: Plugin Center cần icon). Gói mã
   // hoá: giải bằng khoá trong vault; chưa mở khoá thì chỉ có icon (cài kèm ở dạng thường).
@@ -520,9 +543,13 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
   const result = (error: PluginV2ActionError | null): PluginV2ActionResult =>
     error ? { ok: false, error, overview: overview() } : { ok: true, overview: overview() }
 
-  const fromApp = (event: IpcMainInvokeEvent): boolean => isFromMainFrame(getWin(), event.senderFrame)
+  const fromApp = (event: Pick<IpcMainInvokeEvent, 'senderFrame'>): boolean => isFromMainFrame(getWin(), event.senderFrame)
 
-  registerPluginDbIpc(fromApp, (id): id is string => isPluginId(id) && find(id) !== undefined)
+  registerPluginDbIpc(
+    fromApp,
+    (id): id is string => isPluginId(id) && find(id) !== undefined,
+    (pluginId, connectionId) => checks?.onDbConnectionRemoved(pluginId, connectionId)
+  )
 
   ipcMain.handle(IPC.PLUGINS_V2_OVERVIEW, (): PluginsV2OverviewDto => overview())
 
@@ -592,6 +619,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
     if (!dir.startsWith(resolve(pluginsDir) + sep)) return result('not-found')
     if (!find(id) && !scan.invalid.some((i) => i.id === id)) return result('not-found')
     verified.delete(id)
+    checks?.abortPlugin(id)
     broker.stopPlugin(id)
     try {
       rmSync(dir, { recursive: true, force: true })
@@ -599,6 +627,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       return result('io')
     }
     dist.onPluginRemoved(id)
+    checks?.onPluginRemoved(id)
     try {
       getVault().pluginDataClear(id)
       clearPluginDb(id)
@@ -615,16 +644,35 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
     void shell.openPath(target)
   })
 
-  ipcMain.handle(IPC.PLUGINS_V2_CALL, async (event, pluginId: unknown, raw: unknown, focused: unknown): Promise<PluginV2ResultMessage> => {
-    if (!fromApp(event) || !isPluginId(pluginId) || !verified.has(pluginId)) {
-      return { v: 2, kind: 'result', id: null, ok: false, error: { code: 'unavailable', message: 'Lời gọi không hợp lệ' } }
-    }
-    return broker.handleMessage(pluginId, raw, { focused: focused === true })
+  // `checkRunId`: iframe của một lượt kiểm tra định kỳ. Lượt đã xong (hoặc không phải của plugin này) thì
+  // không còn ngữ cảnh, và lời gọi bị từ chối chứ không rơi về vai của tab.
+  ipcMain.handle(IPC.PLUGINS_V2_CALL, async (event, pluginId: unknown, raw: unknown, focused: unknown, checkRunId: unknown): Promise<PluginV2ResultMessage> => {
+    const refused: PluginV2ResultMessage = { v: 2, kind: 'result', id: null, ok: false, error: { code: 'unavailable', message: 'Lời gọi không hợp lệ' } }
+    if (!fromApp(event) || !isPluginId(pluginId)) return refused
+    if (checkRunId === null) return verified.has(pluginId) ? broker.handleMessage(pluginId, raw, { focused: focused === true }) : refused
+    const check = typeof checkRunId === 'string' && verified.has(checkRunId) ? checks?.context(pluginId, checkRunId) : null
+    return check ? broker.handleMessage(pluginId, raw, { focused: false, check }) : refused
   })
 
-  ipcMain.handle(IPC.PLUGINS_V2_VERIFY_FRAME, async (event, pluginId: unknown): Promise<PluginV2FrameCheck> => {
+  ipcMain.handle(IPC.PLUGINS_V2_VERIFY_FRAME, async (event, pluginId: unknown, checkRunId: unknown): Promise<PluginV2FrameCheck> => {
     if (!fromApp(event) || !isPluginId(pluginId)) return { ok: false, reason: 'not-found' }
-    const check = await verifyPluginFrame(getWin(), pluginId)
+    const isLiveRun = (run: string | null): boolean => run !== null && checks?.context(pluginId, run) != null
+    if (checkRunId !== null) {
+      if (typeof checkRunId !== 'string' || !isLiveRun(checkRunId)) return { ok: false, reason: 'not-found' }
+      const check = await verifyPluginFrame(getWin(), pluginId, (run) => run === checkRunId)
+      // Lượt có thể đã hết giờ trong lúc kiểm
+      if (check.ok && isLiveRun(checkRunId)) verified.add(checkRunId)
+      else if (!check.ok) {
+        console.error(`[plugins-v2] ${pluginId}: check frame failed (${check.reason})`)
+        // Cách ly hỏng là hỏng cho cả plugin; trang nạp lỗi hay treo thì chỉ hỏng lượt này
+        if (check.reason === 'same-process' || check.reason === 'leak') {
+          verified.delete(pluginId)
+          broker.stopPlugin(pluginId)
+        }
+      }
+      return check
+    }
+    const check = await verifyPluginFrame(getWin(), pluginId, (run) => !isLiveRun(run))
     if (check.ok) verified.add(pluginId)
     else {
       verified.delete(pluginId)
@@ -670,6 +718,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
     if (!isSourceId(sourceId) || !isPluginId(pluginId)) return { ok: false, error: 'not-found', detail: null, marketplace: await marketplace() }
     // Bản cũ đang chạy: dừng lệnh của nó trước khi thay thư mục
     verified.delete(pluginId)
+    checks?.abortPlugin(pluginId)
     broker.stopPlugin(pluginId)
     const r = await dist.install(sourceId, pluginId)
     rescan()
@@ -720,7 +769,8 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
   ipcMain.on(IPC.PLUGINS_V2_FRAME_GONE, (event, pluginId: unknown) => {
     if (!isFromMainFrame(getWin(), event.senderFrame) || !isPluginId(pluginId)) return
     verified.delete(pluginId)
-    broker.stopPlugin(pluginId)
+    // Người dùng đóng tab không làm dừng lượt kiểm tra định kỳ đang chạy của cùng plugin
+    broker.stopAttended(pluginId)
   })
 
   // Renderer chọn theme plugin (hoặc null = theme có sẵn). Main kiểm lại đủ điều kiện, nhớ theme đang
@@ -764,6 +814,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       // Trang app nạp lại / sập: mọi iframe plugin đã mất → dừng lệnh của chúng
       win.webContents.on('did-start-navigation', (details) => {
         if (details.isMainFrame && !details.isSameDocument) {
+          checks?.onPageGone()
           verified.clear()
           broker.disposeAll()
           // Trang mới tự chọn lại theme sau khi nạp danh sách plugin
@@ -771,6 +822,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
         }
       })
       win.webContents.on('render-process-gone', () => {
+        checks?.onPageGone()
         verified.clear()
         broker.disposeAll()
       })
@@ -780,6 +832,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       offTerminal()
       offVaultLocked()
       offVaultUnlocked()
+      checks?.dispose()
       dist.dispose()
       broker.disposeAll()
     }

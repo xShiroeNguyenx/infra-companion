@@ -1,4 +1,12 @@
-import { TERMINAL_PALETTE_KEYS, THEME_COLOR_RE, type TerminalPaletteKey } from '@infra/shared'
+import {
+  PLUGIN_CHECK_DEFAULT_EVERY_MINUTES,
+  PLUGIN_CHECK_MAX_EVERY_MINUTES,
+  PLUGIN_CHECK_MIN_EVERY_MINUTES,
+  TERMINAL_PALETTE_KEYS,
+  THEME_COLOR_RE,
+  type PluginCheckTargetKind,
+  type TerminalPaletteKey
+} from '@infra/shared'
 import { semverGt } from '../registry'
 import { ICON_EXTENSIONS, SCRIPT_EXTENSIONS, THEME_PREVIEW_EXTENSIONS, normalizeAssetPath } from './assets'
 
@@ -75,6 +83,22 @@ export interface PluginThemeV2 {
   terminal: TerminalPalette | null
 }
 
+/**
+ * Phép kiểm chạy theo lịch (`contributes.checks`, docs/plugin-checks.md). App dựng `entry` trong iframe
+ * ẩn cho từng lượt; lượt đó chỉ chạm được đúng mục tiêu người dùng đã chọn và đúng các script ở đây.
+ */
+export interface PluginCheckV2 {
+  id: string
+  title: string
+  titles: LocalizedTitles
+  entry: string
+  target: PluginCheckTargetKind
+  /** Id trong `contributes.scripts`. */
+  scripts: string[]
+  defaultEveryMinutes: number
+  minEveryMinutes: number
+}
+
 export interface PluginManifestV2 {
   apiVersion: 2
   id: string
@@ -95,6 +119,7 @@ export interface PluginManifestV2 {
     commands: PluginCommandV2[]
     scripts: PluginScriptV2[]
     themes: PluginThemeV2[]
+    checks: PluginCheckV2[]
   }
 }
 
@@ -111,6 +136,7 @@ const EMOJI_RE = /^[^\s\u0000-\u001f\u007f<>"'`/\\]{1,16}$/
 const MAX_TABS = 8
 const MAX_COMMANDS = 32
 const MAX_SCRIPTS = 32
+const MAX_CHECKS = 8
 const TITLE_MAX = 60
 const THEME_ID_MAX = 40
 const THEME_NAME_MAX = 40
@@ -264,6 +290,7 @@ export function validateManifestV2(raw: unknown, dirName: string): ManifestV2Res
   const commands: PluginCommandV2[] = []
   const scripts: PluginScriptV2[] = []
   const themes: PluginThemeV2[] = []
+  const checks: PluginCheckV2[] = []
   const contributes = raw.contributes
   if (contributes !== undefined && !isObject(contributes)) {
     errors.push('contributes phải là object')
@@ -272,12 +299,13 @@ export function validateManifestV2(raw: unknown, dirName: string): ManifestV2Res
     parseCommands(contributes.commands, typeof id === 'string' ? id : '', commands, errors)
     parseScripts(contributes.scripts, scripts, errors)
     parseThemes(contributes.themes, themes, errors)
+    parseChecks(contributes.checks, scripts, checks, errors)
   }
 
   // Plugin chỉ có theme (không tab, không trang nền) là hợp lệ: nó không chạy JS nào cả
   const hasThemesDeclared = isObject(contributes) && contributes.themes !== undefined
-  if (tabs.length === 0 && !background && !hasThemesDeclared) {
-    errors.push('plugin cần ít nhất một tab (contributes.tabs), trang nền (background) hoặc theme (contributes.themes)')
+  if (tabs.length === 0 && !background && !hasThemesDeclared && checks.length === 0) {
+    errors.push('plugin cần ít nhất một tab (contributes.tabs), trang nền (background), theme (contributes.themes) hoặc phép kiểm (contributes.checks)')
   }
   if (commands.length > 0 && tabs.length === 0 && !background) errors.push('lệnh cần tab hoặc trang nền để nhận')
   if (scripts.some((s) => s.interpreter !== 'sql') && !permissions.includes('hosts.exec')) errors.push('contributes.scripts (sh/awk) cần quyền "hosts.exec"')
@@ -302,7 +330,7 @@ export function validateManifestV2(raw: unknown, dirName: string): ManifestV2Res
       minAppVersion,
       permissions,
       background,
-      contributes: { tabs, commands, scripts, themes }
+      contributes: { tabs, commands, scripts, themes, checks }
     }
   }
 }
@@ -455,6 +483,60 @@ function parseScripts(raw: unknown, out: PluginScriptV2[], errors: string[]): vo
     if (errors.length === before) {
       seen.add(sid as string)
       out.push({ id: sid as string, file: file!, interpreter: interpreter as ScriptInterpreter, description: description! })
+    }
+  })
+}
+
+function everyMinutes(v: unknown, fallback: number, where: string, errors: string[]): number {
+  if (v === undefined) return fallback
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > PLUGIN_CHECK_MAX_EVERY_MINUTES) {
+    errors.push(`${where} phải là số phút nguyên, 1–${PLUGIN_CHECK_MAX_EVERY_MINUTES}`)
+    return fallback
+  }
+  return v
+}
+
+function parseChecks(raw: unknown, scripts: readonly PluginScriptV2[], out: PluginCheckV2[], errors: string[]): void {
+  if (raw === undefined) return
+  if (!Array.isArray(raw) || raw.length > MAX_CHECKS) {
+    errors.push(`contributes.checks phải là mảng tối đa ${MAX_CHECKS} phép kiểm`)
+    return
+  }
+  const seen = new Set<string>()
+  raw.forEach((c, i) => {
+    const where = `contributes.checks[${i}]`
+    if (!isObject(c)) {
+      errors.push(`${where} phải là object`)
+      return
+    }
+    const before = errors.length
+    const cid = c.id
+    if (typeof cid !== 'string' || !SHORT_ID_RE.test(cid) || cid.length > 32) errors.push(`${where}.id phải là kebab-case, tối đa 32 ký tự`)
+    else if (seen.has(cid)) errors.push(`${where}.id trùng: "${cid}"`)
+    const title = text(c.title, TITLE_MAX)
+    if (!title) errors.push(`${where}.title phải là chuỗi không rỗng, tối đa ${TITLE_MAX} ký tự`)
+    const titles = parseTitles(c.titles, `${where}.titles`, errors)
+    const entry = normalizeAssetPath(c.entry, ['.html'])
+    if (!entry) errors.push(`${where}.entry phải là file .html trong gói`)
+    const target = c.target
+    if (target !== 'host' && target !== 'db') errors.push(`${where}.target phải là "host" hoặc "db"`)
+    // Script của phép kiểm phải là script đã khai (nên đã đòi quyền và đã hiện nội dung lúc đồng ý), và
+    // đúng loại: lượt kiểm DB không chạy lệnh trên host, và ngược lại
+    const used: string[] = []
+    if (!Array.isArray(c.scripts) || c.scripts.length === 0) errors.push(`${where}.scripts phải là mảng id script, ít nhất một`)
+    else {
+      for (const sid of c.scripts) {
+        const script = scripts.find((s) => s.id === sid)
+        if (!script) errors.push(`${where}.scripts: không có script "${String(sid)}" trong contributes.scripts`)
+        else if ((script.interpreter === 'sql') !== (target === 'db')) errors.push(`${where}.scripts: "${script.id}" không hợp với target "${String(target)}" (db đi với sql, host đi với sh/awk)`)
+        else if (!used.includes(script.id)) used.push(script.id)
+      }
+    }
+    const min = Math.max(PLUGIN_CHECK_MIN_EVERY_MINUTES, everyMinutes(c.minEveryMinutes, PLUGIN_CHECK_MIN_EVERY_MINUTES, `${where}.minEveryMinutes`, errors))
+    const def = Math.max(min, everyMinutes(c.defaultEveryMinutes, PLUGIN_CHECK_DEFAULT_EVERY_MINUTES, `${where}.defaultEveryMinutes`, errors))
+    if (errors.length === before) {
+      seen.add(cid as string)
+      out.push({ id: cid as string, title: title!, titles, entry: entry!, target: target as PluginCheckTargetKind, scripts: used, defaultEveryMinutes: def, minEveryMinutes: min })
     }
   })
 }

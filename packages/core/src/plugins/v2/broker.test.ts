@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { PluginBroker, PluginCallError, EXEC_MAX_JOBS_PER_PLUGIN, MAX_CONSECUTIVE_DENIALS, type BrokerExecCallbacks, type BrokerPluginInfo, type PluginBrokerAdapters, type PluginEventMessage } from './broker'
+import { PluginBroker, PluginCallError, EXEC_MAX_JOBS_PER_PLUGIN, MAX_CONSECUTIVE_DENIALS, type BrokerExecCallbacks, type BrokerPluginInfo, type CheckRunContext, type PluginBrokerAdapters, type PluginEventMessage } from './broker'
 import { validateManifestV2, type PluginManifestV2 } from './manifest'
-import type { PluginConsent } from './permissions'
+import { PLUGIN_METHODS, UNATTENDED_METHODS, type PluginConsent } from './permissions'
 import { scriptDigest } from './script'
 
 const SCRIPT = 'du -sh "$1" 2>/dev/null'
@@ -559,5 +559,138 @@ describe('PluginBroker — DB (db.query)', () => {
     const { broker, call } = setup()
     broker.setPlugins([dbPlugin()])
     expect(await call('db.list')).toMatchObject({ error: { code: 'unavailable' } })
+  })
+})
+
+describe('PluginBroker — lượt kiểm tra định kỳ', () => {
+  const SQL = '-- @query n\nSELECT COUNT(*) AS n FROM shop.orders'
+  const DF = 'df -P'
+  const checkPlugin = (over: Partial<BrokerPluginInfo> = {}): BrokerPluginInfo =>
+    plugin({
+      manifest: manifest({
+        permissions: ['hosts.exec', 'db.query', 'ai'],
+        contributes: {
+          tabs: [{ id: 'main', title: 'T', entry: 'index.html' }],
+          scripts: [
+            { id: 'df', file: 'df.sh', interpreter: 'sh', description: 'df' },
+            { id: 'other', file: 'other.sh', interpreter: 'sh', description: 'other' },
+            { id: 'orders', file: 'orders.sql', interpreter: 'sql', description: 'orders' }
+          ],
+          checks: [
+            { id: 'disk', title: 'Disk', entry: 'check.html', target: 'host', scripts: ['df'] },
+            { id: 'orders', title: 'Orders', entry: 'check.html', target: 'db', scripts: ['orders'] }
+          ]
+        }
+      }),
+      scriptDigests: { df: scriptDigest(DF), other: scriptDigest(DF), orders: scriptDigest(SQL) },
+      consent: consent({ permissions: ['hosts.exec', 'db.query', 'ai'], scripts: { df: scriptDigest(DF), other: scriptDigest(DF), orders: scriptDigest(SQL) }, hosts: ['app-01'] }),
+      ...over
+    })
+
+  function checkSetup(target: CheckRunContext['target'] = { kind: 'host', id: 'app-02', label: 'app-02' }) {
+    const onJobStart = vi.fn()
+    const execOpts: Array<{ unattended: boolean }> = []
+    const emitted: Array<{ name: string; checkRunId: string | null }> = []
+    const dbUnattended: boolean[] = []
+    const jobs: FakeJob[] = []
+    const s = setup({
+      readPluginFile: (_id, path) => (path.endsWith('.sql') ? SQL : DF),
+      onJobStart,
+      execStream: (hostId, command, cb, opts) => {
+        const job: FakeJob = { hostId, command, cb, stopped: false }
+        jobs.push(job)
+        execOpts.push(opts)
+        return { stop: () => ((job.stopped = true), cb.onClose({ exitCode: null })) }
+      },
+      emit: (_id, e, checkRunId) => void emitted.push({ name: e.name, checkRunId }),
+      db: {
+        list: () => [{ id: 'c1', label: 'db-01' }, { id: 'c2', label: 'db-02' }],
+        pick: async () => null,
+        run: async (req) => (dbUnattended.push(req.unattended), { connected: false, code: '1045' })
+      }
+    })
+    s.broker.setPlugins([checkPlugin()])
+    const done: Array<string | null> = []
+    const reports: unknown[] = []
+    const fails: string[] = []
+    const ctx: CheckRunContext = {
+      runId: 'chk_1',
+      checkId: target.kind === 'db' ? 'orders' : 'disk',
+      target,
+      scripts: target.kind === 'db' ? ['orders'] : ['df'],
+      onScriptDone: (code) => void done.push(code),
+      report: (signals) => void reports.push(signals),
+      fail: (message) => void fails.push(message)
+    }
+    let n = 0
+    const check = (method: string, params: unknown = {}) => s.broker.handleMessage('disk-report', { v: 2, kind: 'call', id: `k${++n}`, method, params }, { focused: false, check: ctx })
+    return { ...s, jobs, check, onJobStart, execOpts, emitted, dbUnattended, done, reports, fails }
+  }
+
+  test('chạy được trên host của lịch dù tab của plugin chưa được cấp host đó', async () => {
+    const t = checkSetup()
+    expect(await t.check('checks.current')).toMatchObject({ value: { runId: 'chk_1', checkId: 'disk', target: { kind: 'host', id: 'app-02' } } })
+    expect(await t.check('hosts.runScript', { hostId: 'app-02', scriptId: 'df' })).toMatchObject({ ok: true })
+    expect(t.execOpts).toEqual([{ unattended: true }])
+    // Không ghi Báo cáo hằng ngày: báo cáo chỉ gồm việc người dùng làm
+    expect(t.onJobStart).not.toHaveBeenCalled()
+    t.jobs[0]!.cb.onLines(['x'], 'stdout')
+    t.jobs[0]!.cb.onClose({ exitCode: 0 })
+    expect(t.done).toEqual([null])
+    expect(t.emitted).toEqual([{ name: 'exec.data', checkRunId: 'chk_1' }, { name: 'exec.exit', checkRunId: 'chk_1' }])
+    // Lịch không cấp host cho tab
+    expect(await t.call('hosts.runScript', { hostId: 'app-02', scriptId: 'df' })).toMatchObject({ error: { code: 'host-not-granted' } })
+  })
+
+  test('mọi method ngoài danh sách đều bị từ chối, kể cả khi plugin có quyền', async () => {
+    const t = checkSetup()
+    const blocked = PLUGIN_METHODS.filter((m) => !UNATTENDED_METHODS.has(m))
+    expect(blocked).toEqual(expect.arrayContaining(['hosts.exec', 'hosts.pick', 'hosts.list', 'db.pick', 'ai.ask', 'ai.openChat', 'files.save', 'ui.notify', 'ui.copy', 'terminal.subscribe', 'terminal.insert', 'hosts.proposeAdd']))
+    for (const m of blocked) expect(await t.check(m), m).toMatchObject({ error: { code: 'unattended' } })
+    expect(t.jobs).toHaveLength(0)
+  })
+
+  test('chỉ đúng mục tiêu, đúng loại mục tiêu, đúng script của phép kiểm', async () => {
+    const t = checkSetup()
+    // app-01 đã được cấp cho plugin ở tab, vẫn không dùng được trong lượt này
+    expect(await t.check('hosts.runScript', { hostId: 'app-01', scriptId: 'df' })).toMatchObject({ error: { code: 'unattended' } })
+    expect(await t.check('hosts.runScript', { hostId: 'app-02', scriptId: 'other' })).toMatchObject({ error: { code: 'unattended' } })
+    expect(await t.check('db.runScript', { connectionId: 'c1', scriptId: 'orders', runId: 'r1' })).toMatchObject({ error: { code: 'unattended' } })
+    expect(t.jobs).toHaveLength(0)
+    const d = checkSetup({ kind: 'db', id: 'c1', label: 'db-01' })
+    expect(await d.check('db.runScript', { connectionId: 'c2', scriptId: 'orders', runId: 'r1' })).toMatchObject({ error: { code: 'unattended' } })
+    expect(await d.check('db.runScript', { connectionId: 'c1', scriptId: 'orders', runId: 'r1' })).toMatchObject({ ok: true, value: { connected: false } })
+    expect(d.dbUnattended).toEqual([true])
+    expect(d.done).toEqual(['1045'])
+  })
+
+  test('script đổi sau lúc đồng ý thì lượt kiểm cũng không chạy', async () => {
+    const t = checkSetup()
+    t.broker.setPlugins([checkPlugin({ scriptDigests: { df: 'f'.repeat(64), other: scriptDigest(DF), orders: scriptDigest(SQL) } })])
+    expect(await t.check('hosts.runScript', { hostId: 'app-02', scriptId: 'df' })).toMatchObject({ error: { code: 'needs-consent' } })
+  })
+
+  test('report / fail chỉ nhận đúng lượt; ngoài lượt kiểm thì không có', async () => {
+    const t = checkSetup()
+    const signals = [{ key: 'disk_low', level: 'danger', title: 'Đĩa còn 4%' }]
+    expect(await t.check('checks.report', { runId: 'chk_2', signals })).toMatchObject({ error: { code: 'not-found' } })
+    expect(await t.check('checks.report', { runId: 'chk_1', signals })).toMatchObject({ ok: true })
+    expect(await t.check('checks.fail', { runId: 'chk_1', message: 'df failed' })).toMatchObject({ ok: true })
+    expect(t.reports).toEqual([[{ key: 'disk_low', level: 'danger', title: 'Đĩa còn 4%', detail: null }]])
+    expect(t.fails).toEqual(['df failed'])
+    expect(await t.call('checks.current')).toMatchObject({ ok: true, value: null })
+    expect(await t.call('checks.report', { runId: 'chk_1', signals })).toMatchObject({ error: { code: 'not-found' } })
+  })
+
+  test('việc của lượt kiểm và của tab tách nhau: hạn mức, huỷ, dừng', async () => {
+    const t = checkSetup()
+    for (let i = 0; i < EXEC_MAX_JOBS_PER_PLUGIN; i++) expect(await t.call('hosts.runScript', { hostId: 'app-01', scriptId: 'df' })).toMatchObject({ ok: true })
+    const mine = (await t.check('hosts.runScript', { hostId: 'app-02', scriptId: 'df' })) as { ok: true; value: { jobId: string } }
+    expect(mine.ok).toBe(true)
+    expect(await t.call('hosts.cancel', { jobId: mine.value.jobId })).toMatchObject({ error: { code: 'not-found' } })
+    t.broker.stopAttended('disk-report')
+    expect(t.jobs.map((j) => j.stopped)).toEqual([true, true, true, true, false])
+    t.broker.stopCheckRun('chk_1')
+    expect(t.jobs[4]!.stopped).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import type { AppEventDto, AppEventKind, AppEventSeverity, AppEventSource } from
  * không import được core nên các phép tính hiển thị đặt ở đây.
  */
 
-export const EVENT_SOURCES: readonly AppEventSource[] = ['monitor', 'replication', 'watcher', 'tunnel', 'http', 'map', 'terminal', 'user', 'app', 'remote']
+export const EVENT_SOURCES: readonly AppEventSource[] = ['monitor', 'replication', 'watcher', 'tunnel', 'http', 'map', 'check', 'terminal', 'user', 'app', 'remote']
 
 /** Khoá ngày THEO GIỜ MÁY, dạng YYYY-MM-DD — để gom "hôm nay / hôm qua / ngày cụ thể". */
 export function dayKey(ts: number): string {

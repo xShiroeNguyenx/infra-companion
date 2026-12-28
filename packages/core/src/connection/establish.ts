@@ -193,6 +193,12 @@ export class SshConnectError extends Error {
   }
 }
 
+/** Mã của một lỗi bất kỳ khi nối. Không phân loại lại câu của `SshConnectError`: câu đó đã dịch, mã sẽ thành `other`. */
+export function sshErrorCodeOf(error: unknown): SshErrorCode {
+  if (error instanceof SshConnectError) return error.code
+  return classifySshError(error instanceof Error ? error : new Error(String(error)))
+}
+
 export function friendlySshError(error: Error & { level?: string }, label?: string): string {
   const message = error.message || String(error)
   const prefix = label ? `[${label}] ` : ''

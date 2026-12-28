@@ -66,6 +66,7 @@ import {
 import { openDatabase } from './db'
 import { AgentSkillStore } from '../agent/skillStore'
 import { DailyReportStore } from '../dailyReport/store'
+import { PluginCheckStore } from '../plugins/v2/checkStore'
 import { PLUGIN_STORAGE_MAX_BYTES, PLUGIN_STORAGE_MAX_KEYS, PluginStorageQuotaError } from '../plugins/v2/rpc'
 
 /** Loại bí mật của phân phối plugin v2 (bảng `plugin_secrets`). */
@@ -1687,6 +1688,18 @@ export class VaultService {
       () => this.requireDek()
     )
     return this.dailyReportStore
+  }
+
+  // Kiểm tra định kỳ của plugin (vault v31) — logic ở `plugins/v2/checkStore.ts`. Đọc lịch và ghi lượt bỏ
+  // được cả lúc vault khoá; nội dung vấn đề thì không.
+  private pluginCheckStore: PluginCheckStore | null = null
+
+  get pluginChecks(): PluginCheckStore {
+    this.pluginCheckStore ??= new PluginCheckStore(
+      () => this.ensureDb(),
+      () => this.requireDek()
+    )
+    return this.pluginCheckStore
   }
 
   // -------------------------------------------------------------------------

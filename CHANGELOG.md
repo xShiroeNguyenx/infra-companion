@@ -5,6 +5,22 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.21.0] — 2026-12-28
+
+### Added
+
+- **Plugins can check your servers on a schedule and tell you when something changed.** Click **Schedule check** on the plugin's card in the Market, or open **Scheduled jobs → Plugin checks**, then choose the servers or MySQL connections and how often. Installing a plugin never turns a check on.
+  - You are told about a new problem, one that got worse, one that is over, and three runs in a row that could not check. A problem that stays open is reported once. Minor ones must be seen twice in a row, and a problem is over after an hour without it. The first run gives one line about what was already there.
+  - Serious problems also go to an OS notification and the Monitoring webhook if you use them. Minor ones stay in Notifications and on the Dashboard.
+  - Each check shows its open problems, its history, and how many of the last 24 hours' runs happened, with the reason for any that did not.
+  - A run can only use the scripts you approved, on the one server or connection it was set up for. It never opens a question: an unknown host key or a password that is not saved ends it as "could not check".
+  - The app must be running, in the tray at least, with the vault unlocked. Tick **Remember on this machine** when unlocking if checks should run overnight.
+  - For plugin authors: `contributes.checks` and `infra.checks`, documented in the plugin SDK README, with a new sample plugin, `disk-check`. A plugin has to add this before its checks appear in the list.
+
+### Fixed
+
+- **A plugin now learns that a server refused the login.** It used to get a general error, so it could not say that the password or key was the problem.
+
 ## [0.20.1] — 2026-12-28
 
 ### Fixed

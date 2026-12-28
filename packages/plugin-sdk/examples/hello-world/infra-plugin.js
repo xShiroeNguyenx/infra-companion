@@ -14,7 +14,7 @@
 ;(function (root) {
   'use strict'
 
-  var SDK_VERSION = '2.1.0'
+  var SDK_VERSION = '2.2.0'
   var RPC_VERSION = 2
   /** Events whose last value is replayed to handlers that subscribe late. */
   var STICKY = { 'theme.changed': true, 'locale.changed': true, 'tab.opened': true }
@@ -413,6 +413,39 @@
         },
         cancel: function (runId) {
           return call('db.cancel', { runId: runId })
+        }
+      },
+      checks: {
+        current: function () {
+          return call('checks.current', {})
+        },
+        report: function (runId, signals) {
+          return call('checks.report', { runId: runId, signals: signals })
+        },
+        fail: function (runId, message) {
+          return call('checks.fail', { runId: runId, message: message })
+        },
+        // Anything the handler throws becomes "could not check", never "no problem found"
+        run: function (handler) {
+          if (typeof handler !== 'function') throw new TypeError('handler must be a function')
+          return api.checks.current().then(function (run) {
+            if (!run) return null
+            return Promise.resolve()
+              .then(function () {
+                return handler(run)
+              })
+              .then(function (signals) {
+                if (!Array.isArray(signals)) throw new InfraPluginError('invalid-params', 'The check did not return a list of signals')
+                return api.checks.report(run.runId, signals)
+              })
+              .catch(function (e) {
+                if (root.console) root.console.error('[infra-plugin] check failed', e)
+                var message = String((e && e.message) || e || '').trim().slice(0, 500) || 'The check failed'
+                return api.checks.fail(run.runId, message).catch(function () {
+                  return null
+                })
+              })
+          })
         }
       },
       ai: {

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { HostProposalRecord, HostProposalRow, McpApprovalReason } from '@infra/shared'
+import type { HostProposalRecord, HostProposalRow, McpApprovalReason, PluginCheckSignal, PluginCheckTargetKind } from '@infra/shared'
 import { pluginProposalView } from '../../localApi/proposals'
 import { isCompatibleWithApp, type PluginLang, type PluginManifestV2, type PluginScriptV2 } from './manifest'
-import { checkPluginCall, consentStatus, decideHostExec, grantHost, type PluginConsent } from './permissions'
+import { UNATTENDED_METHODS, checkPluginCall, consentStatus, decideHostExec, grantHost, type PluginConsent } from './permissions'
 import { PLUGIN_RPC_VERSION, parsePluginMessage, validatePluginParams, type PluginNotifyKind, type PluginParamsMap, type PluginSaveFormat } from './rpc'
 import { buildScriptCommand, scriptDigest } from './script'
 import { parseSqlScript, type SqlScriptRun, type SqlStatement } from './sqlScript'
@@ -20,7 +20,10 @@ import { parseSqlScript, type SqlScriptRun, type SqlStatement } from './sqlScrip
  *  - `ui.copy` / `terminal.insert` chỉ khi người dùng đang thao tác trong plugin (chống thay nội dung
  *    clipboard hay chèn chữ vào dòng lệnh đúng lúc người dùng sắp bấm Enter);
  *  - chống dội hộp thoại: mỗi plugin một hộp duyệt/chọn host/lưu file tại một thời điểm, bị từ chối
- *    3 lần liên tiếp thì tự từ chối tới khi plugin được bật lại.
+ *    3 lần liên tiếp thì tự từ chối tới khi plugin được bật lại;
+ *  - lượt kiểm tra định kỳ (`ctx.check`): chạy lúc không có ai, nên chỉ gọi được `UNATTENDED_METHODS`,
+ *    chỉ chạm đúng mục tiêu của lượt và đúng script phép kiểm đã khai. Việc của nó tách hẳn khỏi việc
+ *    người dùng đang làm trong tab của cùng plugin (hạn mức, huỷ, sự kiện).
  */
 
 export type PluginErrorCode =
@@ -42,6 +45,8 @@ export type PluginErrorCode =
   | 'vault-locked'
   | 'no-terminal'
   | 'rate-limited'
+  /** Method không được gọi trong lượt kiểm tra định kỳ (không có người dùng trước máy). */
+  | 'unattended'
   | 'failed'
 
 /** Lỗi có chủ đích — message của nó được chuyển cho plugin. Lỗi khác chỉ thành "failed" chung chung. */
@@ -103,6 +108,20 @@ export interface BrokerExecCallbacks {
 /** Do renderer cấp (tin cậy): iframe của plugin có đang giữ focus không. */
 export interface CallContext {
   focused: boolean
+  /** Có = lời gọi đến từ iframe của một lượt kiểm tra định kỳ. Main tra từ `runId`, không tin nội dung message. */
+  check?: CheckRunContext | null
+}
+
+/** Một lượt kiểm tra định kỳ đang chạy (`CheckRunner` giữ). */
+export interface CheckRunContext {
+  runId: string
+  checkId: string
+  target: { kind: PluginCheckTargetKind; id: string; label: string }
+  scripts: readonly string[]
+  /** Một script trong lượt vừa xong: null = chạy được, còn lại = mã lỗi kết nối. */
+  onScriptDone(errorCode: string | null): void
+  report(signals: PluginCheckSignal[]): void
+  fail(message: string): void
 }
 
 export interface PluginBrokerAdapters {
@@ -110,7 +129,8 @@ export interface PluginBrokerAdapters {
   locale(): PluginLang
   listHosts(): BrokerHost[]
   pickHost(req: { pluginId: string; pluginName: string; title: string | null; suggestedHostId: string | null }): Promise<string | null>
-  execStream(hostId: string, command: string, cb: BrokerExecCallbacks): BrokerExecHandle
+  /** `unattended`: không có ai trước máy, thiếu mật khẩu hay host key lạ thì dừng, không bật hộp hỏi. */
+  execStream(hostId: string, command: string, cb: BrokerExecCallbacks, opts: { unattended: boolean }): BrokerExecHandle
   askApproval(req: { pluginId: string; pluginName: string; hostId: string; hostLabel: string; command: string; reason: McpApprovalReason }): Promise<boolean>
   /** Đọc file trong gói plugin (đường dẫn đã chuẩn hoá bởi manifest). */
   readPluginFile(pluginId: string, path: string): string
@@ -126,9 +146,13 @@ export interface PluginBrokerAdapters {
   /** Chèn vào phiên terminal đang active; false nếu không có phiên nào. */
   terminalInsert(text: string): boolean
   persistConsent(pluginId: string, consent: PluginConsent): void
-  emit(pluginId: string, event: PluginEventMessage): void
+  /** `checkRunId`: chỉ gửi cho iframe của lượt kiểm đó; null = các iframe người dùng đang mở. */
+  emit(pluginId: string, event: PluginEventMessage, checkRunId: string | null): void
   log?(pluginId: string, line: string): void
-  /** Một lượt chạy lệnh của plugin vừa bắt đầu (cho nhật ký Báo cáo hằng ngày). Không được ném. */
+  /**
+   * Một lượt chạy lệnh của plugin vừa bắt đầu (cho nhật ký Báo cáo hằng ngày). Không được ném. Lượt kiểm
+   * tra định kỳ không gọi hàm này: báo cáo chỉ gồm việc người dùng làm.
+   */
   onJobStart?(req: { pluginId: string; pluginName: string; hostId: string; command: string }): void
   /**
    * Quyền `hosts.propose`: đưa đề xuất vào CÙNG hàng chờ với API cho công cụ ngoài — người dùng duyệt
@@ -151,7 +175,7 @@ export interface PluginBrokerAdapters {
   db?: {
     list(pluginId: string): BrokerDbConnection[]
     pick(req: { pluginId: string; pluginName: string; title: string | null; suggestedId: string | null }): Promise<string | null>
-    run(req: { pluginId: string; pluginName: string; connectionId: string; statements: SqlStatement[]; timeoutMs: number | null; signal: AbortSignal }): Promise<SqlScriptRun>
+    run(req: { pluginId: string; pluginName: string; connectionId: string; statements: SqlStatement[]; timeoutMs: number | null; signal: AbortSignal; unattended: boolean }): Promise<SqlScriptRun>
   }
 }
 
@@ -171,6 +195,8 @@ const NOTIFY_MAX_PER_WINDOW = 5
 
 interface Job {
   pluginId: string
+  /** Lượt kiểm định kỳ đã mở việc này; null = người dùng, trong tab / trang nền. */
+  checkRunId: string | null
   handle: BrokerExecHandle | null
   bytes: number
   timedOut: boolean
@@ -191,8 +217,8 @@ interface Guard {
 export class PluginBroker {
   private plugins = new Map<string, BrokerPluginInfo>()
   private readonly jobs = new Map<string, Job>()
-  /** `<plugin>/<runId>` → lượt chạy SQL đang mở. */
-  private readonly dbRuns = new Map<string, { pluginId: string; abort: AbortController }>()
+  /** `<plugin>/<lượt kiểm>/<runId>` → lượt chạy SQL đang mở. */
+  private readonly dbRuns = new Map<string, { pluginId: string; checkRunId: string | null; abort: AbortController }>()
   private readonly guards = new Map<string, Guard>()
   private readonly terminalSubscribers = new Set<string>()
 
@@ -220,7 +246,7 @@ export class PluginBroker {
         this.terminalSubscribers.delete(id)
         continue
       }
-      this.adapters.emit(id, { v: 2, kind: 'event', name: 'terminal.data', data: { sessionId, data } })
+      this.adapters.emit(id, { v: 2, kind: 'event', name: 'terminal.data', data: { sessionId, data } }, null)
     }
   }
 
@@ -230,14 +256,26 @@ export class PluginBroker {
 
   /** Dừng mọi việc của một plugin (tắt, gỡ, iframe bị huỷ). */
   stopPlugin(pluginId: string): void {
-    for (const job of this.jobs.values()) {
-      if (job.pluginId === pluginId) this.cancelJob(job)
-    }
-    for (const run of this.dbRuns.values()) {
-      if (run.pluginId === pluginId) run.abort.abort()
-    }
+    this.stopWork((w) => w.pluginId === pluginId)
     this.terminalSubscribers.delete(pluginId)
     this.guards.delete(pluginId)
+  }
+
+  /** Người dùng đóng hết tab / trang nền của plugin: dừng việc của các iframe đó, không đụng lượt kiểm định kỳ. */
+  stopAttended(pluginId: string): void {
+    this.stopWork((w) => w.pluginId === pluginId && w.checkRunId === null)
+    this.terminalSubscribers.delete(pluginId)
+    this.guards.delete(pluginId)
+  }
+
+  /** Lượt kiểm định kỳ đã xong hoặc hết giờ: lệnh nó còn chạy trên server phải dừng theo. */
+  stopCheckRun(runId: string): void {
+    this.stopWork((w) => w.checkRunId === runId)
+  }
+
+  private stopWork(mine: (w: { pluginId: string; checkRunId: string | null }) => boolean): void {
+    for (const job of this.jobs.values()) if (mine(job)) this.cancelJob(job)
+    for (const run of this.dbRuns.values()) if (mine(run)) run.abort.abort()
   }
 
   disposeAll(): void {
@@ -252,6 +290,9 @@ export class PluginBroker {
       const plugin = this.plugins.get(pluginId)
       if (!plugin) throw new PluginCallError('unavailable', 'Plugin không còn được cài')
       this.requireRunnable(plugin)
+      if (ctx.check && !UNATTENDED_METHODS.has(method)) {
+        throw new PluginCallError('unattended', `"${method}" không dùng được trong lượt kiểm tra định kỳ (không có người dùng trước máy)`)
+      }
       const status = consentStatus(plugin.manifest, plugin.scriptDigests, plugin.consent, plugin.themeDigests ?? {})
       const check = checkPluginCall(method, plugin.manifest.permissions, plugin.consent, status)
       if (!check.ok) {
@@ -279,6 +320,7 @@ export class PluginBroker {
 
   private async dispatch(p: BrokerPluginInfo, method: keyof PluginParamsMap, params: unknown, ctx: CallContext): Promise<unknown> {
     const a = this.adapters
+    const check = ctx.check ?? null
     switch (method) {
       case 'app.info':
         return { apiVersion: PLUGIN_RPC_VERSION, appVersion: a.appVersion, locale: a.locale(), pluginId: p.id, pluginVersion: p.manifest.version }
@@ -303,15 +345,15 @@ export class PluginBroker {
           if (!still) throw new PluginCallError('unavailable', 'Plugin không còn được cài')
           this.requireRunnable(still)
         }
-        return this.startJob(p.id, host.id, q.command, q.timeoutMs)
+        return this.startJob(p.id, host.id, q.command, q.timeoutMs, null)
       }
       case 'hosts.runScript': {
         const q = params as PluginParamsMap['hosts.runScript']
-        const host = this.grantedHost(p, q.hostId)
+        const host = check ? this.checkHost(check, q.hostId, q.scriptId) : this.grantedHost(p, q.hostId)
         const { script, source } = this.agreedScript(p, q.scriptId)
         const built = buildScriptCommand({ interpreter: script.interpreter, source, vars: q.vars, positional: q.positional })
         if (!built.ok) throw new PluginCallError('invalid-params', built.error)
-        return this.startJob(p.id, host.id, built.command, q.timeoutMs)
+        return this.startJob(p.id, host.id, built.command, q.timeoutMs, check)
       }
       case 'db.list':
         return this.dbAdapter().list(p.id).map((c) => ({ id: c.id, label: c.label }))
@@ -331,17 +373,30 @@ export class PluginBroker {
         return picked ? { id: picked.id, label: picked.label } : null
       }
       case 'db.runScript':
-        return this.runSql(p, params as PluginParamsMap['db.runScript'])
+        return this.runSql(p, params as PluginParamsMap['db.runScript'], check)
       case 'db.cancel': {
-        const run = this.dbRuns.get(`${p.id}/${(params as PluginParamsMap['db.cancel']).runId}`)
+        const run = this.dbRuns.get(`${p.id}/${check?.runId ?? ''}/${(params as PluginParamsMap['db.cancel']).runId}`)
         if (!run) throw new PluginCallError('not-found', 'Không có lượt chạy này')
         run.abort.abort()
+        return null
+      }
+      // Ngoài lượt kiểm (tab đang mở) trả null: plugin dùng chung một trang cho cả hai vẫn biết mình ở đâu
+      case 'checks.current':
+        return check ? { runId: check.runId, checkId: check.checkId, target: { ...check.target } } : null
+      case 'checks.report': {
+        const q = params as PluginParamsMap['checks.report']
+        this.requireRun(check, q.runId).report(q.signals)
+        return null
+      }
+      case 'checks.fail': {
+        const q = params as PluginParamsMap['checks.fail']
+        this.requireRun(check, q.runId).fail(q.message)
         return null
       }
       case 'hosts.cancel': {
         const { jobId } = params as PluginParamsMap['hosts.cancel']
         const job = this.jobs.get(jobId)
-        if (!job || job.pluginId !== p.id) throw new PluginCallError('not-found', 'Không có lượt chạy này')
+        if (!job || job.pluginId !== p.id || job.checkRunId !== (check?.runId ?? null)) throw new PluginCallError('not-found', 'Không có lượt chạy này')
         this.cancelJob(job)
         return null
       }
@@ -451,20 +506,32 @@ export class PluginBroker {
     return this.adapters.db
   }
 
-  private async runSql(p: BrokerPluginInfo, q: PluginParamsMap['db.runScript']): Promise<SqlScriptRun> {
+  private async runSql(p: BrokerPluginInfo, q: PluginParamsMap['db.runScript'], check: CheckRunContext | null): Promise<SqlScriptRun> {
     const db = this.dbAdapter()
+    if (check) this.requireCheckTarget(check, 'db', q.connectionId, q.scriptId)
     if (!db.list(p.id).some((c) => c.id === q.connectionId)) throw new PluginCallError('not-found', 'Không có kết nối này')
     const { script, source } = this.agreedScript(p, q.scriptId)
     if (script.interpreter !== 'sql') throw new PluginCallError('invalid-params', `Script "${script.id}" không phải SQL`)
     const parsed = parseSqlScript(source)
     if (!parsed.ok) throw new PluginCallError('invalid-params', `Script "${script.id}": ${parsed.error}`)
-    const key = `${p.id}/${q.runId}`
-    const running = [...this.dbRuns.values()].filter((r) => r.pluginId === p.id).length
+    const checkRunId = check?.runId ?? null
+    const key = `${p.id}/${checkRunId ?? ''}/${q.runId}`
+    const running = [...this.dbRuns.values()].filter((r) => r.pluginId === p.id && r.checkRunId === checkRunId).length
     if (running >= DB_MAX_RUNS_PER_PLUGIN || this.dbRuns.has(key)) throw new PluginCallError('busy', `Tối đa ${DB_MAX_RUNS_PER_PLUGIN} lượt chạy SQL cùng lúc`)
     const abort = new AbortController()
-    this.dbRuns.set(key, { pluginId: p.id, abort })
+    this.dbRuns.set(key, { pluginId: p.id, checkRunId, abort })
     try {
-      return await db.run({ pluginId: p.id, pluginName: p.name, connectionId: q.connectionId, statements: parsed.statements, timeoutMs: q.timeoutMs, signal: abort.signal })
+      const run = await db.run({
+        pluginId: p.id,
+        pluginName: p.name,
+        connectionId: q.connectionId,
+        statements: parsed.statements,
+        timeoutMs: q.timeoutMs,
+        signal: abort.signal,
+        unattended: check !== null
+      })
+      check?.onScriptDone(run.connected ? null : run.code)
+      return run
     } finally {
       this.dbRuns.delete(key)
     }
@@ -482,6 +549,27 @@ export class PluginBroker {
 
   private grantedHost(p: BrokerPluginInfo, hostId: string): BrokerHost {
     if (!p.consent?.hosts.includes(hostId)) throw new PluginCallError('host-not-granted', 'Người dùng chưa chọn host này cho plugin')
+    const host = this.adapters.listHosts().find((h) => h.id === hostId)
+    if (!host) throw new PluginCallError('host-not-found', 'Host không còn trong danh sách')
+    return host
+  }
+
+  private requireRun(check: CheckRunContext | null, runId: string): CheckRunContext {
+    if (!check || check.runId !== runId) throw new PluginCallError('not-found', 'Không có lượt kiểm này')
+    return check
+  }
+
+  /**
+   * Lượt kiểm định kỳ chỉ chạm mục tiêu người dùng đã chọn khi bật lịch, bằng script phép kiểm đã khai.
+   * Host được cấp cho plugin ở chỗ khác không tính, và bật lịch cũng không cấp host đó cho tab của plugin.
+   */
+  private requireCheckTarget(check: CheckRunContext, kind: PluginCheckTargetKind, targetId: string, scriptId: string): void {
+    if (check.target.kind !== kind || check.target.id !== targetId) throw new PluginCallError('unattended', 'Lượt kiểm này chỉ được dùng đúng mục tiêu của nó (checks.current)')
+    if (!check.scripts.includes(scriptId)) throw new PluginCallError('unattended', `Script "${scriptId}" không nằm trong danh sách scripts của phép kiểm "${check.checkId}"`)
+  }
+
+  private checkHost(check: CheckRunContext, hostId: string, scriptId: string): BrokerHost {
+    this.requireCheckTarget(check, 'host', hostId, scriptId)
     const host = this.adapters.listHosts().find((h) => h.id === hostId)
     if (!host) throw new PluginCallError('host-not-found', 'Host không còn trong danh sách')
     return host
@@ -533,23 +621,24 @@ export class PluginBroker {
 
   // ── lượt chạy ───────────────────────────────────────────────────────────────
 
-  private startJob(pluginId: string, hostId: string, command: string, timeoutMs: number | null): { jobId: string } {
+  private startJob(pluginId: string, hostId: string, command: string, timeoutMs: number | null, check: CheckRunContext | null): { jobId: string } {
+    const checkRunId = check?.runId ?? null
     let running = 0
-    for (const j of this.jobs.values()) if (j.pluginId === pluginId) running += 1
+    for (const j of this.jobs.values()) if (j.pluginId === pluginId && j.checkRunId === checkRunId) running += 1
     if (running >= EXEC_MAX_JOBS_PER_PLUGIN) throw new PluginCallError('busy', `Tối đa ${EXEC_MAX_JOBS_PER_PLUGIN} lượt chạy cùng lúc`)
 
     const jobId = randomUUID()
-    const job: Job = { pluginId, handle: null, bytes: 0, timedOut: false, truncated: false, cancelled: false, timer: null, done: false }
+    const job: Job = { pluginId, checkRunId, handle: null, bytes: 0, timedOut: false, truncated: false, cancelled: false, timer: null, done: false }
     this.jobs.set(jobId, job)
-    const emit = (name: string, data: unknown): void => this.adapters.emit(pluginId, { v: 2, kind: 'event', name, data })
+    const emit = (name: string, data: unknown): void => this.adapters.emit(pluginId, { v: 2, kind: 'event', name, data }, checkRunId)
     try {
-      this.adapters.onJobStart?.({ pluginId, pluginName: this.plugins.get(pluginId)?.name ?? pluginId, hostId, command })
+      if (!check) this.adapters.onJobStart?.({ pluginId, pluginName: this.plugins.get(pluginId)?.name ?? pluginId, hostId, command })
     } catch {
       // nhật ký hỏng không được chặn lượt chạy
     }
 
     try {
-      job.handle = this.adapters.execStream(hostId, command, {
+      const callbacks: BrokerExecCallbacks = {
         onLines: (lines, stream) => {
           if (job.done || job.truncated) return
           let size = 0
@@ -567,6 +656,7 @@ export class PluginBroker {
           job.done = true
           if (job.timer) clearTimeout(job.timer)
           this.jobs.delete(jobId)
+          check?.onScriptDone(info.errorCode ?? null)
           emit('exec.exit', {
             jobId,
             exitCode: info.exitCode,
@@ -576,7 +666,8 @@ export class PluginBroker {
             cancelled: job.cancelled
           })
         }
-      })
+      }
+      job.handle = this.adapters.execStream(hostId, command, callbacks, { unattended: check !== null })
     } catch (e) {
       this.jobs.delete(jobId)
       this.adapters.log?.(pluginId, `exec start failed: ${e instanceof Error ? e.message : String(e)}`)

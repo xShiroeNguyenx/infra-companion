@@ -45,6 +45,13 @@ async function typesCheck(): Promise<void> {
     if (run.connected) for (const r of run.results) if (r.status === 'ok') void r.rows[0]?.name
   }
 
+  await infra.checks.run(async (run) => {
+    const res = await infra.hosts.runScript(run.target.id, 'disk')
+    if (res.error || res.exitCode !== 0) throw new Error('df failed')
+    const signals: InfraCheckSignal[] = [{ key: 'disk_low', level: 'danger', title: 'Disk 96% full', detail: null }]
+    return signals
+  })
+
   const answer = await infra.ai.ask({ system: 'Be brief.', input: 'Explain load average.' })
   const text: string = answer.text
   void text

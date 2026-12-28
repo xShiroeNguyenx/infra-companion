@@ -11,9 +11,11 @@ import {
 } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { useJobsStore } from '../stores/jobs'
+import { usePluginChecksStore } from '../stores/pluginChecks'
 import { useSettingsStore } from '../stores/settings'
 import { Button, ConfirmModal, Field, ModalOrPanel, Select, TextArea, TextInput } from './ui'
 import { OpenInTabButton } from './OpenInTabButton'
+import { PluginChecksView, pluginCheckProblems } from './plugins/PluginChecksView'
 import { useT, type I18nKey } from '../i18n'
 
 const LOCALES = { vi: 'vi-VN', en: 'en-US', ja: 'ja-JP' } as const
@@ -48,8 +50,20 @@ const PRESETS: Array<{ expr: string; key: I18nKey }> = [
  * Đi cùng khay hệ thống (v0.2.22): app đóng cửa sổ vẫn sống nên lịch mới có ý nghĩa. Lịch nằm
  * ngoài vault để đọc được lúc khoá, nhưng lượt chạy cần vault mở — lượt gặp vault khoá được ghi
  * là "bỏ lượt" kèm lý do, không im lặng.
+ *
+ * Mục thứ hai: kiểm tra định kỳ của plugin (docs/plugin-checks.md). Cùng một câu hỏi "cái gì đang tự chạy
+ * trên server của tôi" nên nằm cùng một trang.
  */
-export function JobsModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+export function JobsModal({
+  onClose,
+  embedded,
+  checks
+}: {
+  onClose?: () => void
+  embedded?: boolean
+  /** Mở thẳng mục Kiểm tra của plugin (xem `pluginChecksIntent` ở stores/ui). */
+  checks?: { newFor: string | null }
+}) {
   const t = useT()
   const locale = LOCALES[useSettingsStore((s) => s.language)]
   const allHosts = useDataStore((s) => s.hosts)
@@ -63,6 +77,10 @@ export function JobsModal({ onClose, embedded }: { onClose?: () => void; embedde
   const save = useJobsStore((s) => s.save)
   const remove = useJobsStore((s) => s.remove)
   const runNow = useJobsStore((s) => s.runNow)
+  const checkProblems = usePluginChecksStore((s) => pluginCheckProblems(s.overview))
+  const [section, setSection] = useState<'jobs' | 'checks'>(checks ? 'checks' : 'jobs')
+  // Chỉ dùng cho lần hiện đầu: đổi mục rồi quay lại thì về danh sách, không mở lại form
+  const [newCheckFor, setNewCheckFor] = useState(checks?.newFor ?? null)
   const [mode, setMode] = useState<'list' | 'form'>('list')
   const [editing, setEditing] = useState<ScheduledJobDto | null>(null)
   const [openRuns, setOpenRuns] = useState<string | null>(null)
@@ -83,7 +101,27 @@ export function JobsModal({ onClose, embedded }: { onClose?: () => void; embedde
       headerExtra={embedded ? undefined : <OpenInTabButton kind="jobs" onDone={onClose} />}
     >
       <div className={embedded ? 'w-full' : 'w-[860px] max-w-full'}>
-        {mode === 'list' ? (
+        <div role="tablist" className="border-edge mb-3 flex gap-1 border-b">
+          {(['jobs', 'checks'] as const).map((id) => (
+            <button
+              key={id}
+              role="tab"
+              type="button"
+              aria-selected={section === id}
+              onClick={() => {
+                setSection(id)
+                setNewCheckFor(null)
+              }}
+              className={`-mb-px border-b-2 px-2.5 py-2 text-xs ${section === id ? 'border-accent text-content font-medium' : 'text-subtle hover:text-content border-transparent'}`}
+            >
+              {t(id === 'jobs' ? 'pchk.tabJobs' : 'pchk.tabChecks')}
+              {id === 'checks' && checkProblems > 0 && <span className="bg-danger/20 text-danger ml-1.5 rounded-full px-1.5 text-[10px]">{checkProblems}</span>}
+            </button>
+          ))}
+        </div>
+        {section === 'checks' ? (
+          <PluginChecksView newFor={newCheckFor} />
+        ) : mode === 'list' ? (
           <>
             <p className="text-subtle mb-3 text-[11px] leading-relaxed">{t('jobs.hint')}</p>
             {ordered.length === 0 ? (

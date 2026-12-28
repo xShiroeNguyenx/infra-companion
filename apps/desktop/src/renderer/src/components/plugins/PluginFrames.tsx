@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { PluginV2Dto, PluginV2FrameCheck } from '@infra/shared'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { PluginCheckFrameDto, PluginV2Dto, PluginV2FrameCheck } from '@infra/shared'
 import { useT, type I18nKey } from '../../i18n'
-import { registerPluginFrame, type PluginFrameRole } from '../../lib/pluginBridge'
+import { registerPluginFrame } from '../../lib/pluginBridge'
 import { pluginRunnable, pluginText, usePluginsV2Store } from '../../stores/pluginsV2'
 import { useSettingsStore } from '../../stores/settings'
 import { useTabsStore, type AppTab } from '../../stores/tabs'
@@ -36,7 +36,7 @@ function PluginFrame({
 }: {
   pluginId: string
   entry: string
-  role: PluginFrameRole
+  role: 'tab' | 'background'
   pluginTabId: string | null
   title: string
   hidden?: boolean
@@ -49,7 +49,7 @@ function PluginFrame({
   useLayoutEffect(() => {
     const iframe = ref.current
     if (!iframe || failed) return
-    return registerPluginFrame({ iframe, pluginId, role, pluginTabId, onFail: setFailed })
+    return registerPluginFrame({ iframe, pluginId, role, pluginTabId, checkRunId: null, onFail: setFailed })
   }, [pluginId, role, pluginTabId, failed, attempt])
 
   if (failed) {
@@ -176,5 +176,56 @@ export function PluginBackgroundLayer() {
         />
       ))}
     </div>
+  )
+}
+
+/**
+ * Iframe ẩn của các lượt kiểm tra định kỳ đang chạy (docs/plugin-checks.md). Main ra lệnh dựng và gỡ; mỗi
+ * lượt một iframe mới. Đặt ở gốc App, cùng chỗ với trang nền.
+ */
+export function PluginChecksLayer() {
+  const [frames, setFrames] = useState<PluginCheckFrameDto[]>([])
+  useEffect(() => {
+    // Chỉ nối vào cuối: đổi thứ tự là React di chuyển iframe, mà iframe bị di chuyển thì tải lại trang
+    const add = (list: PluginCheckFrameDto[]): void =>
+      setFrames((cur) => [...cur, ...list.filter((f) => !cur.some((c) => c.runId === f.runId))])
+    const offOpen = window.infra.pluginChecks.onFrameOpen((f) => add([f]))
+    const offClose = window.infra.pluginChecks.onFrameClose((runId) => setFrames((cur) => cur.filter((f) => f.runId !== runId)))
+    // Lượt bắt đầu trước khi trang này kịp nghe
+    void window.infra.pluginChecks.frames().then(add)
+    return () => {
+      offOpen()
+      offClose()
+    }
+  }, [])
+  if (frames.length === 0) return null
+  return (
+    <div aria-hidden className="pointer-events-none fixed size-0 overflow-hidden">
+      {frames.map((f) => (
+        <PluginCheckFrame key={f.runId} frame={f} />
+      ))}
+    </div>
+  )
+}
+
+function PluginCheckFrame({ frame }: { frame: PluginCheckFrameDto }) {
+  const ref = useRef<HTMLIFrameElement | null>(null)
+  const { runId, pluginId, entry } = frame
+  useLayoutEffect(() => {
+    const iframe = ref.current
+    if (!iframe) return
+    return registerPluginFrame({ iframe, pluginId, role: 'check', pluginTabId: null, checkRunId: runId, onFail: () => window.infra.pluginChecks.frameLost(runId) })
+  }, [pluginId, runId])
+  return (
+    <iframe
+      ref={ref}
+      title={pluginId}
+      // `run` để main nhận ra đúng iframe này lúc kiểm cách ly
+      src={`${pluginUrl(pluginId, entry)}?run=${encodeURIComponent(runId)}`}
+      sandbox="allow-scripts"
+      allow=""
+      referrerPolicy="no-referrer"
+      className="hidden h-full w-full border-0"
+    />
   )
 }

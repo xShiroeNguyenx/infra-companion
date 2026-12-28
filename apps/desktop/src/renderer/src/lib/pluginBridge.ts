@@ -13,7 +13,8 @@ import { useSettingsStore } from '../stores/settings'
  * hết và gỡ iframe. Main cũng tự chặn lời gọi của plugin chưa qua kiểm, đây là lớp thứ hai.
  */
 
-export type PluginFrameRole = 'tab' | 'background'
+/** `check`: iframe ẩn của một lượt kiểm tra định kỳ, sống đúng một lượt (docs/plugin-checks.md). */
+export type PluginFrameRole = 'tab' | 'background' | 'check'
 
 interface FrameReg {
   pluginId: string
@@ -21,6 +22,8 @@ interface FrameReg {
   role: PluginFrameRole
   /** Id tab trong `contributes.tabs` (frame tab). */
   pluginTabId: string | null
+  /** Lượt kiểm tra định kỳ của frame `check`; null = frame người dùng đang mở hoặc trang nền. */
+  checkRunId: string | null
   verified: boolean
   /** Message gửi tới trước khi qua kiểm. */
   queue: unknown[]
@@ -117,7 +120,7 @@ async function forward(reg: FrameReg, data: unknown): Promise<void> {
   const focused = document.hasFocus() && document.activeElement === reg.iframe
   let result: PluginV2ResultMessage
   try {
-    result = await window.infra.pluginsV2.call(reg.pluginId, data, focused)
+    result = await window.infra.pluginsV2.call(reg.pluginId, data, focused, reg.checkRunId)
   } catch (error) {
     result = { v: 2, kind: 'result', id: idOf(data), ok: false, error: { code: 'failed', message: error instanceof Error ? error.message : String(error) } }
   }
@@ -140,16 +143,18 @@ async function verify(reg: FrameReg): Promise<void> {
   const generation = ++reg.generation
   let check: PluginV2FrameCheck
   try {
-    check = await window.infra.pluginsV2.verifyFrame(reg.pluginId)
+    check = await window.infra.pluginsV2.verifyFrame(reg.pluginId, reg.checkRunId)
   } catch {
     check = { ok: false, reason: 'not-found' }
   }
   if (generation !== reg.generation || !frames.has(reg)) return
   if (!check.ok) {
-    // Cách ly hỏng thì hỏng cho cả plugin (main đã dừng nó): gỡ mọi frame của plugin này
+    // Cách ly hỏng thì hỏng cho cả plugin (main đã dừng nó): gỡ mọi frame của plugin này. Trang nạp lỗi
+    // hay treo thì chỉ gỡ đúng bên hỏng: lượt kiểm định kỳ không kéo theo tab đang mở, và ngược lại.
     const reason = check.reason
+    const everywhere = reason === 'same-process' || reason === 'leak'
     for (const r of [...frames]) {
-      if (r.pluginId !== reg.pluginId) continue
+      if (r.pluginId !== reg.pluginId || (!everywhere && r.checkRunId !== reg.checkRunId)) continue
       r.verified = false
       r.queue = []
       r.onFail(reason)
@@ -173,6 +178,7 @@ export function registerPluginFrame(options: {
   pluginId: string
   role: PluginFrameRole
   pluginTabId: string | null
+  checkRunId: string | null
   onFail: FrameReg['onFail']
 }): () => void {
   const reg: FrameReg = { ...options, verified: false, queue: [], generation: 0 }
@@ -182,8 +188,9 @@ export function registerPluginFrame(options: {
   return () => {
     options.iframe.removeEventListener('load', onLoad)
     frames.delete(reg)
-    // Frame cuối của plugin đã đi: main dừng các lệnh nó còn đang chạy trên server
-    if (![...frames].some((r) => r.pluginId === reg.pluginId)) window.infra.pluginsV2.frameGone(reg.pluginId)
+    // Frame cuối người dùng mở đã đi: main dừng các lệnh nó còn đang chạy trên server. Lượt kiểm định kỳ thì
+    // main tự quản (nó là bên ra lệnh gỡ frame đó).
+    if (reg.checkRunId === null && ![...frames].some((r) => r.pluginId === reg.pluginId && r.checkRunId === null)) window.infra.pluginsV2.frameGone(reg.pluginId)
   }
 }
 
@@ -233,7 +240,8 @@ export function startPluginBridge(): () => void {
   window.addEventListener('message', onMessage)
 
   const offEvent = window.infra.pluginsV2.onEvent((envelope) => {
-    for (const reg of frames) if (reg.verified && reg.pluginId === envelope.pluginId) post(reg, envelope.event)
+    // Output lệnh của lượt kiểm chỉ tới iframe của lượt đó, và của tab thì không lọt sang lượt kiểm
+    for (const reg of frames) if (reg.verified && reg.pluginId === envelope.pluginId && reg.checkRunId === envelope.checkRunId) post(reg, envelope.event)
   })
 
   lastTheme = JSON.stringify(pluginThemeSnapshot())

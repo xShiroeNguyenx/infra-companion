@@ -1767,10 +1767,10 @@ export interface WatcherStatusDto {
 /** `alert` = có chuyện; `recover` = hết chuyện; `info` = ghi nhận; `marker` = user tự đánh dấu (deploy…). */
 export type AppEventKind = 'alert' | 'recover' | 'info' | 'marker'
 /**
- * Nguồn phát: từng hệ theo dõi trong app, `terminal` = mẫu báo động F25 khớp output,
+ * Nguồn phát: từng hệ theo dõi trong app, `check` = kiểm tra định kỳ của plugin, `terminal` = mẫu báo động F25 khớp output,
  * `user` = marker tay, `app` = chính ứng dụng.
  */
-export type AppEventSource = 'monitor' | 'replication' | 'watcher' | 'tunnel' | 'http' | 'map' | 'terminal' | 'user' | 'app' | 'remote'
+export type AppEventSource = 'monitor' | 'replication' | 'watcher' | 'tunnel' | 'http' | 'map' | 'check' | 'terminal' | 'user' | 'app' | 'remote'
 export type AppEventSeverity = 'info' | 'warning' | 'critical'
 
 export interface AppEventDto {
@@ -3639,6 +3639,23 @@ export interface InfraApi {
     /** Tải file plugin theo registry, verify sha256 rồi cài vào thư mục plugins. */
     install(id: string): Promise<MarketplaceInstallResultDto>
   }
+  /** Kiểm tra định kỳ của plugin (docs/plugin-checks.md). */
+  pluginChecks: {
+    overview(): Promise<import('./pluginChecks').PluginChecksOverviewDto>
+    save(input: import('./pluginChecks').PluginCheckSaveInput): Promise<import('./pluginChecks').PluginCheckSaveResult>
+    remove(id: string): Promise<void>
+    runNow(id: string): Promise<import('./pluginChecks').PluginCheckRunNowResult>
+    runs(id: string): Promise<import('./pluginChecks').PluginCheckRunDto[]>
+    /** Mở hộp khai / chọn kết nối MySQL của plugin; null = người dùng đóng hộp. */
+    pickDb(pluginId: string, suggestedId: string | null): Promise<{ id: string; label: string } | null>
+    onChanged(cb: (o: import('./pluginChecks').PluginChecksOverviewDto) => void): () => void
+    /** Những iframe đang phải có, cho lớp iframe vừa gắn vào trang. */
+    frames(): Promise<import('./pluginChecks').PluginCheckFrameDto[]>
+    onFrameOpen(cb: (f: import('./pluginChecks').PluginCheckFrameDto) => void): () => void
+    onFrameClose(cb: (runId: string) => void): () => void
+    /** iframe của lượt nạp lỗi hoặc không qua kiểm cách ly. */
+    frameLost(runId: string): void
+  }
   /** Plugin v2 — gói web chạy trong iframe sandbox (docs/PLUGIN-V2.md). */
   pluginsV2: {
     overview(): Promise<import('./pluginsV2').PluginsV2OverviewDto>
@@ -3654,11 +3671,14 @@ export interface InfraApi {
     /** Gỡ plugin: xoá thư mục + kho dữ liệu của nó. Renderer phải hỏi xác nhận trước. */
     remove(id: string): Promise<import('./pluginsV2').PluginV2ActionResult>
     openFolder(id?: string): void
-    /** Chuyển lời gọi của iframe plugin. `focused`: iframe đó đang giữ focus (renderer đo). */
-    call(pluginId: string, message: unknown, focused: boolean): Promise<import('./pluginsV2').PluginV2ResultMessage>
+    /**
+     * Chuyển lời gọi của iframe plugin. `focused`: iframe đó đang giữ focus (renderer đo). `checkRunId`: iframe
+     * của lượt kiểm tra định kỳ nào; null = tab / trang nền.
+     */
+    call(pluginId: string, message: unknown, focused: boolean, checkRunId: string | null): Promise<import('./pluginsV2').PluginV2ResultMessage>
     /** Gọi khi iframe nạp xong; chưa qua kiểm này thì main không nhận lời gọi của plugin. */
-    verifyFrame(pluginId: string): Promise<import('./pluginsV2').PluginV2FrameCheck>
-    /** iframe bị gỡ (đóng tab): main dừng lệnh đang chạy của plugin. */
+    verifyFrame(pluginId: string, checkRunId: string | null): Promise<import('./pluginsV2').PluginV2FrameCheck>
+    /** iframe tab / trang nền cuối cùng bị gỡ: main dừng lệnh đang chạy của chúng. */
     frameGone(pluginId: string): void
     onEvent(cb: (e: import('./pluginsV2').PluginV2EventEnvelope) => void): () => void
     onChanged(cb: (o: import('./pluginsV2').PluginsV2OverviewDto) => void): () => void

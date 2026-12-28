@@ -32,6 +32,15 @@ export function pluginV2Dto(d: DiscoveredPluginV2, entry: PluginEntryState | und
     commands: m.contributes.commands.map((c) => ({ id: c.id, title: c.title, titles: { ...c.titles } })),
     hasBackground: m.background !== null,
     background: m.background,
+    checks: m.contributes.checks.map((c) => ({
+      id: c.id,
+      title: c.title,
+      titles: { ...c.titles },
+      target: c.target,
+      scripts: m.contributes.scripts.filter((s) => c.scripts.includes(s.id)).map((s) => ({ id: s.id, file: s.file, interpreter: s.interpreter, description: s.description })),
+      defaultEveryMinutes: c.defaultEveryMinutes,
+      minEveryMinutes: c.minEveryMinutes
+    })),
     themes: m.contributes.themes.map((t) => ({
       id: t.id,
       name: t.name,
