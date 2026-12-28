@@ -69,7 +69,7 @@ import { DailyReportStore } from '../dailyReport/store'
 import { PLUGIN_STORAGE_MAX_BYTES, PLUGIN_STORAGE_MAX_KEYS, PluginStorageQuotaError } from '../plugins/v2/rpc'
 
 /** Loại bí mật của phân phối plugin v2 (bảng `plugin_secrets`). */
-export type PluginSecretScope = 'license' | 'github' | 'ck'
+export type PluginSecretScope = 'license' | 'github' | 'ck' | 'db'
 import { ed25519ToOpenSshPrivate } from './sshKeyFormat'
 import type { ReplRunCounts, ReplRunPayload } from '../replication/history'
 

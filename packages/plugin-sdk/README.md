@@ -121,6 +121,7 @@ A plugin needs at least one tab, a background page or a theme. A theme-only plug
 |---|---|
 | none | Use `storage`, `ui.notify`, `ui.copy`, `files.save`, `app.info` |
 | `hosts.exec` | See the hosts the user picks for it (id, label, environment tags: never an address, user or key), run commands through the app's command policy, run its declared scripts |
+| `db.query` | Run the SQL scripts it declares (`SELECT` / `SHOW` only) on MySQL / MariaDB connections the user sets up for it in the app. It never sees the address, user or password |
 | `ai` | Use the AI provider the user configured (it may cost them money) and open the app's AI chat with data attached |
 | `terminal.read` | Receive the output of the user's terminals. Shown with a warning: output can contain secrets |
 | `terminal.insert` | Type into the active terminal **without Enter**; the user reads the text and presses Enter |
@@ -184,6 +185,37 @@ when the app refuses or fails. Calls made before the app has verified the page a
 | `hosts.exec(hostId, command, options?)` | Runs a command under the app's policy (below). Resolves when it ends. |
 | `hosts.runScript(hostId, scriptId, options?)` | Runs a script from `contributes.scripts`. |
 | `hosts.cancel(jobId)` | Stops a running job. Passing `signal` in the options is simpler. |
+
+### Databases (permission `db.query`, app 0.20.0+)
+
+MySQL / MariaDB through a saved L tunnel or an SSH host. The user enters the user name and password in the
+app's dialog; they are stored in the vault for this plugin only. A tunnel the app had to start for a script is stopped
+when the script ends, unless something else is using it.
+
+| Method | Description |
+|---|---|
+| `db.list()` | Connections set up for this plugin: `[{ id, label }]`. |
+| `db.pick({ title?, suggestedId? })` | Opens the app's dialog to choose, add or edit a connection. `null` if the user cancels. |
+| `db.runScript(connectionId, scriptId, { timeoutMs?, signal? })` | Runs a script declared with `"interpreter": "sql"`. Resolves with `{ connected: true, version, flavor, readOnly, stopped, results }`, or `{ connected: false, code }`. |
+
+A `.sql` script is a list of named statements:
+
+```sql
+-- @query status
+SHOW GLOBAL STATUS
+-- @query waits mysql >=8.0
+SELECT ... FROM performance_schema.data_lock_waits
+-- @query status2 wait=10
+SHOW GLOBAL STATUS
+```
+
+- Conditions after the name: `mysql` or `mariadb`, `>=8.0`, `<8.0`, `wait=N` (pause up to 30 s first).
+  A statement whose condition does not match is `skipped`.
+- One `SELECT` or `SHOW` per name. `/* */` comments, `INTO`, `FOR UPDATE`, `SLEEP()` and similar are refused
+  before anything runs. There are no parameters.
+- The session is read-only with a time limit per statement. One failed statement does not stop the others.
+- Values arrive as text. Alias every column: rows are objects, so two columns with one name become one.
+- Up to 40 statements per script, 20 000 rows per statement and 8 MiB per run.
 
 ### Proposing hosts (permission `hosts.propose`)
 

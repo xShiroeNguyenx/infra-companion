@@ -42,7 +42,8 @@ export function registerPromptIpc(): void {
 export function askRenderer<TAnswer>(
   target: WebContents,
   channel: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  timeoutMs: number = PROMPT_TIMEOUT_MS
 ): Promise<TAnswer | null> {
   registerPromptIpc()
   return new Promise((resolve) => {
@@ -51,7 +52,7 @@ export function askRenderer<TAnswer>(
     const timer = setTimeout(() => {
       pending.delete(requestId)
       resolve(null) // hết giờ → coi như từ chối
-    }, PROMPT_TIMEOUT_MS)
+    }, timeoutMs)
     pending.set(requestId, { resolve: (answer) => resolve(answer as TAnswer), timer })
     visibilityHook?.(target)
     target.send(channel, { requestId, ...payload })

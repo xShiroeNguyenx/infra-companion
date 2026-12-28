@@ -483,3 +483,81 @@ describe('PluginBroker — mật khẩu gửi kèm', () => {
     expect(await call('hosts.proposeAdd', { hosts: [{ hostname: 'app-01.example.com', sealedPassword: sealed }] })).toMatchObject({ error: { code: 'unavailable' } })
   })
 })
+
+describe('PluginBroker — DB (db.query)', () => {
+  const SQL = '-- @query vars\nSHOW GLOBAL VARIABLES'
+  const dbPlugin = (over: Partial<BrokerPluginInfo> = {}) =>
+    plugin({
+      manifest: manifest({
+        permissions: ['db.query'],
+        contributes: { tabs: [{ id: 'main', title: 'DB', entry: 'index.html' }], scripts: [{ id: 'health', file: 'scripts/health.sql', interpreter: 'sql', description: 'health' }] }
+      }),
+      scriptDigests: { health: scriptDigest(SQL) },
+      consent: consent({ permissions: ['db.query'], scripts: { health: scriptDigest(SQL) }, hosts: [] }),
+      ...over
+    })
+  const run = { connectionId: 'c1', scriptId: 'health', runId: 'r1', timeoutMs: 5000 }
+
+  function dbSetup(source = SQL) {
+    const calls: Array<{ connectionId: string; names: string[]; signal: AbortSignal }> = []
+    const s = setup({
+      readPluginFile: () => source,
+      db: {
+        // Kết nối của plugin khác không bao giờ có trong danh sách
+        list: (pluginId) => (pluginId === 'disk-report' ? [{ id: 'c1', label: 'db-01', password: 'x' } as { id: string; label: string }] : []),
+        pick: async () => 'c1',
+        run: (req) => {
+          calls.push({ connectionId: req.connectionId, names: req.statements.map((x) => x.name), signal: req.signal })
+          return new Promise((resolve) => req.signal.addEventListener('abort', () => resolve({ connected: false, code: 'cancelled' })))
+        }
+      }
+    })
+    return { ...s, calls }
+  }
+
+  test('list / pick chỉ trả id + nhãn', async () => {
+    const { broker, call } = dbSetup()
+    broker.setPlugins([dbPlugin()])
+    expect(await call('db.list')).toMatchObject({ ok: true, value: [{ id: 'c1', label: 'db-01' }] })
+    expect(JSON.stringify(await call('db.list'))).not.toContain('password')
+    expect(await call('db.pick', {})).toMatchObject({ ok: true, value: { id: 'c1', label: 'db-01' } })
+  })
+
+  test('chạy script đã duyệt, huỷ được; tắt plugin cũng dừng', async () => {
+    const { broker, call, calls } = dbSetup()
+    broker.setPlugins([dbPlugin()])
+    const first = call('db.runScript', run)
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toMatchObject({ connectionId: 'c1', names: ['vars'] })
+    expect(await call('db.runScript', run)).toMatchObject({ error: { code: 'busy' } })
+    expect(await call('db.cancel', { runId: 'r1' })).toMatchObject({ ok: true })
+    expect(await first).toMatchObject({ ok: true, value: { connected: false } })
+    const second = call('db.runScript', run)
+    await vi.waitFor(() => expect(calls).toHaveLength(2))
+    broker.setPlugins([dbPlugin({ enabled: false })])
+    await second
+    expect(calls[1]!.signal.aborted).toBe(true)
+  })
+
+  test('từ chối: thiếu quyền, kết nối lạ, script đã đổi, script ghi dữ liệu', async () => {
+    const a = dbSetup()
+    a.broker.setPlugins([plugin()])
+    expect(await a.call('db.runScript', run)).toMatchObject({ error: { code: 'not-declared' } })
+    a.broker.setPlugins([dbPlugin()])
+    expect(await a.call('db.runScript', { ...run, connectionId: 'c2' })).toMatchObject({ error: { code: 'not-found' } })
+    const b = dbSetup('-- @query vars\nSELECT 1')
+    b.broker.setPlugins([dbPlugin()])
+    expect(await b.call('db.runScript', run)).toMatchObject({ error: { code: 'needs-consent' } })
+    const bad = '-- @query x\nDELETE FROM t'
+    const c = dbSetup(bad)
+    c.broker.setPlugins([dbPlugin({ scriptDigests: { health: scriptDigest(bad) }, consent: consent({ permissions: ['db.query'], scripts: { health: scriptDigest(bad) } }) })])
+    expect(await c.call('db.runScript', run)).toMatchObject({ error: { code: 'invalid-params' } })
+    expect([...a.calls, ...b.calls, ...c.calls]).toHaveLength(0)
+  })
+
+  test('app chưa có adapter DB → unavailable', async () => {
+    const { broker, call } = setup()
+    broker.setPlugins([dbPlugin()])
+    expect(await call('db.list')).toMatchObject({ error: { code: 'unavailable' } })
+  })
+})

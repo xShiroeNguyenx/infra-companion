@@ -39,6 +39,12 @@ async function typesCheck(): Promise<void> {
   if (mine.length > 0) await infra.hosts.proposeRemove(mine.map((h) => h.id))
   void kind
 
+  const db = await infra.db.pick({ title: 'Which server?' })
+  if (db) {
+    const run: InfraDbRun = await infra.db.runScript(db.id, 'health', { timeoutMs: 60_000, signal: new AbortController().signal })
+    if (run.connected) for (const r of run.results) if (r.status === 'ok') void r.rows[0]?.name
+  }
+
   const answer = await infra.ai.ask({ system: 'Be brief.', input: 'Explain load average.' })
   const text: string = answer.text
   void text

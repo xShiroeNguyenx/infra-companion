@@ -7,7 +7,7 @@
 export type PluginV2Category = 'monitoring' | 'tools' | 'utilities' | 'system' | 'other' | 'appearance'
 export const PLUGIN_V2_CATEGORIES: readonly PluginV2Category[] = ['monitoring', 'tools', 'utilities', 'system', 'other', 'appearance']
 
-export type PluginV2Permission = 'hosts.exec' | 'hosts.propose' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
+export type PluginV2Permission = 'hosts.exec' | 'hosts.propose' | 'db.query' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
 export type PluginV2Lang = 'vi' | 'en' | 'ja'
 
 /** Theme gốc nằm dưới một theme plugin: mọi chỗ chỉ phân biệt sáng / tối vẫn đúng. */
@@ -160,7 +160,7 @@ export interface PluginsV2OverviewDto {
 export interface PluginV2ConsentScriptDto {
   id: string
   file: string
-  interpreter: 'sh' | 'awk'
+  interpreter: 'sh' | 'awk' | 'sql'
   description: string
   /** Nội dung script — người dùng đọc được trước khi cho phép. */
   source: string
@@ -255,6 +255,45 @@ export interface PluginV2PickHostQuestion {
   title: string | null
   suggestedHostId: string | null
 }
+
+/** Hỏi người dùng chọn / khai kết nối MySQL cho plugin — trả lời qua `prompts.answer(requestId, id | null)`. */
+export interface PluginV2PickDbQuestion {
+  requestId: string
+  pluginId: string
+  pluginName: string
+  title: string | null
+  suggestedId: string | null
+}
+
+/** Hộp khai kết nối có form nên chờ lâu hơn các câu hỏi khác. */
+export const PLUGIN_DB_PICK_TIMEOUT_MS = 10 * 60_000
+
+/** Kết nối MySQL của một plugin. Mật khẩu không bao giờ quay lại renderer: chỉ có cờ. */
+export interface PluginV2DbConnectionDto {
+  id: string
+  label: string
+  sourceKind: 'host' | 'tunnel'
+  sourceId: string
+  port: number
+  user: string
+  hasPassword: boolean
+}
+
+export interface PluginV2DbConnectionInput {
+  /** Vắng mặt = kết nối mới. */
+  id?: string
+  label: string
+  sourceKind: 'host' | 'tunnel'
+  sourceId: string
+  port: number
+  user: string
+  /** Vắng mặt = giữ mật khẩu đã lưu. */
+  password?: string
+}
+
+export type PluginV2DbSaveResult = { ok: true; id: string; connections: PluginV2DbConnectionDto[] } | { ok: false; field: 'label' | 'source' | 'port' | 'user' | 'password' | 'limit' }
+/** Thử kết nối: hộp này là của app nên hiện được câu lỗi đầy đủ (plugin thì không). */
+export type PluginV2DbTestResult = { ok: true; version: string } | { ok: false; message: string }
 
 export interface PluginV2NotifyDto {
   pluginId: string

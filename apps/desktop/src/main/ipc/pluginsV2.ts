@@ -67,6 +67,7 @@ import { PluginDistribution } from '../plugins/distribution'
 import { guardPluginFrames, isFromMainFrame, pluginSchemeHandled, servePluginScheme, verifyPluginFrame } from '../plugins/v2Scheme'
 import { onTrayThemeReset, setTrayPluginThemeActive, uiLanguage } from '../tray'
 import { makeHostKeyVerifier, prepareConnection } from './connection'
+import { clearPluginDb, pluginDbAdapter, registerPluginDbIpc } from './pluginDb'
 import { askRenderer } from './prompts'
 import type { TerminalBridge } from './terminal'
 import { getVault, onVaultLocked, onVaultUnlocked, touchActivity } from './vault'
@@ -330,6 +331,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       if (!hooks) throw new PluginCallError('unavailable', 'Hàng chờ đề xuất host chưa sẵn sàng')
       return hooks.ownedHosts(pluginId)
     },
+    db: pluginDbAdapter(mainSender),
     locale: () => uiLanguage(),
     listHosts,
     pickHost: async (req) => {
@@ -520,6 +522,8 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
 
   const fromApp = (event: IpcMainInvokeEvent): boolean => isFromMainFrame(getWin(), event.senderFrame)
 
+  registerPluginDbIpc(fromApp, (id): id is string => isPluginId(id) && find(id) !== undefined)
+
   ipcMain.handle(IPC.PLUGINS_V2_OVERVIEW, (): PluginsV2OverviewDto => overview())
 
   ipcMain.handle(IPC.PLUGINS_V2_RESCAN, (): PluginsV2OverviewDto => {
@@ -597,6 +601,7 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
     dist.onPluginRemoved(id)
     try {
       getVault().pluginDataClear(id)
+      clearPluginDb(id)
     } catch {
       // Vault khoá: dữ liệu (đã mã hoá) còn lại trong vault, cài lại plugin cùng id sẽ thấy lại
       console.warn(`[plugins-v2] ${id}: vault locked, plugin data kept`)

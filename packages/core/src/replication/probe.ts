@@ -219,6 +219,9 @@ export async function openDriverProbe(opts: DriverProbeOptions): Promise<ReplPro
     // Chỉ đọc trạng thái — không bao giờ cần chạy nhiều câu một lượt, tắt cho chắc
     multipleStatements: false
   })
+  // Kết nối đứt lúc đang rảnh phát 'error' ngoài mọi câu lệnh; không có người nghe thì sập tiến trình.
+  // Câu lệnh kế tiếp tự báo lỗi nên không mất thông tin.
+  connection.on('error', () => undefined)
   return {
     mode: 'driver',
     async queryRows(sql: string) {

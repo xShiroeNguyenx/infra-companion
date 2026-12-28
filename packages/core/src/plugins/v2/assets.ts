@@ -31,8 +31,8 @@ const SERVED_MIME: Record<string, string> = {
   '.md': 'text/markdown; charset=utf-8'
 }
 
-/** Script chạy trên host qua `hosts.runScript`. Nằm trong gói nhưng KHÔNG phục vụ cho iframe. */
-export const SCRIPT_EXTENSIONS = ['.sh', '.awk'] as const
+/** Script chạy trên host qua `hosts.runScript` (.sh, .awk) hoặc trên DB qua `db.runScript` (.sql). Nằm trong gói nhưng KHÔNG phục vụ cho iframe. */
+export const SCRIPT_EXTENSIONS = ['.sh', '.awk', '.sql'] as const
 
 export const ICON_EXTENSIONS = ['.svg', '.png', '.webp'] as const
 

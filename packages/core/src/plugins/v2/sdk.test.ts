@@ -132,6 +132,10 @@ describe('SDK — khớp giao thức của core', () => {
     'hosts.owned': ['hosts.owned', []],
     // Có mật khẩu → SDK xin khoá trước (mã hoá trong trang), rồi mới gửi proposeAdd
     'hosts.sealKey': ['hosts.proposeAdd', [[{ hostname: 'app-01.example.com', password: 'secret' }]]],
+    'db.list': ['db.list', []],
+    'db.pick': ['db.pick', [{ title: 'Chọn DB' }]],
+    'db.runScript': ['db.runScript', ['c1', 'health', { timeoutMs: 60_000 }]],
+    'db.cancel': ['db.cancel', ['r1']],
     'ai.ask': ['ai.ask', [{ system: 's', input: 'i' }]],
     'ai.openChat': ['ai.openChat', [{ title: 't', brief: 'b' }]],
     'storage.get': ['storage.get', ['k']],

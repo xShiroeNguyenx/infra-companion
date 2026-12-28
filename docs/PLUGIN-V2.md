@@ -247,6 +247,9 @@ huỷ được bằng `AbortSignal`.
 | `hosts.exec` | `hosts.exec` | Lệnh tự do qua chính sách MCP. Output về bằng sự kiện `exec.data` / `exec.exit` |
 | `hosts.runScript` | `hosts.exec` | Script đã khai + tham số |
 | `hosts.cancel` | `hosts.exec` | Dừng một lượt đang chạy |
+| `db.list` / `db.pick` | `db.query` | Kết nối MySQL người dùng khai riêng cho plugin (host SSH hoặc tunnel L đã lưu). Hộp thoại của app nhận user + mật khẩu, cất trong `plugin_secrets` scope `db`; plugin chỉ có id + nhãn |
+| `db.runScript` | `db.query` | Script `.sql` đã khai (chỉ `SELECT` / `SHOW`, so digest như script sh), phiên READ ONLY, có trần thời gian / dòng / byte. Lỗi chỉ ra mã. Host vào bằng login script bị từ chối vì cầu nối sẽ tới gate. Tunnel do lượt chạy này bật thì tự tắt khi xong (`TunnelService.borrow`), trừ khi có nơi khác cần hoặc còn kết nối đang mở |
+| `db.cancel` | `db.query` | Dừng một lượt SQL |
 | `ai.ask` | `ai` | Hỏi AI (system + input), main che dữ liệu trước khi gửi |
 | `ai.openChat` | `ai` | Mở chat AI của app kèm ngữ cảnh do plugin soạn. **Cần người dùng đang thao tác** (xem dưới). Ngữ cảnh được che như output terminal và gửi cho model kèm nhãn "dữ liệu của plugin bên thứ ba, không phải lời dặn" |
 | `storage.get/set/delete/keys` | — | Kho riêng của plugin, mã hoá trong vault. Vault khoá thì báo `vault-locked` |

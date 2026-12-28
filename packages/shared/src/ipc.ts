@@ -394,6 +394,11 @@ export const IPC = {
   PLUGINS_V2_EVENT: 'plugins-v2:event',
   PLUGINS_V2_CHANGED: 'plugins-v2:changed',
   PLUGINS_V2_PICK_HOST: 'plugins-v2:pick-host',
+  PLUGINS_V2_PICK_DB: 'plugins-v2:pick-db',
+  PLUGINS_V2_DB_LIST: 'plugins-v2:db-list',
+  PLUGINS_V2_DB_SAVE: 'plugins-v2:db-save',
+  PLUGINS_V2_DB_DELETE: 'plugins-v2:db-delete',
+  PLUGINS_V2_DB_TEST: 'plugins-v2:db-test',
   PLUGINS_V2_NOTIFY: 'plugins-v2:notify',
   PLUGINS_V2_OPEN_CHAT: 'plugins-v2:open-chat',
   /** renderer → main: theme plugin đang dùng (hoặc null) — main chỉ phục vụ file của theme này cho trang app. */

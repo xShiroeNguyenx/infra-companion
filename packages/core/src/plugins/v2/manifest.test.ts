@@ -124,6 +124,7 @@ describe('validateManifestV2 — từ chối', () => {
 
   test.each([
     ['interpreter lạ', { id: 'du', file: 'du.sh', interpreter: 'python', description: 'x' }, 'interpreter'],
+    ['file .sql mà interpreter sh', { id: 'du', file: 'du.sql', interpreter: 'sh', description: 'x' }, '.sql'],
     ['file không phải .sh/.awk', { id: 'du', file: 'du.py', interpreter: 'sh', description: 'x' }, '.sh/.awk'],
     ['thiếu mô tả (người dùng phải đọc được lúc cài)', { id: 'du', file: 'du.sh', interpreter: 'sh' }, 'description']
   ])('script: %s', (_name, script, needle) => {

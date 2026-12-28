@@ -27,6 +27,11 @@ export interface PluginParamsMap {
   'hosts.proposal': { id: string }
   'hosts.owned': Record<string, never>
   'hosts.sealKey': Record<string, never>
+  'db.list': Record<string, never>
+  'db.pick': { title: string | null; suggestedId: string | null }
+  /** `runId` do SDK sinh, để huỷ được khi lời gọi còn đang chờ. */
+  'db.runScript': { connectionId: string; scriptId: string; runId: string; timeoutMs: number | null }
+  'db.cancel': { runId: string }
   'ai.ask': { system: string; input: string; maxTokens: number | null }
   'ai.openChat': { title: string; brief: string; question: string | null; hostIds: string[] }
   'storage.get': { key: string }
@@ -180,6 +185,7 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
     case 'hosts.list':
     case 'hosts.owned':
     case 'hosts.sealKey':
+    case 'db.list':
     case 'terminal.subscribe':
     case 'terminal.unsubscribe':
       return {}
@@ -196,6 +202,17 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
         positional: stringArray(p.positional, 'positional', 64),
         timeoutMs: timeout(p)
       }
+    case 'db.pick':
+      return { title: str(p, 'title', 100, { optional: true }), suggestedId: matching(p, 'suggestedId', HOST_ID_RE, true) }
+    case 'db.runScript':
+      return {
+        connectionId: matching(p, 'connectionId', HOST_ID_RE)!,
+        scriptId: matching(p, 'scriptId', SCRIPT_ID_RE)!,
+        runId: matching(p, 'runId', CALL_ID_RE)!,
+        timeoutMs: timeout(p)
+      }
+    case 'db.cancel':
+      return { runId: matching(p, 'runId', CALL_ID_RE)! }
     case 'hosts.cancel':
       return { jobId: matching(p, 'jobId', CALL_ID_RE)! }
     case 'hosts.proposeAdd': {

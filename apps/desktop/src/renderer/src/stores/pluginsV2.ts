@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import {
+  PLUGIN_DB_PICK_TIMEOUT_MS,
   PROMPT_ANSWER_TIMEOUT_MS,
   type PluginsV2OverviewDto,
   type PluginV2ActionError,
@@ -7,6 +8,7 @@ import {
   type PluginV2ConsentRequestDto,
   type PluginV2Dto,
   type PluginV2Lang,
+  type PluginV2PickDbQuestion,
   type PluginV2PickHostQuestion
 } from '@infra/shared'
 import { useTabsStore } from './tabs'
@@ -80,6 +82,8 @@ interface PluginsV2State {
   consentBusy: boolean
   /** Plugin hỏi chọn host — trả lời lần lượt, cái đầu hàng đợi đang hiện. */
   pickQueue: PickRequest[]
+  /** Câu hỏi chọn kết nối MySQL (`db.pick`) đang chờ. */
+  dbQueue: { question: PluginV2PickDbQuestion; expiresAt: number }[]
   /** Plugin Center cần chuyển sang tab này (Plugin Center đọc xong thì xoá). */
   centerTarget: PluginCenterTarget | null
   /** Mở (hoặc đưa ra trước) tab Plugin Center, ở đúng tab con. */
@@ -95,6 +99,8 @@ interface PluginsV2State {
   closeConsent: () => void
   remove: (id: string) => Promise<boolean>
   pushPick: (question: PluginV2PickHostQuestion) => void
+  pushDb: (question: PluginV2PickDbQuestion) => void
+  answerDb: (requestId: string, id: string | null) => void
   answerPick: (requestId: string, hostId: string | null) => void
   /** Gỡ câu đã quá hạn (main đã tự trả lời). Trả về số câu bị gỡ. */
   expirePicks: (now: number) => number
@@ -122,6 +128,7 @@ export const usePluginsV2Store = create<PluginsV2State>((set, get) => {
     consent: null,
     consentBusy: false,
     pickQueue: [],
+    dbQueue: [],
     centerTarget: null,
 
     openCenter: (target) => {
@@ -240,6 +247,13 @@ export const usePluginsV2Store = create<PluginsV2State>((set, get) => {
     answerPick: (requestId, hostId) => {
       window.infra.prompts.answer(requestId, hostId)
       set((s) => ({ pickQueue: s.pickQueue.filter((p) => p.question.requestId !== requestId) }))
+    },
+
+    pushDb: (question) => set((s) => ({ dbQueue: [...s.dbQueue, { question, expiresAt: Date.now() + PLUGIN_DB_PICK_TIMEOUT_MS - 1000 }] })),
+
+    answerDb: (requestId, id) => {
+      window.infra.prompts.answer(requestId, id)
+      set((s) => ({ dbQueue: s.dbQueue.filter((p) => p.question.requestId !== requestId) }))
     },
 
     expirePicks: (now) => {

@@ -53,8 +53,8 @@ const CATALOG_SIGNING_PREFIX = 'infra-plugin-catalog-v1\n'
 const LICENSE_SIGNING_PREFIX = 'infra-license-v1\n'
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 /** Same list as the app (packages/core/src/plugins/v2/assets.ts): anything else is refused at install. */
-const PACKAGE_EXTENSIONS = ['.html', '.js', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.woff2', '.txt', '.md', '.sh', '.awk']
-const SCRIPT_EXTENSIONS = ['.sh', '.awk']
+const PACKAGE_EXTENSIONS = ['.html', '.js', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.woff2', '.txt', '.md', '.sh', '.awk', '.sql']
+const SCRIPT_EXTENSIONS = ['.sh', '.awk', '.sql']
 const SEGMENT_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-.]+)?$/

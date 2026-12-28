@@ -5,6 +5,21 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.20.0] — 2026-12-25
+
+### Added
+
+- **Plugins can read a MySQL or MariaDB database through a tunnel, with a user and password you enter in the app.** A plugin with the new `db.query` permission asks you to choose a connection. You pick one of your saved L tunnels or an SSH host, type the MySQL user and password, and can test it before saving. The server needs no `mysql` command.
+  - The password is stored encrypted in the vault. The plugin only gets the name of the connection, never the address, the user or the password. Each plugin has its own connections, and removing the plugin deletes them.
+  - A plugin can only run the SQL scripts it ships with. **Allow plugin…** shows their full text, and changing one asks for your permission again. Only `SELECT` and `SHOW` are accepted, in a read-only session, with limits on time, rows and size.
+  - If the tunnel was not running, the app starts it and stops it again when the plugin is done. It stays on if you started it, if replication or another part of the app needs it, or while another program is still connected through it.
+  - A host reached through a login script cannot be used directly, because the connection would end at the gate. Create a tunnel to the database and choose that.
+  - For plugin authors: `infra.db.list`, `pick`, `runScript` and `cancel`, documented in the plugin SDK README.
+
+### Fixed
+
+- **A database connection that drops while idle can no longer close the app.** This could affect the replication screen when the server or the tunnel cut the connection between two checks.
+
 ## [0.19.3] — 2026-12-25
 
 ### Fixed

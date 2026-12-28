@@ -52,15 +52,16 @@ export async function autoStartTunnels(sender: WebContents): Promise<number> {
   return rules.length
 }
 
-/** Bật một tunnel rule (idempotent — đang chạy thì bỏ qua). */
-async function startRule(sender: WebContents, rule: TunnelRuleDto): Promise<void> {
+/** Bật một tunnel rule (idempotent — đang chạy thì bỏ qua). `temporary`: tự tắt khi người mượn trả hết. */
+async function startRule(sender: WebContents, rule: TunnelRuleDto, temporary = false): Promise<void> {
   const prepared = await prepareConnection(sender, rule.hostId)
   // Via host vào bằng login-script → truyền loginSteps để tunnel L đi qua exec (nc trên máy trong),
   // vì máy chỉ vào được bằng `ssh` trong shell (không nhận jump host -J).
   await service.start(rule, {
     chain: prepared.chain,
     verifyHostKey: makeHostKeyVerifier(sender),
-    loginSteps: prepared.loginSteps
+    loginSteps: prepared.loginSteps,
+    temporary
   })
 }
 
@@ -75,6 +76,7 @@ export async function startTunnelUnattended(
   const rule = getVault().getTunnel(id)
   if (!rule) throw new Error('tunnel-missing')
   let hostKeyRejected: 'unknown' | 'mismatch' | null = null
+  service.keep(id)
   if (!service.isRunning(id)) {
     const prepared = await prepareConnection(null, rule.hostId)
     await service.start(rule, {
@@ -97,6 +99,22 @@ export async function startTunnelUnattended(
  */
 export async function ensureTunnelRunning(sender: WebContents, ruleId: string): Promise<TunnelRuleDto> {
   touchActivity()
+  const rule = await runningRule(sender, ruleId, false)
+  service.keep(ruleId)
+  return rule
+}
+
+/**
+ * Mượn tunnel cho một việc ngắn (plugin đọc DB): chưa chạy thì bật TẠM, và gọi `release` xong thì tunnel tự
+ * tắt nếu chính lượt mượn đã bật nó và không còn ai dùng. Không `touchActivity`: việc của plugin không được
+ * giữ vault mở mãi.
+ */
+export async function borrowTunnel(sender: WebContents, ruleId: string): Promise<{ rule: TunnelRuleDto; release: () => void }> {
+  const rule = await runningRule(sender, ruleId, true)
+  return { rule, release: service.borrow(ruleId) }
+}
+
+async function runningRule(sender: WebContents, ruleId: string, temporary: boolean): Promise<TunnelRuleDto> {
   const rule = getVault().getTunnel(ruleId)
   if (!rule) {
     throw new Error('Tunnel đã bị xoá — mở phần khai báo cặp và chọn lại tunnel (hoặc chuyển về host SSH)')
@@ -106,7 +124,7 @@ export async function ensureTunnelRunning(sender: WebContents, ruleId: string): 
   }
   if (service.isRunning(ruleId)) return rule
 
-  await startRule(sender, rule)
+  await startRule(sender, rule, temporary)
   if (!service.isRunning(ruleId)) {
     const detail = service.states().find((s) => s.ruleId === ruleId)?.detail
     throw new Error(`Không bật được tunnel "${rule.label}"${detail ? ` — ${detail}` : ''}`)

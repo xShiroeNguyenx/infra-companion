@@ -42,7 +42,8 @@
 >
 > | Version | Tình trạng |
 > |---|---|
-> | **v0.19.3** | 🟡 **SẴN SÀNG PHÁT HÀNH: đã bump cả hai `package.json` lên 0.19.3, CHANGELOG ghi 2026-12-25, chưa commit/tag** (kiểm 2026-12-25: tag mới nhất `v0.19.2` = `ac2bf3f` = HEAD; kiểm lại bằng git trước khi tin dòng này). Bong bóng thoại chọn một trong bốn khung (mũi dưới-trái / dưới-giữa / dưới-phải / trên-giữa) để mũi nhọn chỉ đúng nhân vật kể cả khi sát mép: hàm thuần `vrmBubblePlace` ở `packages/shared/src/vrmBubble.ts`, test ở `packages/core/src/vrm/bubble.test.ts`, ảnh và số đo ở [vrm-nhan-vat.md](vrm-nhan-vat.md) mục 11.5. |
+> | **v0.20.0** | 🟡 **Đã bump cả hai `package.json` + CHANGELOG, chưa commit/tag** (kiểm lại bằng git trước khi tin dòng này). Plugin đọc MySQL qua tunnel hoặc host SSH: quyền `db.query`, script `.sql`, mật khẩu trong vault ([PLUGIN-V2.md](PLUGIN-V2.md)). **CHƯA test GUI trong app thật, chưa thử tunnel thật và MySQL 8.** |
+> | **v0.19.3** | ✅ **ĐÃ phát hành** (tag `v0.19.3` = `a6ec385`). Bong bóng thoại chọn một trong bốn khung (mũi dưới-trái / dưới-giữa / dưới-phải / trên-giữa) để mũi nhọn chỉ đúng nhân vật kể cả khi sát mép: hàm thuần `vrmBubblePlace` ở `packages/shared/src/vrmBubble.ts`, test ở `packages/core/src/vrm/bubble.test.ts`, ảnh và số đo ở [vrm-nhan-vat.md](vrm-nhan-vat.md) mục 11.5. |
 > | **v0.19.2** | ✅ **ĐÃ phát hành** (tag `v0.19.2` = `ac2bf3f`). Nhân vật 3D đứng yên khi app mất focus 10 giây, gỡ cảnh 3D khi cửa sổ thu nhỏ 60 giây ([vrm-nhan-vat.md](vrm-nhan-vat.md) mục 5.3). |
 > | **v0.19.1** | ✅ **ĐÃ phát hành** (tag `v0.19.1` = `2f9cccf`). Sơ đồ hạ tầng chỉ báo "mất kết nối" khi đầu kia có địa chỉ cố định (IP nội bộ hoặc host trong vault); SYN-SENT và CLOSE-WAIT vẫn báo với mọi địa chỉ ([infra-map.md](infra-map.md)). |
 > | **v0.19.0** | ✅ **ĐÃ phát hành** (tag `v0.19.0` = `b56e82b`). Plugin đề xuất thêm host (mật khẩu mã hoá một chiều trong iframe) và gỡ host do chính nó thêm, duyệt ở tab API ([PLUGIN-V2.md](PLUGIN-V2.md)). |

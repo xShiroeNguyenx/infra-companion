@@ -3664,6 +3664,13 @@ export interface InfraApi {
     onChanged(cb: (o: import('./pluginsV2').PluginsV2OverviewDto) => void): () => void
     /** Trả lời qua `prompts.answer(requestId, hostId | null)`. */
     onPickHost(cb: (q: import('./pluginsV2').PluginV2PickHostQuestion) => void): () => void
+    /** Trả lời qua `prompts.answer(requestId, id kết nối | null)`. */
+    onPickDb(cb: (q: import('./pluginsV2').PluginV2PickDbQuestion) => void): () => void
+    dbList(pluginId: string): Promise<import('./pluginsV2').PluginV2DbConnectionDto[]>
+    dbSave(pluginId: string, input: import('./pluginsV2').PluginV2DbConnectionInput): Promise<import('./pluginsV2').PluginV2DbSaveResult>
+    dbDelete(pluginId: string, id: string): Promise<import('./pluginsV2').PluginV2DbConnectionDto[]>
+    /** Thử nối bằng đúng những gì đang nhập trong form, chưa lưu. */
+    dbTest(pluginId: string, input: import('./pluginsV2').PluginV2DbConnectionInput): Promise<import('./pluginsV2').PluginV2DbTestResult>
     onNotify(cb: (n: import('./pluginsV2').PluginV2NotifyDto) => void): () => void
     onOpenChat(cb: (c: import('./pluginsV2').PluginV2OpenChatDto) => void): () => void
     /**

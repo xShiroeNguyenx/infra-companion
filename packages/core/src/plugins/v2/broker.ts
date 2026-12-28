@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { HostProposalRecord, HostProposalRow, McpApprovalReason } from '@infra/shared'
 import { pluginProposalView } from '../../localApi/proposals'
-import { isCompatibleWithApp, type PluginLang, type PluginManifestV2 } from './manifest'
+import { isCompatibleWithApp, type PluginLang, type PluginManifestV2, type PluginScriptV2 } from './manifest'
 import { checkPluginCall, consentStatus, decideHostExec, grantHost, type PluginConsent } from './permissions'
 import { PLUGIN_RPC_VERSION, parsePluginMessage, validatePluginParams, type PluginNotifyKind, type PluginParamsMap, type PluginSaveFormat } from './rpc'
 import { buildScriptCommand, scriptDigest } from './script'
+import { parseSqlScript, type SqlScriptRun, type SqlStatement } from './sqlScript'
 
 /**
  * Bộ môi giới của plugin v2: MỌI lời gọi từ iframe plugin đi qua `handleMessage`. Thứ tự kiểm cố định:
@@ -83,6 +84,12 @@ export interface BrokerHost {
   tags: string[]
 }
 
+/** Kết nối DB người dùng khai cho plugin: không địa chỉ, không tài khoản. */
+export interface BrokerDbConnection {
+  id: string
+  label: string
+}
+
 export interface BrokerExecHandle {
   stop(): void
 }
@@ -137,6 +144,15 @@ export interface PluginBrokerAdapters {
   hostProposal?(pluginId: string, id: string): HostProposalRecord | null
   /** Host do plugin này thêm mà người dùng chưa gỡ. */
   ownedHosts?(pluginId: string): BrokerOwnedHostsResult
+  /**
+   * Quyền `db.query`. Kết nối thuộc riêng từng plugin; adapter tự nối bằng mật khẩu trong vault và chỉ trả
+   * mã lỗi đã phân loại. Thiếu adapter → `unavailable`.
+   */
+  db?: {
+    list(pluginId: string): BrokerDbConnection[]
+    pick(req: { pluginId: string; pluginName: string; title: string | null; suggestedId: string | null }): Promise<string | null>
+    run(req: { pluginId: string; pluginName: string; connectionId: string; statements: SqlStatement[]; timeoutMs: number | null; signal: AbortSignal }): Promise<SqlScriptRun>
+  }
 }
 
 export type BrokerProposalResult =
@@ -148,6 +164,7 @@ export type BrokerOwnedHostsResult = { ok: true; hosts: Array<{ id: string; labe
 export const EXEC_DEFAULT_TIMEOUT_MS = 120_000
 export const EXEC_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 export const EXEC_MAX_JOBS_PER_PLUGIN = 4
+export const DB_MAX_RUNS_PER_PLUGIN = 2
 export const MAX_CONSECUTIVE_DENIALS = 3
 const NOTIFY_WINDOW_MS = 10_000
 const NOTIFY_MAX_PER_WINDOW = 5
@@ -174,6 +191,8 @@ interface Guard {
 export class PluginBroker {
   private plugins = new Map<string, BrokerPluginInfo>()
   private readonly jobs = new Map<string, Job>()
+  /** `<plugin>/<runId>` → lượt chạy SQL đang mở. */
+  private readonly dbRuns = new Map<string, { pluginId: string; abort: AbortController }>()
   private readonly guards = new Map<string, Guard>()
   private readonly terminalSubscribers = new Set<string>()
 
@@ -213,6 +232,9 @@ export class PluginBroker {
   stopPlugin(pluginId: string): void {
     for (const job of this.jobs.values()) {
       if (job.pluginId === pluginId) this.cancelJob(job)
+    }
+    for (const run of this.dbRuns.values()) {
+      if (run.pluginId === pluginId) run.abort.abort()
     }
     this.terminalSubscribers.delete(pluginId)
     this.guards.delete(pluginId)
@@ -286,22 +308,35 @@ export class PluginBroker {
       case 'hosts.runScript': {
         const q = params as PluginParamsMap['hosts.runScript']
         const host = this.grantedHost(p, q.hostId)
-        const script = p.manifest.contributes.scripts.find((s) => s.id === q.scriptId)
-        if (!script) throw new PluginCallError('not-found', `Không có script "${q.scriptId}" trong manifest`)
-        let source: string
-        try {
-          source = a.readPluginFile(p.id, script.file)
-        } catch {
-          throw new PluginCallError('not-found', `Không đọc được script "${script.file}"`)
-        }
-        // Đọc LẠI và so với bản đồng ý: file trên đĩa có thể đã đổi sau lần quét
-        const agreed = p.consent?.scripts[script.id]
-        if (!agreed || scriptDigest(source) !== agreed) {
-          throw new PluginCallError('needs-consent', `Script "${script.id}" đã đổi so với lúc người dùng đồng ý`)
-        }
+        const { script, source } = this.agreedScript(p, q.scriptId)
         const built = buildScriptCommand({ interpreter: script.interpreter, source, vars: q.vars, positional: q.positional })
         if (!built.ok) throw new PluginCallError('invalid-params', built.error)
         return this.startJob(p.id, host.id, built.command, q.timeoutMs)
+      }
+      case 'db.list':
+        return this.dbAdapter().list(p.id).map((c) => ({ id: c.id, label: c.label }))
+      case 'db.pick': {
+        const q = params as PluginParamsMap['db.pick']
+        const db = this.dbAdapter()
+        const g = this.guard(p.id)
+        if (g.pickPending) throw new PluginCallError('busy', 'Hộp chọn đang mở')
+        g.pickPending = true
+        let id: string | null
+        try {
+          id = await db.pick({ pluginId: p.id, pluginName: p.name, title: q.title, suggestedId: q.suggestedId })
+        } finally {
+          g.pickPending = false
+        }
+        const picked = id ? db.list(p.id).find((c) => c.id === id) : undefined
+        return picked ? { id: picked.id, label: picked.label } : null
+      }
+      case 'db.runScript':
+        return this.runSql(p, params as PluginParamsMap['db.runScript'])
+      case 'db.cancel': {
+        const run = this.dbRuns.get(`${p.id}/${(params as PluginParamsMap['db.cancel']).runId}`)
+        if (!run) throw new PluginCallError('not-found', 'Không có lượt chạy này')
+        run.abort.abort()
+        return null
       }
       case 'hosts.cancel': {
         const { jobId } = params as PluginParamsMap['hosts.cancel']
@@ -389,6 +424,49 @@ export class PluginBroker {
         if (!a.terminalInsert(text)) throw new PluginCallError('no-terminal', 'Không có phiên terminal nào đang mở')
         return null
       }
+    }
+  }
+
+  /** Nội dung script đã khai, đọc LẠI và so với bản đồng ý: file trên đĩa có thể đã đổi sau lần quét. */
+  private agreedScript(p: BrokerPluginInfo, scriptId: string): { script: PluginScriptV2; source: string } {
+    const script = p.manifest.contributes.scripts.find((s) => s.id === scriptId)
+    if (!script) throw new PluginCallError('not-found', `Không có script "${scriptId}" trong manifest`)
+    let source: string
+    try {
+      source = this.adapters.readPluginFile(p.id, script.file)
+    } catch {
+      throw new PluginCallError('not-found', `Không đọc được script "${script.file}"`)
+    }
+    const agreed = p.consent?.scripts[script.id]
+    if (!agreed || scriptDigest(source) !== agreed) {
+      throw new PluginCallError('needs-consent', `Script "${script.id}" đã đổi so với lúc người dùng đồng ý`)
+    }
+    return { script, source }
+  }
+
+  // ── DB ──────────────────────────────────────────────────────────────────────
+
+  private dbAdapter(): NonNullable<PluginBrokerAdapters['db']> {
+    if (!this.adapters.db) throw new PluginCallError('unavailable', 'Bản app này chưa nối được DB cho plugin')
+    return this.adapters.db
+  }
+
+  private async runSql(p: BrokerPluginInfo, q: PluginParamsMap['db.runScript']): Promise<SqlScriptRun> {
+    const db = this.dbAdapter()
+    if (!db.list(p.id).some((c) => c.id === q.connectionId)) throw new PluginCallError('not-found', 'Không có kết nối này')
+    const { script, source } = this.agreedScript(p, q.scriptId)
+    if (script.interpreter !== 'sql') throw new PluginCallError('invalid-params', `Script "${script.id}" không phải SQL`)
+    const parsed = parseSqlScript(source)
+    if (!parsed.ok) throw new PluginCallError('invalid-params', `Script "${script.id}": ${parsed.error}`)
+    const key = `${p.id}/${q.runId}`
+    const running = [...this.dbRuns.values()].filter((r) => r.pluginId === p.id).length
+    if (running >= DB_MAX_RUNS_PER_PLUGIN || this.dbRuns.has(key)) throw new PluginCallError('busy', `Tối đa ${DB_MAX_RUNS_PER_PLUGIN} lượt chạy SQL cùng lúc`)
+    const abort = new AbortController()
+    this.dbRuns.set(key, { pluginId: p.id, abort })
+    try {
+      return await db.run({ pluginId: p.id, pluginName: p.name, connectionId: q.connectionId, statements: parsed.statements, timeoutMs: q.timeoutMs, signal: abort.signal })
+    } finally {
+      this.dbRuns.delete(key)
     }
   }
 

@@ -57,6 +57,8 @@ export interface TunnelConnectionConfig {
   /** Login script của via host (nếu có): tunnel L sẽ đi QUA login-script (nc trên máy trong cùng)
    *  thay vì forwardOut — cho máy chỉ vào được bằng `ssh` trong shell, không nhận jump host `-J`. */
   loginSteps?: LoginStepLike[]
+  /** Bật tạm cho người mượn (plugin đọc DB): tự tắt khi không còn ai dùng, xem `borrow`. */
+  temporary?: boolean
 }
 
 interface ActiveTunnel {
@@ -68,6 +70,10 @@ interface ActiveTunnel {
   detail?: string
   stopping: boolean
   loginSteps?: LoginStepLike[]
+  temporary: boolean
+  /** Số lượt mượn chưa trả, và số kết nối đang mở vào đầu local. */
+  borrowers: number
+  sockets: number
 }
 
 export interface TunnelServiceEvents {
@@ -98,7 +104,10 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
   }
 
   async start(rule: TunnelRuleDto, config: TunnelConnectionConfig): Promise<void> {
-    if (this.isRunning(rule.id)) return
+    if (this.isRunning(rule.id)) {
+      if (!config.temporary) this.keep(rule.id)
+      return
+    }
     const tunnel: ActiveTunnel = {
       rule,
       client: null,
@@ -106,7 +115,10 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
       closeChain: null,
       status: 'starting',
       stopping: false,
-      loginSteps: config.loginSteps
+      loginSteps: config.loginSteps,
+      temporary: config.temporary === true,
+      borrowers: 0,
+      sockets: 0
     }
     this.active.set(rule.id, tunnel)
     this.setState(tunnel, 'starting')
@@ -152,6 +164,37 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
     this.teardown(tunnel)
     this.setState(tunnel, 'stopped')
     this.active.delete(ruleId)
+  }
+
+  /** Có người cần tunnel này lâu dài (user bật, replication…) → thôi tự tắt. */
+  keep(ruleId: string): void {
+    const tunnel = this.active.get(ruleId)
+    if (tunnel) tunnel.temporary = false
+  }
+
+  /**
+   * Mượn tunnel đang chạy, trả bằng hàm nhận được. Tunnel bật tạm tắt khi lượt mượn cuối đã trả VÀ không
+   * còn kết nối nào mở (chương trình khác trên máy có thể đang đi nhờ). Giữ chính object chứ không giữ id:
+   * user tắt rồi bật lại giữa chừng thì lượt trả cũ không được đụng tới tunnel mới.
+   */
+  borrow(ruleId: string): () => void {
+    const tunnel = this.active.get(ruleId)
+    if (!tunnel) return () => undefined
+    tunnel.borrowers += 1
+    let returned = false
+    return () => {
+      if (returned) return
+      returned = true
+      tunnel.borrowers -= 1
+      this.stopIfUnused(tunnel)
+    }
+  }
+
+  private stopIfUnused(tunnel: ActiveTunnel): void {
+    if (!tunnel.temporary || tunnel.borrowers > 0 || tunnel.sockets > 0) return
+    // Đang bật dở thì người bật còn chờ để mượn; đã lỗi thì giữ lại để user thấy lý do
+    if (tunnel.status !== 'active' || this.active.get(tunnel.rule.id) !== tunnel) return
+    this.stop(tunnel.rule.id)
   }
 
   stopAll(): void {
@@ -386,7 +429,14 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
 
   private listen(tunnel: ActiveTunnel, onConnection: (socket: net.Socket) => void): Promise<void> {
     return new Promise((resolve, reject) => {
-      const server = net.createServer(onConnection)
+      const server = net.createServer((socket) => {
+        tunnel.sockets += 1
+        socket.once('close', () => {
+          tunnel.sockets -= 1
+          this.stopIfUnused(tunnel)
+        })
+        onConnection(socket)
+      })
       tunnel.server = server
       let settled = false
       server.on('error', (error: NodeJS.ErrnoException) => {

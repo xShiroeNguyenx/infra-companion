@@ -386,6 +386,35 @@
           return call('hosts.owned', {})
         }
       },
+      db: {
+        list: function () {
+          return call('db.list', {})
+        },
+        pick: function (o) {
+          var p = o || {}
+          return call('db.pick', { title: p.title == null ? null : p.title, suggestedId: p.suggestedId == null ? null : p.suggestedId })
+        },
+        runScript: function (connectionId, scriptId, o) {
+          var p = o || {}
+          var signal = p.signal || null
+          if (signal && signal.aborted) return Promise.reject(new InfraPluginError('aborted', 'Aborted before it started'))
+          seq += 1
+          var runId = 'r' + seq + '-' + Math.random().toString(36).slice(2, 10)
+          var cancel = function () {
+            api.db.cancel(runId).catch(function () {})
+          }
+          if (signal) signal.addEventListener('abort', cancel)
+          var done = function () {
+            if (signal) signal.removeEventListener('abort', cancel)
+          }
+          var run = call('db.runScript', { connectionId: connectionId, scriptId: scriptId, runId: runId, timeoutMs: p.timeoutMs == null ? null : p.timeoutMs })
+          run.then(done, done)
+          return run
+        },
+        cancel: function (runId) {
+          return call('db.cancel', { runId: runId })
+        }
+      },
       ai: {
         ask: function (o) {
           return call('ai.ask', { system: o.system, input: o.input, maxTokens: o.maxTokens == null ? null : o.maxTokens })

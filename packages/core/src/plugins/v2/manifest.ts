@@ -15,8 +15,9 @@ import { ICON_EXTENSIONS, SCRIPT_EXTENSIONS, THEME_PREVIEW_EXTENSIONS, normalize
  * Thêm mới thì nối vào CUỐI: app cũ gặp danh mục lạ trong danh mục nguồn thì coi là `other`.
  */
 export type PluginCategory = 'monitoring' | 'tools' | 'utilities' | 'system' | 'other' | 'appearance'
-export type PluginPermission = 'hosts.exec' | 'hosts.propose' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
-export type ScriptInterpreter = 'sh' | 'awk'
+export type PluginPermission = 'hosts.exec' | 'hosts.propose' | 'db.query' | 'ai' | 'terminal.read' | 'terminal.insert' | 'theme'
+/** `sql`: câu SELECT / SHOW chạy qua `db.runScript`, không bao giờ xuống shell của host. */
+export type ScriptInterpreter = 'sh' | 'awk' | 'sql'
 export type PluginLang = 'vi' | 'en' | 'ja'
 export type LocalizedTitles = Partial<Record<PluginLang, string>>
 export type ThemeBase = 'dark' | 'light' | 'neon'
@@ -25,7 +26,7 @@ export type TerminalPalette = Partial<Record<TerminalPaletteKey, string>>
 export const PLUGIN_CATEGORIES: readonly PluginCategory[] = ['monitoring', 'tools', 'utilities', 'system', 'other', 'appearance']
 export const PLUGIN_TAGS_MAX = 5
 export const PLUGIN_TAG_MAX_LENGTH = 24
-export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = ['hosts.exec', 'hosts.propose', 'ai', 'terminal.read', 'terminal.insert', 'theme']
+export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = ['hosts.exec', 'hosts.propose', 'db.query', 'ai', 'terminal.read', 'terminal.insert', 'theme']
 export const THEME_BASES: readonly ThemeBase[] = ['dark', 'light', 'neon']
 /** Số theme tối đa một plugin góp. */
 export const PLUGIN_THEMES_MAX = 4
@@ -279,7 +280,8 @@ export function validateManifestV2(raw: unknown, dirName: string): ManifestV2Res
     errors.push('plugin cần ít nhất một tab (contributes.tabs), trang nền (background) hoặc theme (contributes.themes)')
   }
   if (commands.length > 0 && tabs.length === 0 && !background) errors.push('lệnh cần tab hoặc trang nền để nhận')
-  if (scripts.length > 0 && !permissions.includes('hosts.exec')) errors.push('contributes.scripts cần quyền "hosts.exec"')
+  if (scripts.some((s) => s.interpreter !== 'sql') && !permissions.includes('hosts.exec')) errors.push('contributes.scripts (sh/awk) cần quyền "hosts.exec"')
+  if (scripts.some((s) => s.interpreter === 'sql') && !permissions.includes('db.query')) errors.push('contributes.scripts (sql) cần quyền "db.query"')
   // Cùng kiểu với script / hosts.exec: khai thứ này thì phải khai quyền kia, và ngược lại
   if (hasThemesDeclared && !permissions.includes('theme')) errors.push('contributes.themes cần quyền "theme"')
   if (permissions.includes('theme') && !hasThemesDeclared) errors.push('quyền "theme" cần ít nhất một theme trong contributes.themes')
@@ -444,9 +446,10 @@ function parseScripts(raw: unknown, out: PluginScriptV2[], errors: string[]): vo
     if (typeof sid !== 'string' || !SHORT_ID_RE.test(sid) || sid.length > 32) errors.push(`${where}.id phải là kebab-case, tối đa 32 ký tự`)
     else if (seen.has(sid)) errors.push(`${where}.id trùng: "${sid}"`)
     const interpreter = s.interpreter
-    if (interpreter !== 'sh' && interpreter !== 'awk') errors.push(`${where}.interpreter phải là "sh" hoặc "awk"`)
+    if (interpreter !== 'sh' && interpreter !== 'awk' && interpreter !== 'sql') errors.push(`${where}.interpreter phải là "sh", "awk" hoặc "sql"`)
     const file = normalizeAssetPath(s.file, SCRIPT_EXTENSIONS)
-    if (!file) errors.push(`${where}.file phải là file .sh/.awk trong gói`)
+    if (!file) errors.push(`${where}.file phải là file .sh/.awk/.sql trong gói`)
+    else if (file.endsWith('.sql') !== (interpreter === 'sql')) errors.push(`${where}: file .sql đi với interpreter "sql"`)
     const description = text(s.description, 200)
     if (!description) errors.push(`${where}.description phải là chuỗi không rỗng, tối đa 200 ký tự (hiện cho người dùng lúc cài)`)
     if (errors.length === before) {

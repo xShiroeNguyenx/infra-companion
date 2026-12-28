@@ -75,6 +75,36 @@ interface InfraTheme {
   fontFamily: string
 }
 
+/** A MySQL connection the user set up for this plugin. Never contains an address, user name or password. */
+interface InfraDbConnection {
+  id: string
+  label: string
+}
+
+/** Column alias → value as text (numbers and dates included), null for NULL. */
+type InfraDbRow = Record<string, string | null>
+
+type InfraDbStatementResult =
+  | { name: string; status: 'ok'; rows: InfraDbRow[]; truncated: boolean }
+  /** code: MySQL error number ("1142"), "connection-lost", "timeout" or "failed". */
+  | { name: string; status: 'error'; code: string }
+  /** The statement's condition (flavor, version) does not match this server. */
+  | { name: string; status: 'skipped' }
+
+type InfraDbRun =
+  | {
+      connected: true
+      version: string
+      flavor: 'mysql' | 'mariadb'
+      /** false: the server (5.5) has no read-only sessions; statements are still SELECT / SHOW only. */
+      readOnly: boolean
+      /** Not null: stopped early, results holds what was read before that. */
+      stopped: 'cancelled' | 'timeout' | null
+      results: InfraDbStatementResult[]
+    }
+  /** code: MySQL error number, "tunnel", "login-script", "host-not-found", "refused", "timeout", "canceled", "ssh-…" or "failed". */
+  | { connected: false; code: string }
+
 /** A host the user chose for this plugin. Never contains an address, user name or key. */
 interface InfraHost {
   id: string
@@ -239,6 +269,16 @@ interface InfraClient {
     proposal(id: string): Promise<InfraHostProposal>
     /** Hosts this plugin added that the user has not removed. `vault-locked` while the vault is locked. */
     owned(): Promise<Array<{ id: string; label: string }>>
+  }
+  /** Permission `db.query`. MySQL / MariaDB through a saved tunnel or an SSH host; needs app 0.20.0. */
+  db: {
+    /** Connections the user set up for this plugin. */
+    list(): Promise<InfraDbConnection[]>
+    /** Opens the app's dialog to choose, add or edit a connection. null when the user cancels. */
+    pick(options?: { title?: string | null; suggestedId?: string | null }): Promise<InfraDbConnection | null>
+    /** Runs a script with interpreter "sql" from contributes.scripts. A failed connection resolves with connected: false. */
+    runScript(connectionId: string, scriptId: string, options?: { timeoutMs?: number | null; signal?: AbortSignal }): Promise<InfraDbRun>
+    cancel(runId: string): Promise<null>
   }
   /** Permission `ai`. Uses the AI provider the user configured (it may cost them money). */
   ai: {

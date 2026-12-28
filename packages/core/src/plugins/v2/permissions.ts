@@ -20,6 +20,10 @@ export const PLUGIN_METHODS = [
   'hosts.proposal',
   'hosts.owned',
   'hosts.sealKey',
+  'db.list',
+  'db.pick',
+  'db.runScript',
+  'db.cancel',
   'ai.ask',
   'ai.openChat',
   'storage.get',
@@ -52,6 +56,12 @@ export const METHOD_PERMISSION: Record<PluginMethod, PluginPermission | null> = 
   'hosts.owned': 'hosts.propose',
   // Khoá công khai để SDK mã hoá mật khẩu gửi kèm ngay trong iframe — chỉ có chiều vào
   'hosts.sealKey': 'hosts.propose',
+  // Kết nối và mật khẩu do người dùng khai trong hộp thoại của app; plugin chỉ thấy id + nhãn, và chỉ
+  // chạy được script SQL đã khai trong gói
+  'db.list': 'db.query',
+  'db.pick': 'db.query',
+  'db.runScript': 'db.query',
+  'db.cancel': 'db.query',
   'ai.ask': 'ai',
   'ai.openChat': 'ai',
   'storage.get': null,
