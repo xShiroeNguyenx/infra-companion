@@ -875,7 +875,7 @@ Each call appears in the answer as a row: what it ran, on which host, and how it
 
 **Answers** can contain tables, numbered lists and headings. A wide table scrolls sideways inside the answer instead of widening the column.
 
-**Configure** (⚙): pick a provider → model → API key (encrypted in the vault; Ollama needs no key). The model must support **tool calls** (function calling).
+**Configure** (⚙): pick a provider → model → API key (encrypted in the vault; Ollama and Codex CLI need no key). The model must support **tool calls** (function calling).
 
 | Provider | Default model | Notes |
 |----------|---------------|-------|
@@ -883,6 +883,7 @@ Each call appears in the answer as a row: what it ran, on which host, and how it
 | OpenAI | `gpt-4o-mini` | key `sk-…`; OpenAI retires this model on 14 January 2027 |
 | Gemini | `gemini-flash-latest` | key `AIza…`; Google keeps this name pointing at its current Flash model |
 | Ollama | `llama3.1` | local, needs `ollama serve`; `qwen2.5` also works |
+| Codex CLI | chosen by your account | no key: uses the account signed in on the Codex panel and counts toward its usage limits. Usually 10–15 seconds per step. Codex runs nothing itself; the assistant still uses the app's own tools and approval prompts |
 
 **Load list**, next to the model field, asks the provider which models your key can use and offers them in a list. For OpenAI it also shows the date a model will be retired, when OpenAI gives one. If you have changed the provider or the base URL, type the API key again first: the saved key is only sent to the saved setup.
 
@@ -976,6 +977,14 @@ Commands are limited to 2000 characters, 50 seconds and three at a time. Output 
 **Recent activity** shows each call with its time, client, tool, host, command and outcome (OK / ERROR / BLOCKED / DENIED / WAITING).
 
 **Watching it while you work (Workbench theme)**: the bottom panel (`Ctrl+J`) has a 🔌 **AI (MCP)** tab with the same calls, one line each, newest first, so you can see what an AI is running without leaving your terminal. The line at the top says whether the server runs (or why it does not) and how many hosts you share, and has **Turn on / Turn off** and **Settings…**, which opens this MCP tab. Click a line to read the whole command, the reason it was blocked or failed, and the full date. In a narrow panel the reason is only shown when you open the line. When commands are waiting for your approval, the tab title shows how many in amber. You still answer them in the approval prompt.
+
+**Work items in the Daily report**: the app sees which commands ran on which server, not what they were for or whether the problem is fixed. The assistant does, so it can add one line per finished piece of work to your *Daily report* with the `log_work` tool: the topic, a status (investigated, fix proposed, fixed, checked) and a short outcome.
+
+- The report then lists pieces of work instead of servers, and its **Short version** is ready to paste into a timesheet without using AI: `- Investigate and fix table locks on db-01.`
+- Change the status, edit, add or remove items in the report; the short version follows. An item you removed is not added again by the assistant.
+- When you tell the assistant that something is fixed, it updates the same item, even after today's report was created.
+- The gear on the Daily report page has the switch (**Let AI assistants (MCP) add work items**, on by default) and the **Report language**. After changing either, reconnect MCP in the assistant.
+- This tool writes only to the report, which is encrypted in the vault. It never touches a server.
 
 **Good to know**: the monitoring tool only has data for hosts being monitored in the app, and the inventory tool returns what *Fleet inventory* last collected — neither connects to a server. While the vault is locked every tool answers with an error. The server only runs while the app is open.
 

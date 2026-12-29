@@ -34,14 +34,30 @@ const at = (key: string, hh: number, mm = 0): number => {
 
 describe('Cài đặt & khung giờ', () => {
   test('cài đặt hỏng về mặc định; giờ sai định dạng bị bỏ', () => {
-    expect(normalizeDailyReportSettings(null)).toEqual({ enabled: true, time: '18:00', aiSummary: false, shortSamples: '', shortInstructions: '' })
+    expect(normalizeDailyReportSettings(null)).toEqual({
+      enabled: true,
+      time: '18:00',
+      aiSummary: false,
+      aiEngine: 'provider',
+      shortSamples: '',
+      shortInstructions: '',
+      workNotes: true,
+      workLang: 'ui'
+    })
     expect(normalizeDailyReportSettings({ enabled: false, time: '7:30', aiSummary: 'yes' })).toEqual({
       enabled: false,
       time: '18:00',
       aiSummary: false,
+      aiEngine: 'provider',
       shortSamples: '',
-      shortInstructions: ''
+      shortInstructions: '',
+      workNotes: true,
+      workLang: 'ui'
     })
+    expect(normalizeDailyReportSettings({ workNotes: false, workLang: 'en' })).toMatchObject({ workNotes: false, workLang: 'en' })
+    expect(normalizeDailyReportSettings({ workNotes: 'no', workLang: 'fr' })).toMatchObject({ workNotes: true, workLang: 'ui' })
+    expect(normalizeDailyReportSettings({ aiEngine: 'codex' }).aiEngine).toBe('codex')
+    expect(normalizeDailyReportSettings({ aiEngine: 'other' }).aiEngine).toBe('provider')
     expect(normalizeDailyReportSettings({ time: '23:59', aiSummary: true }).time).toBe('23:59')
     expect(normalizeDailyReportSettings({ time: '24:00' }).time).toBe('18:00')
   })
@@ -60,8 +76,9 @@ describe('Cài đặt & khung giờ', () => {
     expect(dailyCutoff('2026-01-05', '07:30')).toBe(at('2026-01-05', 7, 30))
   })
 
-  test('làm sạch tóm tắt: bỏ gạch đầu dòng, dòng trống, tối đa 4 dòng, cắt dòng dài', () => {
-    expect(cleanDailySummary(['- một', '', '  * hai ', '3. ba', '• bốn', 'năm', 42])).toEqual(['một', 'hai', 'ba', 'bốn'])
+  test('làm sạch tóm tắt: bỏ gạch đầu dòng, dòng trống, tối đa 8 dòng, cắt dòng dài', () => {
+    expect(cleanDailySummary(['- một', '', '  * hai ', '3. ba', '• bốn', 'năm', 42])).toEqual(['một', 'hai', 'ba', 'bốn', 'năm'])
+    expect(cleanDailySummary(Array.from({ length: 12 }, (_, i) => `dòng ${i}`))).toHaveLength(8)
     expect(cleanDailySummary(['x'.repeat(500)])[0]!.length).toBe(300)
   })
 })
@@ -390,8 +407,8 @@ describe('Tóm tắt bằng AI', () => {
     expect(p.system).toContain('Never mention things that did not happen')
   })
 
-  test('đọc câu trả lời: bỏ markdown, tối đa 4 dòng; rỗng thì null', () => {
-    expect(parseDailyAiSummary('```\n## Tóm tắt\n- **Một**\n- Hai\n\n- Ba\n- Bốn\n- Năm\n```')).toEqual(['Tóm tắt', 'Một', 'Hai', 'Ba'])
+  test('đọc câu trả lời: bỏ markdown; rỗng thì null', () => {
+    expect(parseDailyAiSummary('```\n## Tóm tắt\n- **Một**\n- Hai\n\n- Ba\n- Bốn\n- Năm\n```')).toEqual(['Tóm tắt', 'Một', 'Hai', 'Ba', 'Bốn', 'Năm'])
     expect(parseDailyAiSummary('   \n\n')).toBeNull()
   })
 })
@@ -476,9 +493,10 @@ describe('Bản rút gọn theo văn phong', () => {
     expect(p.input).not.toContain('SECRET')
   })
 
-  test('không có mẫu: một dòng ngắn theo ngôn ngữ giao diện', () => {
+  test('không có mẫu: mỗi việc một gạch đầu dòng, theo ngôn ngữ báo cáo', () => {
     const p = dailyShortPrompt(data, { shortSamples: '', shortInstructions: '' }, 'en')
-    expect(p.system).toContain('one line of at most 160 characters in English')
+    expect(p.system).toContain('Write in English, one line per piece of work')
+    expect(p.system).toContain('not by server')
     expect(p.input).not.toContain('Style samples')
     expect(p.system).not.toContain('own instructions')
   })

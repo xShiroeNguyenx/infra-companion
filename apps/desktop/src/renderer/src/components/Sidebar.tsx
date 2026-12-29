@@ -497,7 +497,8 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      {/* Lề ngang để thật nhỏ ở mọi lớp (cột, thẻ nhóm, dòng host): cột hẹp, chỗ dành cho tên máy và địa chỉ */}
+      <div className="ui-side-scroll min-h-0 flex-1 overflow-y-auto px-0.5 pb-2">
         {/* Bố cục theo KHỐI: thứ tự và bật/tắt do user đặt (hộp ⚙ ở hàng ô tìm). Mặc định đúng
             bằng bố cục cũ — Yêu thích → nhóm host → Gần đây — nên ai không đụng gì thì không
             thấy khác gì. Khối "nhóm host" là khối đặc biệt duy nhất: nó tự chứa nhiều section
@@ -717,17 +718,15 @@ export function Sidebar({ fluid = false }: { readonly fluid?: boolean } = {}) {
               <p className="text-subtle px-3 py-2 text-[10px] italic">{t('sidebar.groupEmpty')}</p>
             ) : (
               <div className="ui-grp-body">
-                <TreeGuide color={section.group?.color ?? null}>
-                  {section.hosts.map((host) => (
-                    <HostRow
-                      key={host.id}
-                      host={host}
-                      color={section.group?.color ?? null}
-                      onEdit={openHostEditor}
-                      onNotes={openNotes}
-                    />
-                  ))}
-                </TreeGuide>
+                {section.hosts.map((host) => (
+                  <HostRow
+                    key={host.id}
+                    host={host}
+                    color={section.group?.color ?? null}
+                    onEdit={openHostEditor}
+                    onNotes={openNotes}
+                  />
+                ))}
               </div>
             )}
           </div>
@@ -844,14 +843,14 @@ function SidebarBlock({
 }
 
 /**
- * Vạch dọc nối các dòng con với header của chúng (kiểu cây thư mục), tô theo màu nhóm — thay cho
- * vạch màu 2px bên trái từng dòng host trước đây: một vạch liền cho cả nhóm đọc ra "những máy này
- * thuộc nhóm kia" rõ hơn nhiều vạch rời.
+ * Vạch dọc nối các dòng con với header của chúng (kiểu cây thư mục), cho các KHỐI không có thẻ bao
+ * (Yêu thích, Tunnels…). Thẻ nhóm host không dùng: vạch màu bên trái thẻ (`.ui-grp-body`) đã nói
+ * "những máy này thuộc nhóm kia" mà không tốn thêm một nấc thụt vào.
  */
 function TreeGuide({ color, children }: { readonly color: string | null; readonly children: ReactNode }) {
   return (
     <div
-      className="ml-[9px] border-l pl-1.5"
+      className="ml-1 border-l pl-0.5"
       style={{ borderColor: color ? `color-mix(in srgb, ${color} 80%, transparent)` : 'var(--c-edge)' }}
     >
       {children}
@@ -1024,7 +1023,7 @@ function HostRow({
         : 'bg-danger'
   return (
     <div
-      className="ui-side-row group hover:bg-hover flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5"
+      className="ui-side-row group hover:bg-hover flex cursor-pointer items-center gap-1.5 rounded-md py-1.5 pr-0.5 pl-1"
       onClick={openHost}
       title={`${host.username ?? '(group)'}@${host.hostname}:${host.port}${host.jumpChain?.length ? ` (qua ${host.jumpChain.length} jump)` : ''}${
         watch ? `\n${watch.ok ? `✓ ${t('watcher.up', { ms: watch.latencyMs ?? 0 })}` : `✗ ${t('watcher.down')}`}` : ''
@@ -1038,6 +1037,20 @@ function HostRow({
       <div className="min-w-0 flex-1">
         <div className="text-content flex items-center gap-1 text-xs font-medium">
           <span className="truncate">{host.label}</span>
+          {/* Host được ghim: sao vàng hiện thường trực, NGAY SAU TÊN. Để ở cuối dòng thì nó đẩy nhãn
+              vào trong, lệch khỏi cột nhãn của các host không ghim */}
+          {favorite && (
+            <button
+              className="text-warning hover:bg-edge-strong shrink-0 rounded p-0.5"
+              title={t('sidebar.unfavorite')}
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleFav(host.id)
+              }}
+            >
+              <StarIcon filled />
+            </button>
+          )}
           {host.jumpChain?.length ? <span className="text-warning/80 shrink-0 text-[9px]">⛓{host.jumpChain.length}</span> : null}
           {/* Rê chuột thì các nút hành động chiếm chỗ: nhường cho tên host */}
           <HostTagChips host={host} inherited={false} short max={1} className="ml-auto group-hover:hidden" />
@@ -1047,19 +1060,6 @@ function HostRow({
           {host.hostname}
         </div>
       </div>
-      {/* Host được ghim: sao vàng hiện thường trực (chỉ báo), không chiếm chỗ nhóm hover */}
-      {favorite && (
-        <button
-          className="text-warning hover:bg-edge-strong shrink-0 rounded p-1"
-          title={t('sidebar.unfavorite')}
-          onClick={(e) => {
-            e.stopPropagation()
-            toggleFav(host.id)
-          }}
-        >
-          <StarIcon filled />
-        </button>
-      )}
       {/* Nhóm nút hành động: ẩn HẲN khi không hover (hidden) → tên host có đủ chỗ hiện full;
           chỉ hiện (flex) khi hover. Ghi chú cũng nằm trong đây → chỉ lộ khi hover. */}
       <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">

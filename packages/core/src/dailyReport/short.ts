@@ -1,4 +1,4 @@
-import { cleanDailyShort, type DailyReportData, type DailyReportLang, type DailyReportSettings } from '@infra/shared'
+import { cleanDailyShort, dailyWorkSummaryLine, type DailyReportData, type DailyReportLang, type DailyReportSettings } from '@infra/shared'
 import { dailyWorkUnits } from './summarize'
 import { workPhrase } from './work'
 
@@ -17,11 +17,16 @@ export function dailyShortPrompt(
 ): { system: string; input: string } {
   const samples = style.shortSamples.trim()
   const instructions = style.shortInstructions.trim()
+  const works = data.works ?? []
   const system = [
     'You condense an end-of-day work report into the short entry the user pastes into their daily timesheet (work log).',
     samples
       ? "Write it exactly the way the user writes in the style samples: same language, length, tone, capitalization, punctuation and the same way of joining items (for example ' + ' or commas). Copy only the style, never the samples' content."
-      : `Write one line of at most 160 characters in ${LANG_NAME[lang]}, items joined with ' + '.`,
+      : `Write in ${LANG_NAME[lang]}, one line per piece of work, at most 6 lines of at most 160 characters. Start each line with "- " and a verb in the imperative (for example "- Investigate and fix table locks on db-01.").`,
+    'Organize it by piece of work (the problem or task), not by server: items close in time that look into the same thing are one line, even across servers.',
+    works.length > 0
+      ? 'The recorded work items are the most reliable part: cover every one of them, keep its status (say "fix" only when it says so), and add other work only if it matters.'
+      : null,
     'Keep only the work that matters: what was investigated, fixed, checked or set up, and on which system. Merge similar items and group servers (for example "app-01–05") instead of listing them.',
     'No commands, file paths, IP addresses, passwords or times. Do not invent work, causes or results that the report does not support.',
     'Output only the entry text: no preface, no quotes, no markdown, no bullets unless the samples use them.',
@@ -42,12 +47,16 @@ export function dailyShortPrompt(
     if (u.questions.length > 0) parts.push(`questions: ${u.questions.map((q) => JSON.stringify(q)).join(', ')}`)
     if (u.failed > 0) parts.push(`failed: ${u.failed}`)
     if (u.sessionOnly && did.length === 0) parts.push('SSH session, commands not recorded')
+    const at = new Date(u.firstTs)
+    parts.push(`from ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`)
     return `- ${parts.join(' | ')}`
   })
   const input = [
+    works.length > 0 ? 'Recorded work items:' : null,
+    ...works.map((w) => `- ${dailyWorkSummaryLine(w)}${w.hostLabels.length > 0 ? ` | servers: ${w.hostLabels.slice(0, 12).join(', ')}` : ''}`),
     'Report summary:',
     ...data.summary.map((line) => `- ${line}`),
-    units.length > 0 ? 'Work items:' : null,
+    units.length > 0 ? 'Activity by server:' : null,
     ...units,
     samples ? 'Style samples (entries the user wrote before):' : null,
     samples ? `<<<\n${samples}\n>>>` : null

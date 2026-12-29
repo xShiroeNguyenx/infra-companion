@@ -1486,6 +1486,13 @@ body,
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+/* Danh sách host ở cột trái: thanh cuộn mảnh hơn, nhường bề rộng cho tên máy */
+.ui-side-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+.ui-side-scroll::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
 /* Neon: thanh cuộn ngả tím cho khớp viền — vẫn chỉ ::-webkit-scrollbar-* (xem cảnh báo trên) */
 :root[data-theme='neon'] ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--c-accent) 38%, var(--c-edge-strong));
@@ -4880,9 +4887,11 @@ button.kh-tile:hover {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+/* Vạch màu của tiêu đề chạy tiếp hết danh sách: thay cho vạch cây thụt vào, chừa chỗ cho tên host */
 .ui-grp-body {
   border-radius: 0 0 0.65rem 0.65rem;
-  padding: 4px 6px 6px;
+  padding: 3px 1px 3px 2px;
+  border-left: 3px solid var(--grp, var(--c-edge-strong));
   border-top: 1px solid color-mix(in srgb, var(--c-edge) 70%, transparent);
 }
 .ui-grp-body .ui-side-row + .ui-side-row {

@@ -3,11 +3,14 @@ import { dirname, join } from 'node:path'
 import { app, BrowserWindow, ipcMain, type WebContents } from 'electron'
 import {
   MCP_INSTRUCTIONS,
+  MCP_LOG_WORK_INSTRUCTIONS,
   McpHttpServer,
   createMcpToolRunner,
   execOnce,
   generateMcpToken,
   hashMcpToken,
+  isMcpWorkTool,
+  mcpLogWorkTool,
   mcpToolList,
   verifyMcpToken,
   type McpBackend
@@ -33,7 +36,7 @@ import { getLatestSample } from './monitor'
 import { askRenderer } from './prompts'
 import type { SetupMcpExtension } from './setup'
 import { getVault } from './vault'
-import { recordDailyActivity, setDailyMcpActivitySource } from './dailyReport'
+import { dailyWorkNotesLang, recordDailyActivity, recordDailyWork, setDailyMcpActivitySource } from './dailyReport'
 import { revealWindow } from '../mainWindow'
 
 /**
@@ -225,7 +228,7 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
     log: (entry) => {
       activity.push(entry)
       // Chỉ lời gọi đã chạy thật; lệnh bị chặn / bị từ chối / còn chờ duyệt không phải việc đã làm
-      if (entry.outcome === 'ok' || entry.outcome === 'error') {
+      if (isMcpWorkTool(entry.tool) && (entry.outcome === 'ok' || entry.outcome === 'error')) {
         recordDailyActivity('mcp', {
           hostIds: [entry.hostId],
           hostLabels: entry.hostLabel ? [entry.hostLabel] : [],
@@ -242,11 +245,21 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
   }
   baseBackend = backend
 
-  const runTool = createMcpToolRunner(backend)
+  // Chỉ MCP server có `log_work`: trợ lý trong app dùng chung `baseBackend` nhưng câu hỏi của nó đã
+  // vào báo cáo sẵn. Người dùng tắt giữa chừng thì `recordDailyWork` từ chối.
+  const runTool = createMcpToolRunner({ ...backend, logWork: recordDailyWork })
+  const baseTools = setup ? [...mcpToolList({ infraMap: infraMapEnabled() }), ...setup.tools] : mcpToolList({ infraMap: infraMapEnabled() })
+  const baseInstructions = setup ? `${MCP_INSTRUCTIONS}\n\n${setup.instructions}` : MCP_INSTRUCTIONS
   const server = new McpHttpServer({
     serverInfo: { name: 'infra-companion', title: 'Infra Companion', version: app.getVersion() },
-    instructions: setup ? `${MCP_INSTRUCTIONS}\n\n${setup.instructions}` : MCP_INSTRUCTIONS,
-    tools: setup ? [...mcpToolList({ infraMap: infraMapEnabled() }), ...setup.tools] : mcpToolList({ infraMap: infraMapEnabled() }),
+    // Tính lại mỗi lần client hỏi: bật / tắt đầu việc hay đổi ngôn ngữ báo cáo không phải mở lại cổng
+    get instructions() {
+      return dailyWorkNotesLang() ? `${baseInstructions}\n\n${MCP_LOG_WORK_INSTRUCTIONS}` : baseInstructions
+    },
+    get tools() {
+      const lang = dailyWorkNotesLang()
+      return lang ? [...baseTools, mcpLogWorkTool(lang)] : baseTools
+    },
     callTool: async (name, args, ctx) => {
       if (!setup?.handles(name)) return runTool(name, args, ctx)
       if (!backend.vaultUnlocked()) return { text: 'Infra Companion is locked. Ask the user to unlock it.', isError: true }

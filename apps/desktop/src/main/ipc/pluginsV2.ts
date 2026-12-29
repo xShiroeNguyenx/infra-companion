@@ -30,7 +30,6 @@ import {
   setPluginEnabled,
   setPluginFavorite,
   syncDiscovered,
-  type AiProvider,
   type BrokerHost,
   type DiscoverV2Result,
   type DiscoveredPluginV2,
@@ -66,6 +65,8 @@ import {
 import { PluginDistribution } from '../plugins/distribution'
 import { guardPluginFrames, isFromMainFrame, pluginSchemeHandled, servePluginScheme, verifyPluginFrame } from '../plugins/v2Scheme'
 import { onTrayThemeReset, setTrayPluginThemeActive, uiLanguage } from '../tray'
+import { aiRuntimeConfig } from './aiRuntime'
+import { CodexTextError } from './codex'
 import { NeedsDesktopError, makeHostKeyVerifier, makeKnownHostVerifier, prepareConnection } from './connection'
 import { registerPluginChecks, type PluginChecksHandle } from './pluginChecks'
 import { clearPluginDb, pluginDbAdapter, registerPluginDbIpc } from './pluginDb'
@@ -414,15 +415,15 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
     aiAsk: async (req) => {
       requireUnlocked()
       const vault = getVault()
-      const cfg = vault.getAiConfig()
+      const cfg = aiRuntimeConfig()
       if (!cfg) throw new PluginCallError('failed', 'Chưa cấu hình AI (Cài đặt → AI)')
       // Che bí mật + địa chỉ host đã lưu trước khi gửi ra nhà cung cấp AI, như khung chat AI
       const hostnames = vault.listHosts().map((h) => h.hostname)
       const clean = (text: string): string => scrubHostnames(redactOutput(text).text, hostnames)
-      const res = await ai.askPlugin(
-        { provider: cfg.provider as AiProvider, model: cfg.model, baseUrl: cfg.baseUrl || undefined, apiKey: vault.getAiApiKey() },
-        { system: clean(req.system), input: clean(req.input), maxTokens: req.maxTokens }
-      )
+      const res = await ai.askPlugin(cfg, { system: clean(req.system), input: clean(req.input), maxTokens: req.maxTokens }).catch((error: unknown) => {
+        // Broker giấu câu lỗi lạ. Câu của CodexTextError do app viết và nói việc phải làm, nên cho plugin thấy
+        throw error instanceof CodexTextError ? new PluginCallError('failed', error.message) : error
+      })
       // Rỗng không phải exception → nói rõ thay vì để plugin nhận chuỗi rỗng mà không biết vì sao
       if (!res.text.trim()) throw new PluginCallError('failed', `AI trả về câu rỗng${res.finish ? ` (${res.finish})` : ''}`)
       return { text: res.text, truncated: res.truncated }

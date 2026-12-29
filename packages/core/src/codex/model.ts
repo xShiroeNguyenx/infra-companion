@@ -96,6 +96,8 @@ export interface CodexModelFull {
   readonly description?: string
   readonly reasoningEfforts: readonly string[]
   readonly defaultEffort?: string
+  /** Model app-server chọn khi user không đặt gì. */
+  readonly isDefault?: boolean
 }
 
 /**
@@ -144,6 +146,7 @@ export function parseModelListFull(raw: unknown): CodexModelFull[] {
       description: str('description'),
       reasoningEfforts: efforts,
       defaultEffort: str('defaultReasoningEffort'),
+      ...(r['isDefault'] === true ? { isDefault: true } : {}),
     })
   }
   return out

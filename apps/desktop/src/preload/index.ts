@@ -603,6 +603,7 @@ const api: InfraApi = {
     recordCommand: (input) => ipcRenderer.invoke(IPC.DAILY_REPORT_RECORD_COMMAND, input),
     shorten: (dateKey) => ipcRenderer.invoke(IPC.DAILY_REPORT_SHORTEN, dateKey),
     updateShort: (dateKey, text) => ipcRenderer.invoke(IPC.DAILY_REPORT_UPDATE_SHORT, dateKey, text),
+    saveWork: (dateKey, edit) => ipcRenderer.invoke(IPC.DAILY_REPORT_SAVE_WORK, dateKey, edit),
     onState: (cb) => subscribe<DailyReportStateDto>(IPC.DAILY_REPORT_STATE_EVENT, cb),
     onChanged: (cb) => subscribe<string>(IPC.DAILY_REPORT_CHANGED_EVENT, cb)
   },

@@ -325,6 +325,41 @@ export function codexReadinessSummary(r: CodexReadinessDto): { readonly ok: bool
   }
 }
 
+/** Vì sao Codex không trả lời được — mỗi loại cần user làm một việc khác nhau. */
+export type CodexTextIssue = 'missing' | 'login' | 'model' | 'limit' | 'timeout' | 'failed'
+
+const CODEX_TEXT_ERRORS: Record<'vi' | 'en' | 'ja', Record<CodexTextIssue, string>> = {
+  vi: {
+    missing: 'Không tìm thấy Codex CLI — mở panel Codex để cài.',
+    login: 'Codex chưa đăng nhập — mở panel Codex để đăng nhập.',
+    model: 'Tài khoản Codex không dùng được model này — bỏ trống ô Model trong Cài đặt AI, hoặc cập nhật CLI ở panel Codex.',
+    limit: 'Tài khoản Codex đã hết hạn mức, chờ tới lúc được cấp lại.',
+    timeout: 'Codex không trả lời kịp trong thời gian cho phép.',
+    failed: 'Codex báo lỗi.'
+  },
+  en: {
+    missing: 'Codex CLI was not found — open the Codex panel to install it.',
+    login: 'Codex is not signed in — open the Codex panel to sign in.',
+    model: 'Your Codex account cannot use this model — clear the Model box in AI settings, or update the CLI from the Codex panel.',
+    limit: 'Your Codex account has reached its usage limit; wait for it to reset.',
+    timeout: 'Codex did not answer in time.',
+    failed: 'Codex reported an error.'
+  },
+  ja: {
+    missing: 'Codex CLI が見つかりません。Codex パネルを開いてインストールしてください。',
+    login: 'Codex が未ログインです。Codex パネルからログインしてください。',
+    model: 'Codex のアカウントではこのモデルを使えません。AI 設定のモデル欄を空にするか、Codex パネルで CLI を更新してください。',
+    limit: 'Codex のアカウントが利用上限に達しました。リセットまでお待ちください。',
+    timeout: 'Codex の応答が時間内に返りませんでした。',
+    failed: 'Codex でエラーが発生しました。'
+  }
+}
+
+export function codexTextErrorText(issue: CodexTextIssue, lang: 'vi' | 'en' | 'ja', detail = ''): string {
+  const text = CODEX_TEXT_ERRORS[lang][issue]
+  return detail && (issue === 'failed' || issue === 'model') ? `${text} (${detail})` : text
+}
+
 // ── Model & mức suy luận ─────────────────────────────────────────────────────
 
 /**

@@ -281,7 +281,7 @@ All screenshots show the real app filled with sample servers.
 - **Explain error** — diagnose output and suggest fixes
 - **Explain selection** — select any terminal output → floating ✨ button or **Ctrl+Shift+E** → answer in a minimizable dock panel (no modal, keep typing while you read)
 - **AI Assistant that checks your servers itself** — ask *"app-01 is slow, why?"* and it reads the monitoring, the load history and the alerts, and runs read-only commands on the host you are working on (plus any saved host you name). Familiar read-only commands run straight away, unusual ones open an approval dialog, and commands that change a server are refused by a guard in the main process. Fixes come back as commands to insert into the terminal, never run for you. Works with Claude, OpenAI, Gemini or a local Ollama model
-- Providers: **Claude** (`claude-opus-4-8`), **OpenAI** (`gpt-4o-mini`), **Gemini** (`gemini-2.0-flash`), **Ollama** (local, fully private)
+- Providers: **Claude** (`claude-opus-4-8`), **OpenAI** (`gpt-4o-mini`), **Gemini** (`gemini-2.0-flash`), **Ollama** (local, fully private), **Codex CLI** (the ChatGPT account you signed in with, no API key)
 - API keys stored encrypted in vault
 
 ### Secrets Manager Integration

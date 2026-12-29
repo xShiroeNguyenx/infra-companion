@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { isDailyReportTime, localDateKey, type DailyReportDto, type DailyReportListItem, type DailyReportStateDto } from '@infra/shared'
+import {
+  dailyWorkSummaryLine,
+  isDailyReportTime,
+  localDateKey,
+  type DailyReportDto,
+  type DailyReportListItem,
+  type DailyReportStateDto
+} from '@infra/shared'
 import { Button, ConfirmModal, TextArea, TextInput } from '../ui'
 import { HeaderWave } from '../HeaderWave'
 import { MonGlyph, type MonGlyphId } from '../MonitorGlyphs'
@@ -8,8 +15,12 @@ import { ipcErrorText } from '../../lib/mcpView'
 import { useSettingsStore } from '../../stores/settings'
 import { useToastsStore } from '../../stores/toasts'
 import { artDailyReport } from '../../lib/toolArt'
+import { DailyAiSetting } from './DailyAiSetting'
 import { DailyShortCard } from './DailyShortCard'
+import { DailyWorkSetting } from './DailyWorkSetting'
+import { DailyWorksCard } from './DailyWorksCard'
 import {
+  AI_ISSUE_TEXT,
   KIND_GLYPH,
   KIND_LABEL,
   activityName,
@@ -29,8 +40,8 @@ import {
 
 /**
  * Báo cáo hằng ngày, mở dạng TAB: đầu trang (giờ tự tạo + bật/tắt + Tạo ngay), cột trái là lịch sử
- * theo tháng có ô tìm, cột phải là báo cáo đang chọn — tóm tắt 3–4 dòng sửa được, số liệu, và danh
- * sách hoạt động trong ngày.
+ * theo tháng có ô tìm, cột phải là báo cáo đang chọn — bản để dán vào timesheet, đầu việc trong ngày,
+ * tóm tắt (khi không có đầu việc, hoặc AI viết / người dùng đã sửa), và danh sách hoạt động.
  *
  * Báo cáo tạo ở main (bộ hẹn giờ / nút "Tạo ngay"); trang chỉ đọc và sửa tóm tắt.
  */
@@ -248,20 +259,9 @@ export function DailyReportPage() {
           onBlur={() => isDailyReportTime(timeText) && timeText !== settings.time && saveSettings({ time: timeText })}
         />
       </div>
-      <div className="min-w-0">
-        <label className={`flex items-center gap-2 text-sm ${state.aiConfigured ? '' : 'opacity-60'}`}>
-          <input
-            type="checkbox"
-            className="accent-[var(--c-accent)]"
-            checked={settings.aiSummary}
-            disabled={!state.aiConfigured && !settings.aiSummary}
-            onChange={(e) => saveSettings({ aiSummary: e.target.checked })}
-          />
-          <span className="text-content">{t('drep.aiSummary')}</span>
-        </label>
-        <div className="text-subtle mt-1 text-[11px] leading-snug">{state.aiConfigured ? t('drep.aiNote') : t('drep.aiNotConfigured')}</div>
-      </div>
-      <div className="text-subtle text-[11px] leading-snug @3xl:col-span-3">{t('drep.windowNote', { time: settings.time })}</div>
+      <div className="text-subtle self-center text-[11px] leading-snug">{t('drep.windowNote', { time: settings.time })}</div>
+      <DailyWorkSetting settings={settings} onSave={saveSettings} />
+      <DailyAiSetting state={state} onSave={saveSettings} />
     </div>
   )
 
@@ -340,6 +340,19 @@ export function DailyReportPage() {
         : { text: t('drep.badgeSaved'), cls: 'border-success/60 text-success' }
     const made = report.auto ? t('drep.madeAuto', { time: hhmm(report.windowEnd) }) : t('drep.madeManual', { time: hhmm(report.updatedAt) })
     const { stats } = report.data
+    const works = report.data.works ?? []
+    // Tóm tắt do luật viết từ đầu việc thì lặp lại đúng những gì thẻ Đầu việc đã hiện → chỉ giữ phần "Ngoài ra"
+    const worksReplaceSummary =
+      works.length > 0 && report.data.summarySource === 'rules' && !report.edited && !report.data.aiIssue && editing === null
+    const workLines = new Set(works.map(dailyWorkSummaryLine))
+    const alsoLines = worksReplaceSummary ? report.data.summary.filter((line) => !workLines.has(line)) : []
+    const statsText = [
+      stats.hosts > 0 ? t('drep.statHosts', { n: stats.hosts }) : null,
+      stats.commands > 0 ? t('drep.statCommands', { n: stats.commands }) : null,
+      stats.failedCommands > 0 ? t('drep.statFailed', { n: stats.failedCommands }) : null
+    ]
+      .filter(Boolean)
+      .join(' · ')
     reportView = (
       <div className="space-y-3">
         <div className="ui-card border-edge bg-elevated flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-3">
@@ -361,39 +374,57 @@ export function DailyReportPage() {
           </Button>
         </div>
 
-        <Card icon="book" title={t('drep.summaryTitle')}>
-          {editing !== null ? (
-            <div className="space-y-2 p-3">
-              <TextArea rows={5} className="!font-sans !text-sm" value={editing} onChange={(e) => setEditing(e.target.value)} autoFocus />
-              <div className="flex items-center gap-2">
-                <span className="text-subtle flex-1 text-[11px]">{t('drep.editHint')}</span>
-                <Button type="button" className="!text-xs" onClick={() => setEditing(null)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button type="button" variant="primary" className="!text-xs" onClick={saveEdit}>
-                  {t('common.save')}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <ul className="space-y-1.5 px-4 py-3">
-              {report.data.summary.map((line, i) => (
-                <li key={i} className="text-content flex gap-2 text-sm leading-relaxed">
-                  <span className="bg-accent mt-2 size-1.5 shrink-0 rounded-full" />
-                  <span className="min-w-0">{line}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="border-edge text-muted flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-[11px]">
-            {stats.hosts > 0 && <span>{t('drep.statHosts', { n: stats.hosts })}</span>}
-            {stats.commands > 0 && <span>{t('drep.statCommands', { n: stats.commands })}</span>}
-            {stats.failedCommands > 0 && <span className="text-danger">{t('drep.statFailed', { n: stats.failedCommands })}</span>}
-            {report.edited && <span className="text-accent">{t('drep.editedNote')}</span>}
-          </div>
-        </Card>
-
         <DailyShortCard report={report} state={state} onReport={setReport} onSaveSettings={saveSettings} onError={setError} />
+
+        <DailyWorksCard
+          report={report}
+          notesOn={settings.workNotes}
+          alsoLines={alsoLines}
+          stats={worksReplaceSummary && statsText ? statsText : null}
+          onReport={setReport}
+          onError={setError}
+        />
+
+        {!worksReplaceSummary && (
+          <Card icon="book" title={t('drep.summaryTitle')}>
+            {editing !== null ? (
+              <div className="space-y-2 p-3">
+                <TextArea rows={5} className="!font-sans !text-sm" value={editing} onChange={(e) => setEditing(e.target.value)} autoFocus />
+                <div className="flex items-center gap-2">
+                  <span className="text-subtle flex-1 text-[11px]">{t('drep.editHint')}</span>
+                  <Button type="button" className="!text-xs" onClick={() => setEditing(null)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button type="button" variant="primary" className="!text-xs" onClick={saveEdit}>
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {report.data.aiIssue && !report.edited && (
+                  <div className="border-edge text-warning border-b px-4 py-2 text-xs leading-snug">
+                    {t('drep.aiFellBack', { reason: t(AI_ISSUE_TEXT[report.data.aiIssue]) })}
+                  </div>
+                )}
+                <ul className="space-y-1.5 px-4 py-3">
+                  {report.data.summary.map((line, i) => (
+                    <li key={i} className="text-content flex gap-2 text-sm leading-relaxed">
+                      <span className="bg-accent mt-2 size-1.5 shrink-0 rounded-full" />
+                      <span className="min-w-0">{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="border-edge text-muted flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-[11px]">
+              {stats.hosts > 0 && <span>{t('drep.statHosts', { n: stats.hosts })}</span>}
+              {stats.commands > 0 && <span>{t('drep.statCommands', { n: stats.commands })}</span>}
+              {stats.failedCommands > 0 && <span className="text-danger">{t('drep.statFailed', { n: stats.failedCommands })}</span>}
+              {report.edited && <span className="text-accent">{t('drep.editedNote')}</span>}
+            </div>
+          </Card>
+        )}
 
         <Card icon="list" title={t('drep.activityTitle')}>
           {report.data.activities.length === 0 ? (

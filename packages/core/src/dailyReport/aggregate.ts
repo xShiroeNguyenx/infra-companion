@@ -81,7 +81,12 @@ export function mergeDailySources(journal: readonly DailyActivityEntry[], source
 }
 
 /** Công cụ MCP chỉ để dò đường (liệt kê máy, xem sơ đồ) — không phải "đã kiểm tra máy nào". */
-const MCP_LOOKUP_TOOLS = new Set(['list_hosts', 'get_infra_map', 'impact_of'])
+const MCP_LOOKUP_TOOLS = new Set(['list_hosts', 'get_infra_map', 'impact_of', 'log_work'])
+
+/** Lời gọi này có phải là "đã kiểm tra một máy" không. `log_work` đã có chỗ riêng là đầu việc. */
+export function isMcpWorkTool(tool: string): boolean {
+  return !MCP_LOOKUP_TOOLS.has(tool)
+}
 
 /**
  * Nhật ký MCP → các lần làm việc: chỉ lời gọi đã chạy thật (`ok` / `error`), bỏ lệnh bị chặn,
@@ -92,7 +97,7 @@ export function mcpActivityEntries(list: readonly McpActivityDto[], start: numbe
   for (const a of list) {
     if (!a || typeof a.ts !== 'number' || a.ts <= start || a.ts > end) continue
     if (a.outcome !== 'ok' && a.outcome !== 'error') continue
-    if (MCP_LOOKUP_TOOLS.has(a.tool) || a.tool.startsWith('setup_')) continue
+    if (!isMcpWorkTool(a.tool) || a.tool.startsWith('setup_')) continue
     const command = typeof a.command === 'string' ? redactCommand(a.command.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()).text : ''
     out.push({
       ts: a.ts,

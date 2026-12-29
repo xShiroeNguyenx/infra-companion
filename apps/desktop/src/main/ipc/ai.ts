@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { AiService, listChatModels, type AiProvider } from '@infra/core'
+import { AiService, listChatModels } from '@infra/core'
 import {
   IPC,
   apiKeyHint,
@@ -10,9 +10,11 @@ import {
   type AiModeDto,
   type AiModelOptionDto
 } from '@infra/shared'
+import { aiRuntimeConfig } from './aiRuntime'
+import { listCodexTextModels } from './codex'
 import { getVault, touchActivity } from './vault'
 
-/** Trợ lý AI (F09): sinh lệnh / giải thích lệnh-lỗi qua Claude / OpenAI / Ollama. */
+/** Trợ lý AI (F09): sinh lệnh / giải thích lệnh-lỗi bằng AI chọn trong Cài đặt AI. */
 export function registerAiIpc(): void {
   const service = new AiService()
 
@@ -43,18 +45,9 @@ export function registerAiIpc(): void {
 
   ipcMain.handle(IPC.AI_ASK, async (_e, mode: AiModeDto, input: string, context?: string): Promise<AiAskResultDto> => {
     touchActivity()
-    const vault = getVault()
-    const cfg = vault.getAiConfig()
+    const cfg = aiRuntimeConfig()
     if (!cfg) throw new Error('Chưa cấu hình AI — mở Settings AI để chọn provider')
-    const result = await service.ask(
-      {
-        provider: cfg.provider as AiProvider,
-        model: cfg.model,
-        baseUrl: cfg.baseUrl || undefined,
-        apiKey: vault.getAiApiKey()
-      },
-      { mode, input, context }
-    )
+    const result = await service.ask(cfg, { mode, input, context })
     // Rỗng không phải lỗi nên không ai ném exception — ghi lại lý do để còn lần ra
     if (!result.text.trim()) console.warn(`[ai] empty answer (mode=${mode}, provider=${cfg.provider}, finish=${result.finish ?? 'none'})`)
     return { text: result.text, command: result.command, truncated: result.truncated, finish: result.finish }
@@ -67,6 +60,7 @@ export function registerAiIpc(): void {
    */
   ipcMain.handle(IPC.AI_LIST_MODELS, async (_e, input: AiListModelsInput): Promise<AiModelOptionDto[]> => {
     touchActivity()
+    if (input.provider === 'codex') return listCodexTextModels()
     const vault = getVault()
     const saved = vault.getAiConfig()
     const norm = (u: string | undefined): string => (u ?? '').trim().replace(/\/$/, '')

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { afterAll, describe, expect, test } from 'vitest'
-import { dailyWindow } from '@infra/shared'
+import { applyDailyWork, dailyWindow, mergeDailyWorks, type DailyWorkEntry } from '@infra/shared'
 import type { VaultService as VaultServiceType } from '../vault/VaultService'
 import { vaultTemplate } from '../vault/testVaultTemplate'
 import { buildDailyReportData } from './summarize'
@@ -108,6 +108,48 @@ describe.skipIf(VaultService === null)('DailyReportStore (vault v29)', () => {
     expect(b.updatedAt).toBeGreaterThan(b.data.short!.createdAt) // giao diện báo "báo cáo đã cập nhật sau lần rút gọn"
     expect(s.updateShort('2026-12-24', 'edited', true, 10).data.short).toEqual({ text: 'edited', createdAt: 10, edited: true })
     expect(s.updateShort('2026-12-24', null, true).data.short).toBeUndefined()
+  })
+
+  test('đầu việc: nhật ký mã hoá theo khung, không lẫn vào hoạt động; sửa trong báo cáo giữ tóm tắt người dùng tự viết', () => {
+    const v = tpl!.make('works')
+    const s = v.dailyReports
+    const note = (h: number, over: Partial<DailyWorkEntry> = {}): DailyWorkEntry => ({
+      ts: at('2026-12-24', h),
+      key: 'marker-topic',
+      title: 'MARKER-TOPIC',
+      status: 'investigated',
+      result: 'token=MARKER-SECRET',
+      hostLabels: ['db-01'],
+      lang: 'en',
+      by: 'claude-code',
+      ...over
+    })
+    // Cùng một mili giây: lần ghi sau thắng
+    s.recordWork(note(9))
+    s.recordWork(note(9, { status: 'fixed', result: null }))
+    s.recordWork(note(20, { key: 'later', title: 'later topic' }))
+    expect(() => s.recordWork(note(9, { title: ' ' }))).toThrow('DAILY_WORK_EMPTY')
+    expect(s.listActivity(win.start, win.end)).toEqual([])
+    const entries = s.listWorkEntries(win.start, win.end)
+    expect(entries).toHaveLength(2)
+    expect(JSON.stringify(entries)).not.toContain('MARKER-SECRET')
+    expect(JSON.stringify(rawDb(v).prepare('SELECT * FROM activity_log').all())).not.toContain('MARKER')
+
+    const works = mergeDailyWorks(entries)
+    expect(works).toMatchObject([{ status: 'fixed', title: 'MARKER-TOPIC' }])
+    const data = buildDailyReportData([], win, 'en', works)
+    const saved = s.saveReport({ dateKey: '2026-12-24', windowStart: win.start, windowEnd: win.end, auto: true, data, now: 1 })
+    expect(saved.data.works).toEqual(works)
+
+    const next = applyDailyWork(works, note(10, { by: null, status: 'proposed', result: '' }))
+    const updated = s.updateWorks('2026-12-24', next, ['Investigate MARKER-TOPIC and propose fixes.'], 5)
+    expect(updated.data.works).toMatchObject([{ status: 'proposed', result: null }])
+    expect(updated.data.summary).toEqual(['Investigate MARKER-TOPIC and propose fixes.'])
+    expect(updated).toMatchObject({ edited: false, updatedAt: 5 })
+    s.updateSummary('2026-12-24', ['Của tôi'])
+    expect(s.updateWorks('2026-12-24', [], ['x']).data).toMatchObject({ summary: ['Của tôi'] })
+    expect(s.getReport('2026-12-24')?.data.works).toBeUndefined()
+    expect(() => s.updateWorks('2026-01-01', [], null)).toThrow('DAILY_REPORT_NOT_FOUND')
   })
 
   test('báo cáo: lưu, đọc, liệt kê mới nhất trước; tạo lại cùng ngày là cập nhật', () => {

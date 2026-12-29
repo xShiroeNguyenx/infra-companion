@@ -14,7 +14,9 @@ export const AI_DEFAULT_MODEL: Record<AiProviderDto, string> = {
   claude: 'claude-opus-4-8',
   openai: 'gpt-4o-mini',
   gemini: 'gemini-flash-latest',
-  ollama: 'llama3.1'
+  ollama: 'llama3.1',
+  // Trống = model trong cấu hình Codex, không dùng được thì model mặc định của tài khoản (`codexTextModel`)
+  codex: ''
 }
 
 /**

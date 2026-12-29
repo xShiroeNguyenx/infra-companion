@@ -3,7 +3,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import {
   cleanDailyShort,
   cleanDailySummary,
+  cleanDailyWorkEntry,
+  cleanDailyWorks,
   DAILY_ACTIVITY_RETENTION_DAYS,
+  DAILY_AI_ISSUES,
   isDateKey,
   redactCommand,
   DAILY_SAMPLE_MAX,
@@ -13,7 +16,9 @@ import {
   type DailyReportDto,
   type DailyReportListItem,
   type DailyReportStats,
-  type DailyShortVersion
+  type DailyShortVersion,
+  type DailyWorkEntry,
+  type DailyWorkItem
 } from '@infra/shared'
 import { decryptField, encryptField } from '../vault/crypto'
 import { commandTool, isDailyActivityKind, topDailyKinds } from './aggregate'
@@ -30,6 +35,8 @@ const MAX_ENTRY_LABELS = 50
 const DETAIL_MAX = 80
 const LIST_CAP = 5000
 const MAX_ENTRY_SAMPLES = 20
+/** `kind` của đầu việc trong `activity_log`. Không phải `DailyActivityKind`: bản app cũ đọc tới thì bỏ qua. */
+const WORK_KIND = 'work-note'
 
 /** Mẫu cụ thể đi vào vault: luôn qua bộ che mật khẩu, bỏ ký tự điều khiển, cắt độ dài. */
 function cleanSamples(samples: unknown): string[] {
@@ -87,6 +94,11 @@ function parseShort(raw: unknown): { short?: DailyShortVersion } {
   return { short: { text, createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0, edited: r.edited === true } }
 }
 
+function parseWorks(raw: unknown): { works?: DailyWorkItem[] } {
+  const works = cleanDailyWorks(raw)
+  return works.length > 0 ? { works } : {}
+}
+
 function parseData(raw: string | null): DailyReportData | null {
   if (!raw) return null
   try {
@@ -98,6 +110,8 @@ function parseData(raw: string | null): DailyReportData | null {
       stats: d.stats as DailyReportStats,
       summarySource: d.summarySource === 'ai' ? 'ai' : 'rules',
       lang: d.lang === 'en' || d.lang === 'ja' ? d.lang : 'vi',
+      ...(d.aiIssue && DAILY_AI_ISSUES.includes(d.aiIssue) ? { aiIssue: d.aiIssue } : {}),
+      ...parseWorks(d.works),
       ...parseShort(d.short)
     }
   } catch {
@@ -150,6 +164,37 @@ export class DailyReportStore {
           failed: typeof d.failed === 'number' ? d.failed : 0,
           samples: cleanSamples(d.samples)
         })
+      } catch {
+        // bỏ dòng hỏng
+      }
+    }
+    return out
+  }
+
+  /** Ghi một lần thêm / sửa / xoá đầu việc. Làm sạch và che bí mật trước khi mã hoá. */
+  recordWork(entry: DailyWorkEntry): DailyWorkEntry {
+    const clean = cleanDailyWorkEntry(entry)
+    if (!clean) throw new Error('DAILY_WORK_EMPTY')
+    const { ts, ...data } = clean
+    this.db()
+      .prepare('INSERT INTO activity_log (id, ts, kind, data_enc) VALUES (?,?,?,?)')
+      .run(randomUUID(), Math.floor(ts), WORK_KIND, encryptField(this.dek(), JSON.stringify(data)))
+    return clean
+  }
+
+  /** Các lần ghi đầu việc trong khung (start, end], cũ trước. Cùng một mili giây thì theo thứ tự ghi. */
+  listWorkEntries(start: number, end: number): DailyWorkEntry[] {
+    const dek = this.dek()
+    const rows = this.db()
+      .prepare('SELECT ts, data_enc FROM activity_log WHERE kind = ? AND ts > ? AND ts <= ? ORDER BY ts, rowid LIMIT ?')
+      .all(WORK_KIND, start, end, LIST_CAP) as Array<{ ts: number; data_enc: string }>
+    const out: DailyWorkEntry[] = []
+    for (const r of rows) {
+      const raw = decryptField(dek, r.data_enc)
+      if (!raw) continue
+      try {
+        const entry = cleanDailyWorkEntry({ ...(JSON.parse(raw) as object), ts: r.ts })
+        if (entry) out.push(entry)
       } catch {
         // bỏ dòng hỏng
       }
@@ -330,6 +375,26 @@ export class DailyReportStore {
     const data: DailyReportData = { ...current.data, summary: lines }
     this.db()
       .prepare('UPDATE daily_reports SET data_enc = ?, edited = 1, updated_at = ? WHERE id = ?')
+      .run(encryptField(this.dek(), JSON.stringify(data)), now, current.id)
+    return this.getReport(dateKey)!
+  }
+
+  /**
+   * Lưu danh sách đầu việc đã đổi, kèm tóm tắt dựng lại. Tóm tắt người dùng đã tự sửa thì giữ — đổi
+   * trạng thái một việc không được xoá chữ của họ.
+   */
+  updateWorks(dateKey: string, works: readonly DailyWorkItem[], summary: readonly string[] | null, now = Date.now()): DailyReportDto {
+    const current = this.getReport(dateKey)
+    if (!current) throw new Error('DAILY_REPORT_NOT_FOUND')
+    const { works: _old, ...rest } = current.data
+    const lines = summary && !current.edited ? cleanDailySummary(summary) : []
+    const data: DailyReportData = {
+      ...rest,
+      ...(lines.length > 0 ? { summary: lines } : {}),
+      ...(works.length > 0 ? { works: [...works] } : {})
+    }
+    this.db()
+      .prepare('UPDATE daily_reports SET data_enc = ?, updated_at = ? WHERE id = ?')
       .run(encryptField(this.dek(), JSON.stringify(data)), now, current.id)
     return this.getReport(dateKey)!
   }

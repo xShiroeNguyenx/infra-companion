@@ -48,7 +48,7 @@ export interface ChatRequestInput {
 /** Sinh id cho lời gọi mà nhà cung cấp không đặt id (Gemini cũ, Ollama). Tiền tố cho biết là id tự sinh. */
 export type IdMaker = (prefix: string) => string
 
-const defaultIdMaker: IdMaker = (prefix) => `${prefix}${Math.random().toString(36).slice(2, 10)}`
+export const defaultIdMaker: IdMaker = (prefix) => `${prefix}${Math.random().toString(36).slice(2, 10)}`
 
 /** Id do app tự sinh cho Gemini — KHÔNG gửi lại trong `functionResponse` vì Gemini chưa từng biết nó. */
 const GEMINI_GEN = 'gmn_'
@@ -102,7 +102,7 @@ function nativeFor(step: AiChatStepDto, provider: ChatProvider, model: string): 
   return step.native && step.native.provider === provider && step.native.model === model ? step.native.data : undefined
 }
 
-function parseArgs(raw: unknown): Record<string, unknown> {
+export function parseArgs(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
   if (typeof raw === 'string' && raw.trim() !== '') {
     try {

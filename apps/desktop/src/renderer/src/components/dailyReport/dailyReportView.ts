@@ -6,6 +6,7 @@ import {
   shiftDateKey,
   type DailyActivity,
   type DailyActivityKind,
+  type DailyAiIssue,
   type DailyReportDto,
   type DailyReportListItem
 } from '@infra/shared'
@@ -39,6 +40,17 @@ export const KIND_LABEL: Record<DailyActivityKind, I18nKey> = {
   mcp: 'drep.kind.mcp',
   setup: 'drep.kind.setup',
   hosts: 'drep.kind.hosts'
+}
+
+/** Vì sao AI không viết được tóm tắt dù đã bật. */
+export const AI_ISSUE_TEXT: Record<DailyAiIssue, I18nKey> = {
+  'not-configured': 'drep.issueNotConfigured',
+  'codex-missing': 'drep.issueCodexMissing',
+  'codex-login': 'drep.issueCodexLogin',
+  'codex-model': 'drep.issueCodexModel',
+  'codex-limit': 'drep.issueCodexLimit',
+  failed: 'drep.issueFailed',
+  empty: 'drep.issueEmpty'
 }
 
 export const KIND_GLYPH: Record<DailyActivityKind, MonGlyphId> = {

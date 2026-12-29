@@ -1,8 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { effectiveAiModel } from '@infra/shared'
-import type { AiRuntimeConfig } from '../AiService'
+import { codexOf, type AiRuntimeConfig } from '../AiService'
+import { codexChatRequest, parseCodexReply } from './codex'
 import {
   claudeRequest,
+  defaultIdMaker,
   geminiRequest,
   ollamaRequest,
   openAiRequest,
@@ -46,6 +48,12 @@ export async function callChatModel(
 ): Promise<ModelReply> {
   const model = effectiveAiModel(config.provider, config.model)
   const req: ChatRequestInput = { ...input, model, maxTokens: AI_CHAT_MAX_TOKENS }
+
+  if (config.provider === 'codex') {
+    // Giới hạn giờ nằm ở phía chạy Codex: chỉ nó mới tắt được tiến trình CLI
+    const answer = await codexOf(config)({ ...codexChatRequest(req), model: model || undefined, depth: 'normal', signal })
+    return parseCodexReply(answer, defaultIdMaker)
+  }
 
   if (config.provider === 'claude') {
     if (!config.apiKey) throw new Error('Claude API key is not set')

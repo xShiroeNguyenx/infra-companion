@@ -176,6 +176,9 @@ function appendText(prev: string, add: string): string {
   return `…(da cat phan dau)…\n${joined.slice(joined.length - MAX_ITEM_TEXT)}`
 }
 
+/** Lỗi tầng thread không kèm lý do. Lý do thật (nếu có) tới ngay sau đó, trong `turn/completed`. */
+export const THREAD_SYSTEM_ERROR = 'loi he thong'
+
 /**
  * Gộp một notification vào state.
  *
@@ -223,7 +226,7 @@ export function reduceThreadEvent(state: ThreadState, n: CodexNotification): Thr
   if (method === 'thread/status/changed') {
     const st = asRecord(p['status'])
     if (str(st, 'type') === 'systemError') {
-      return { ...state, phase: 'failed', error: str(st, 'message') ?? 'loi he thong' }
+      return { ...state, phase: 'failed', error: str(st, 'message') ?? THREAD_SYSTEM_ERROR }
     }
     return state
   }

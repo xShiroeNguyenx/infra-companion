@@ -9,29 +9,46 @@ import {
   dailyShortPrompt,
   mcpActivityEntries,
   parseDailyShort,
+  placeDailyWork,
+  planDailyWork,
   mergeDailySources,
   dailyAiPrompt,
   dueDailyReports,
   manualDailyTarget,
   parseDailyAiSummary,
-  type AiProvider
+  summarizeDailyRules,
+  type McpWorkNote,
+  type McpWorkResult
 } from '@infra/core'
 import {
+  DAILY_WORK_MAX_ITEMS,
   IPC,
+  applyDailyWork,
+  cleanDailyWorkEntry,
   dailyCutoff,
   dailyWindow,
+  dailyWorkKey,
+  dailyWorkLine,
   isDateKey,
+  isDailyWorkStatus,
   localDateKey,
+  mergeDailyWorks,
   normalizeDailyReportSettings,
   shiftDateKey,
   type DailyActivityKind,
+  type DailyAiIssue,
   type DailyReportDto,
+  type DailyReportLang,
   type DailyReportListItem,
   type DailyReportSettings,
   type DailyReportStateDto,
+  type DailyWorkEdit,
+  type DailyWorkEntry,
   type McpActivityDto
 } from '@infra/shared'
 import { uiLanguage } from '../tray'
+import { CODEX_AI, aiRuntimeConfig } from './aiRuntime'
+import { CodexTextError } from './codex'
 import { recordEvent } from './events'
 import { getVault, onVaultUnlocked, touchActivity } from './vault'
 
@@ -152,6 +169,56 @@ export function recordDailyActivity(
   }
 }
 
+// --- Đầu việc (công cụ MCP `log_work` + người dùng tự thêm) ---------------------------------------
+
+/** Cài đặt đang dùng — bộ IPC gán lại khi đăng ký; trước đó đọc thẳng từ file. */
+let liveSettings: () => StoredSettings = readSettings
+
+const workLang = (settings: StoredSettings): DailyReportLang => (settings.workLang === 'ui' ? uiLanguage() : settings.workLang)
+
+/** Ngôn ngữ trợ lý phải viết đầu việc; null = người dùng tắt báo cáo hoặc không cho trợ lý ghi. */
+export function dailyWorkNotesLang(): DailyReportLang | null {
+  const settings = liveSettings()
+  return settings.enabled && settings.workNotes ? workLang(settings) : null
+}
+
+/** Lưu lại đầu việc của một báo cáo đã có, dựng lại tóm tắt nếu nó do luật viết. */
+function applyWorkToReport(report: DailyReportDto, entry: DailyWorkEntry): DailyReportDto {
+  const works = applyDailyWork(report.data.works ?? [], entry)
+  const summary =
+    report.data.summarySource === 'rules' ? summarizeDailyRules(report.data.activities, report.data.stats, report.data.lang, works) : null
+  const saved = getVault().dailyReports.updateWorks(report.dateKey, works, summary)
+  broadcast(IPC.DAILY_REPORT_CHANGED_EVENT, report.dateKey)
+  return saved
+}
+
+/** Trợ lý AI ghi một đầu việc (công cụ MCP `log_work`). Thuộc báo cáo nào: xem `placeDailyWork`. */
+export function recordDailyWork(note: McpWorkNote): McpWorkResult {
+  const lang = dailyWorkNotesLang()
+  if (!lang) return { ok: false, reason: 'disabled' }
+  const store = getVault().dailyReports
+  const now = Date.now()
+  const key = dailyWorkKey(note.title)
+  const report = store.getReport(localDateKey(now))
+  const place = placeDailyWork({ now, time: liveSettings().time, key, todayWorks: report?.data.works ?? null })
+  const entry: DailyWorkEntry = {
+    ts: place.ts,
+    key,
+    title: note.title,
+    status: note.status,
+    result: note.result,
+    hostLabels: note.hostLabels,
+    lang,
+    by: note.client.replace(/\s+v?\d[\w.+-]*$/i, '') || note.client
+  }
+  const plan = planDailyWork(store.listWorkEntries(place.window.start, place.window.end), entry)
+  if (!plan.ok) return plan
+  const saved = store.recordWork(entry)
+  // Báo cáo hôm nay đang có sẵn (vừa chốt, hoặc bản tạm "Tạo ngay") thì cho hiện luôn, khỏi bấm tạo lại
+  if (report && (place.closedReport || now <= dailyCutoff(report.dateKey, liveSettings().time))) applyWorkToReport(report, saved)
+  return { ok: true, updated: plan.updated, line: dailyWorkLine(plan.item) }
+}
+
 // --- Tạo báo cáo --------------------------------------------------------------------------------
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -172,6 +239,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 export function registerDailyReportIpc(): () => void {
   let settings = readSettings()
+  liveSettings = () => settings
   let generating = false
   let ticking = false
   const ai = new AiService()
@@ -189,29 +257,31 @@ export function registerDailyReportIpc(): () => void {
       enabled: settings.enabled,
       time: settings.time,
       aiSummary: settings.aiSummary,
+      aiEngine: settings.aiEngine,
       shortSamples: settings.shortSamples,
-      shortInstructions: settings.shortInstructions
+      shortInstructions: settings.shortInstructions,
+      workNotes: settings.workNotes,
+      workLang: settings.workLang
     },
     aiConfigured: aiConfigured(),
+    aiReady: settings.aiEngine === 'codex' || aiConfigured(),
     vaultLocked: !vaultUnlocked(),
     generating
   })
 
   const pushState = (): void => broadcast(IPC.DAILY_REPORT_STATE_EVENT, state())
 
-  /** Hỏi AI đã cấu hình; chưa cấu hình → null. Ném lỗi khi AI lỗi / quá giờ. */
+  /** Hỏi AI đang chọn (theo Cài đặt AI, hoặc luôn dùng Codex); chưa cấu hình → null. Ném lỗi khi AI lỗi / quá giờ. */
   const askAi = async (prompt: { system: string; input: string }): Promise<{ text: string; finish?: string | null } | null> => {
-    const vault = getVault()
-    const cfg = vault.getAiConfig()
-    if (!cfg) return null
-    return withTimeout(
-      ai.askPlugin(
-        { provider: cfg.provider as AiProvider, model: cfg.model, baseUrl: cfg.baseUrl || undefined, apiKey: vault.getAiApiKey() },
-        { system: prompt.system, input: prompt.input, maxTokens: null }
-      ),
-      AI_TIMEOUT_MS
-    )
+    const config = settings.aiEngine === 'codex' ? CODEX_AI : aiRuntimeConfig()
+    if (!config) return null
+    const answer = ai.askPlugin(config, { ...prompt, maxTokens: null })
+    // Codex tự giới hạn giờ (lâu hơn, vì phải khởi động CLI) và tự tắt tiến trình
+    return config.provider === 'codex' ? answer : withTimeout(answer, AI_TIMEOUT_MS)
   }
+
+  const aiIssueOf = (error: unknown): DailyAiIssue =>
+    error instanceof CodexTextError && error.code !== 'failed' && error.code !== 'timeout' ? `codex-${error.code}` : 'failed'
 
   const timeLabel = (ts: number): string => {
     const d = new Date(ts)
@@ -230,26 +300,27 @@ export function registerDailyReportIpc(): () => void {
     // Chỉ việc người dùng làm: không lấy cảnh báo của giám sát hay việc app tự chạy
     const sources = [...store.collectSources(range.start, range.end), ...mcpActivityEntries(mcpActivitySource(), range.start, range.end)]
     const entries = mergeDailySources(store.listActivity(range.start, range.end), sources)
-    const lang = uiLanguage()
-    const data = buildDailyReportData(entries, range, lang)
-    if (auto && data.stats.activities === 0) return null
+    const lang = workLang(settings)
+    const works = mergeDailyWorks(store.listWorkEntries(range.start, range.end))
+    const data = buildDailyReportData(entries, range, lang, works)
+    if (auto && data.stats.activities === 0 && works.length === 0) return null
 
     const existing = store.getReport(dateKey)
-    if (settings.aiSummary && data.stats.activities > 0 && !existing?.edited) {
-      if (vault.getAiConfig()) {
-        try {
-          const result = (await askAi(dailyAiPrompt(data.activities, data.stats, lang, timeLabel)))!
-          const lines = parseDailyAiSummary(result.text)
-          if (lines) {
-            data.summary = lines
-            data.summarySource = 'ai'
-          } else {
-            console.warn(`[daily-report] AI summary empty (finish=${result.finish ?? 'none'}), using rules`)
-          }
-        } catch (error) {
-          // AI lỗi thì vẫn có báo cáo — tóm tắt bằng luật đã sẵn trong `data`
-          console.warn('[daily-report] AI summary failed, using rules:', error instanceof Error ? error.message : error)
+    if (settings.aiSummary && (data.stats.activities > 0 || works.length > 0) && !existing?.edited) {
+      // AI không viết được thì vẫn có báo cáo — tóm tắt bằng luật đã sẵn trong `data`, kèm lý do để màn hình nói ra
+      try {
+        const result = await askAi(dailyAiPrompt(data.activities, data.stats, lang, timeLabel, works))
+        const lines = result ? parseDailyAiSummary(result.text) : null
+        if (lines) {
+          data.summary = lines
+          data.summarySource = 'ai'
+        } else {
+          data.aiIssue = result ? 'empty' : 'not-configured'
+          if (result) console.warn(`[daily-report] AI summary empty (finish=${result.finish ?? 'none'}), using rules`)
         }
+      } catch (error) {
+        data.aiIssue = aiIssueOf(error)
+        console.warn('[daily-report] AI summary failed, using rules:', error instanceof Error ? error.message : error)
       }
     }
     if (!vaultUnlocked()) return null // vault khoá trong lúc chờ AI
@@ -381,10 +452,11 @@ export function registerDailyReportIpc(): () => void {
     try {
       let result: Awaited<ReturnType<typeof askAi>>
       try {
-        result = await askAi(dailyShortPrompt(report.data, settings, uiLanguage()))
+        result = await askAi(dailyShortPrompt(report.data, settings, workLang(settings)))
       } catch (error) {
         console.warn('[daily-report] short version failed:', error instanceof Error ? error.message : error)
-        throw new Error('DAILY_REPORT_AI_FAILED')
+        const issue = aiIssueOf(error)
+        throw new Error(issue === 'failed' ? 'DAILY_REPORT_AI_FAILED' : `DAILY_REPORT_AI_ISSUE:${issue}`)
       }
       if (!result) throw new Error('DAILY_REPORT_AI_NOT_CONFIGURED')
       const text = parseDailyShort(result.text)
@@ -406,6 +478,34 @@ export function registerDailyReportIpc(): () => void {
     const saved = getVault().dailyReports.updateShort(dateKey, text, true)
     broadcast(IPC.DAILY_REPORT_CHANGED_EVENT, dateKey)
     return saved
+  })
+
+  // Người dùng thêm / sửa / xoá một đầu việc. Ghi cả nhật ký (để tới giờ chốt tạo lại vẫn giữ) lẫn báo cáo.
+  ipcMain.handle(IPC.DAILY_REPORT_SAVE_WORK, (_e, dateKey: string, edit: DailyWorkEdit): DailyReportDto => {
+    touchActivity()
+    requireUnlocked()
+    if (!isDateKey(dateKey) || !edit || typeof edit !== 'object' || !isDailyWorkStatus(edit.status)) throw new Error('DAILY_REPORT_INVALID')
+    const store = getVault().dailyReports
+    const report = store.getReport(dateKey)
+    if (!report) throw new Error('DAILY_REPORT_NOT_FOUND')
+    const works = report.data.works ?? []
+    const current = typeof edit.key === 'string' ? works.find((w) => w.key === edit.key) : undefined
+    if (typeof edit.key === 'string' && !current) throw new Error('DAILY_REPORT_NOT_FOUND')
+    const end = Math.max(report.windowEnd, dailyWindow(dateKey, settings.time).end)
+    const entry = cleanDailyWorkEntry({
+      ts: Math.min(Date.now(), end),
+      key: current?.key,
+      title: edit.title,
+      status: edit.status,
+      result: typeof edit.result === 'string' ? edit.result : '',
+      hostLabels: [],
+      lang: current?.lang ?? workLang(settings),
+      by: null,
+      removed: edit.removed === true
+    })
+    if (!entry) throw new Error('DAILY_WORK_EMPTY')
+    if (!current && works.length >= DAILY_WORK_MAX_ITEMS) throw new Error('DAILY_WORK_FULL')
+    return applyWorkToReport(report, store.recordWork(entry))
   })
 
   ipcMain.handle(IPC.DAILY_REPORT_DELETE, (_e, dateKey: string): void => {

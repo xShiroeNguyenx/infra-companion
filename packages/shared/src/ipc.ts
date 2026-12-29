@@ -728,6 +728,7 @@ export const IPC = {
   DAILY_REPORT_RECORD_COMMAND: 'daily-report:record-command',
   DAILY_REPORT_SHORTEN: 'daily-report:shorten',
   DAILY_REPORT_UPDATE_SHORT: 'daily-report:update-short',
+  DAILY_REPORT_SAVE_WORK: 'daily-report:save-work',
   DAILY_REPORT_STATE_EVENT: 'daily-report:state-event',
   DAILY_REPORT_CHANGED_EVENT: 'daily-report:changed-event',
   /**

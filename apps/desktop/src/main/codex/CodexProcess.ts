@@ -382,6 +382,16 @@ export class CodexProcess {
     return this.adoptThread(res, 'thread/start')
   }
 
+  /** Mở thread với tham số dựng sẵn (`codexTextThreadParams`) — cho lượt chỉ-viết-chữ, không có bối cảnh của app. */
+  async startThreadWith(params: Record<string, unknown>): Promise<string> {
+    return this.adoptThread(await this.request<Record<string, unknown>>('thread/start', params), 'thread/start')
+  }
+
+  /** Cấu hình đang có hiệu lực. Không gọi model nên **không tốn token**. */
+  async readConfig(): Promise<unknown> {
+    return this.request('config/read', {}, 15_000)
+  }
+
   /**
    * Mở lại một phiên CŨ và chat tiếp (`thread/resume`).
    *
@@ -433,7 +443,7 @@ export class CodexProcess {
    * chỉ gửi `input` nên mọi lượt fail ngay — và lỗi đó không lộ ra ở typecheck/test vì params là
    * `unknown`. Đọc schema (`codex app-server generate-json-schema`) là cách duy nhất biết chắc.
    */
-  async startTurn(text: string): Promise<void> {
+  async startTurn(text: string, outputSchema?: Record<string, unknown>): Promise<void> {
     const threadId = this.state.threadId
     if (!threadId) throw new Error('chua co thread — thu bat dau phien lai')
     // `model`/`effort` chỉ gửi khi USER đã chọn trong panel. Không tự đoán hộ — lần đoán đầu
@@ -445,6 +455,7 @@ export class CodexProcess {
         input: [{ type: 'text', text }],
         ...(this.chosen?.model ? { model: this.chosen.model } : {}),
         ...(this.chosen?.effort ? { effort: this.chosen.effort } : {}),
+        ...(outputSchema ? { outputSchema } : {}),
       },
       0,
     )

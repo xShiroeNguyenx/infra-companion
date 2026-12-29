@@ -283,6 +283,9 @@ export {
 } from './codex/discovery'
 export type { CodexCandidate, CodexReadiness, CodexSource, ProbeInput, ProtocolCaps } from './codex/discovery'
 export { codexEnv } from './codex/env'
+export { THREAD_SYSTEM_ERROR } from './codex/events'
+export { codexErrorDetail, codexTextFailure, codexTextModel, codexTextThreadParams, codexTurnResult } from './codex/textTurn'
+export type { CodexAsk, CodexAskRequest } from './codex/textTurn'
 export type { CodexEnvOptions } from './codex/env'
 export {
   CODEX_APP_MCP_SERVER,
@@ -660,8 +663,8 @@ export { classifyMcpCommand, splitShellCommands } from './mcp/commandPolicy'
 export type { McpCommandLevel, McpCommandVerdict } from './mcp/commandPolicy'
 export { MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, handleMcpMessage } from './mcp/protocol'
 export type { McpReply, McpRequestContext, McpServerDeps, McpToolDef, McpToolResult } from './mcp/protocol'
-export { MCP_INSTRUCTIONS, MCP_MAP_TOOL_NAMES, MCP_NOT_SHARED, MCP_TOOLS, createMcpToolRunner, mcpToolList, scrubAddresses, scrubHostnames } from './mcp/tools'
-export type { McpBackend, McpExecResult, McpHostInfo } from './mcp/tools'
+export { MCP_INSTRUCTIONS, MCP_LOG_WORK_INSTRUCTIONS, MCP_MAP_TOOL_NAMES, MCP_NOT_SHARED, MCP_TOOLS, createMcpToolRunner, mcpLogWorkTool, mcpToolList, scrubAddresses, scrubHostnames } from './mcp/tools'
+export type { McpBackend, McpExecResult, McpHostInfo, McpWorkNote, McpWorkResult } from './mcp/tools'
 export { McpHttpServer, generateMcpToken, hashMcpToken, verifyMcpToken } from './mcp/httpServer'
 export type { McpHttpServerOptions } from './mcp/httpServer'
 export { SetupManager } from './setup/SetupManager'
@@ -748,6 +751,7 @@ export {
   commandTool,
   dailyReportStats,
   isDailyActivityKind,
+  isMcpWorkTool,
   mcpActivityEntries,
   mergeDailySources,
   topDailyKinds
@@ -756,3 +760,4 @@ export { dailyShortPrompt, parseDailyShort } from './dailyReport/short'
 export { buildDailyReportData, dailyKindNoun, summarizeDailyRules } from './dailyReport/summarize'
 export { dailyAiPrompt, dueDailyReports, manualDailyTarget, parseDailyAiSummary } from './dailyReport/schedule'
 export { DailyReportStore } from './dailyReport/store'
+export { placeDailyWork, planDailyWork } from './dailyReport/workNote'

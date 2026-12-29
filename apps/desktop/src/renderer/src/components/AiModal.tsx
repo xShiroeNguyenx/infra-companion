@@ -20,6 +20,7 @@ import { useRdpStore } from '../stores/rdp'
 import { terminalTargetPane, useTabsStore } from '../stores/tabs'
 import { errorMessage, useToastsStore } from '../stores/toasts'
 import type { AiDockPaneSpec } from './AiDock'
+import { CodexStatusLine } from './CodexStatusLine'
 import { HostPickerPopover } from './HostPickerPopover'
 import { OpenInTabButton } from './OpenInTabButton'
 import { SaveSkillButton, SkillLearnBanner } from './skills/SkillLearnControls'
@@ -32,6 +33,7 @@ const BASEURL_HINT: Record<AiProviderDto, string> = {
   openai: 'https://api.openai.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
   ollama: 'http://localhost:11434',
+  codex: '',
 }
 
 /**
@@ -143,7 +145,7 @@ export function AiModal({
 
   // Ô lỗi "model không dùng được" cần biết model nào và đường mở Cài đặt
   const errorProps = {
-    modelName: config ? effectiveAiModel(config.provider, config.model) : undefined,
+    modelName: config ? effectiveAiModel(config.provider, config.model) || undefined : undefined,
     onOpenSettings: () => setShowSettings(true),
   }
 
@@ -659,12 +661,18 @@ function AiSettings({
             <option value="openai">OpenAI</option>
             <option value="gemini">Gemini (Google)</option>
             <option value="ollama">{t('ai.ollamaOption')}</option>
+            <option value="codex">{t('ai.codexOption')}</option>
           </Select>
+          {provider === 'codex' && (
+            <div className="mt-1.5">
+              <CodexStatusLine onOpen={onClose} />
+            </div>
+          )}
         </Field>
         <Field label={t('ai.model')}>
           <div className="flex gap-2">
-            <TextInput value={model} onChange={(e) => setModel(e.target.value)} placeholder={MODEL_HINT[provider]} />
-            <Button className="shrink-0 whitespace-nowrap" disabled={loadingModels} onClick={() => void loadModels()} title={t('aichat.loadModelsHint')}>
+            <TextInput value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === 'codex' ? t('ai.codexModelAuto') : MODEL_HINT[provider]} />
+            <Button className="shrink-0 whitespace-nowrap" disabled={loadingModels} onClick={() => void loadModels()} title={provider === 'codex' ? t('ai.codexLoadModelsHint') : t('aichat.loadModelsHint')}>
               {loadingModels ? t('aichat.loadingModels') : t('aichat.loadModels')}
             </Button>
           </div>
@@ -687,7 +695,7 @@ function AiSettings({
             </Select>
           )}
         </Field>
-        {provider !== 'claude' && (
+        {provider !== 'claude' && provider !== 'codex' && (
           <Field label={provider === 'ollama' ? t('ai.ollamaUrl') : t('ai.baseUrl')}>
             <TextInput
               value={baseUrl}
@@ -696,7 +704,7 @@ function AiSettings({
             />
           </Field>
         )}
-        {provider !== 'ollama' && (
+        {provider !== 'ollama' && provider !== 'codex' && (
           <Field label={current?.hasApiKey ? t('ai.apiKeyKeep') : t('ai.apiKey')}>
             <TextInput
               type="password"
@@ -719,9 +727,15 @@ function AiSettings({
             {t('ai.keyInUse', { hint: current.apiKeyHint })}
           </p>
         )}
-        <p className="text-subtle mb-1 text-[11px]">{t('ai.keyNote')}</p>
-        {/* Trợ lý gọi công cụ: model phải hỗ trợ function calling (Ollama: llama3.1, qwen2.5…) */}
-        <p className="text-subtle mb-3 text-[11px]">{t('aichat.modelNote')}</p>
+        {provider === 'codex' ? (
+          <p className="text-subtle mb-3 text-[11px]">{t('ai.codexNote')}</p>
+        ) : (
+          <>
+            <p className="text-subtle mb-1 text-[11px]">{t('ai.keyNote')}</p>
+            {/* Trợ lý gọi công cụ: model phải hỗ trợ function calling (Ollama: llama3.1, qwen2.5…) */}
+            <p className="text-subtle mb-3 text-[11px]">{t('aichat.modelNote')}</p>
+          </>
+        )}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>{t('common.close')}</Button>
           <Button variant="primary" disabled={busy} onClick={() => void save()}>

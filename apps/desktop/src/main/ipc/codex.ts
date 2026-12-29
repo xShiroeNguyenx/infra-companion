@@ -10,6 +10,12 @@ import {
   classifyProbe,
   codexAppThreadConfig,
   codexDeveloperInstructions,
+  THREAD_SYSTEM_ERROR,
+  codexErrorDetail,
+  codexTextFailure,
+  codexTextModel,
+  codexTextThreadParams,
+  codexTurnResult,
   declineServerRequest,
   isValidProfileName,
   parseModelListFull,
@@ -19,6 +25,7 @@ import {
   type CodexAppMcp,
   type CodexReadiness,
   type CodexThreadState,
+  type CodexAskRequest,
 } from '@infra/core'
 import {
   CODEX_RECENT_CWD_CAP,
@@ -39,10 +46,14 @@ import {
   type CodexSnapshotDto,
   type CodexStartResultDto,
   type CodexThreadSummaryDto,
+  type AiModelOptionDto,
+  type CodexTextIssue,
+  codexTextErrorText,
 } from '@infra/shared'
 import { CodexProcess } from '../codex/CodexProcess'
 import { codexVersion, detectCodexBinary } from '../codex/detect'
 import { installCodexCli } from '../codex/install'
+import { uiLanguage } from '../tray'
 import { getAppMcpAccess } from './mcp'
 
 /**
@@ -211,7 +222,12 @@ async function withShortLived<T>(
   profile: string,
   manual: string,
   fn: (proc: CodexProcess) => Promise<T>,
-  events?: { onLoginCompleted?: (r: { ok: boolean; error?: string }) => void; onAccountChanged?: () => void },
+  events?: {
+    onLoginCompleted?: (r: { ok: boolean; error?: string }) => void
+    onAccountChanged?: () => void
+    onState?: (state: CodexThreadState) => void
+    onExit?: (error?: string) => void
+  },
 ): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   const detected = await detectCodexBinary(manual)
   if (!detected.binary) {
@@ -230,10 +246,10 @@ async function withShortLived<T>(
       codexHome: home ?? undefined,
     },
     {
-      onState: () => {},
+      onState: (state) => events?.onState?.(state),
       onLog: () => {},
       onApproval: async (req) => declineServerRequest(req.method),
-      onExit: () => {},
+      onExit: (_code, error) => events?.onExit?.(error),
       onWarning: (m) => console.log(`[codex] ${m}`),
       onLoginCompleted: events?.onLoginCompleted,
       onAccountChanged: events?.onAccountChanged,
@@ -247,6 +263,125 @@ async function withShortLived<T>(
   } finally {
     await proc.stop(1_500)
   }
+}
+
+/** `message` là câu cho người đọc, theo ngôn ngữ giao diện; `code` để nơi gọi tự xử. */
+export class CodexTextError extends Error {
+  constructor(
+    readonly code: CodexTextIssue,
+    detail?: string,
+  ) {
+    super(codexTextErrorText(code, uiLanguage(), detail))
+  }
+}
+
+/** Mỗi lượt là một tiến trình CLI riêng: plugin gọi dồn thì xếp hàng, không mở cả chục tiến trình. */
+const MAX_TEXT_TURNS = 3
+let textTurns = 0
+const textQueue: Array<() => void> = []
+
+async function takeTextTurn(): Promise<() => void> {
+  if (textTurns >= MAX_TEXT_TURNS) await new Promise<void>((resolve) => textQueue.push(resolve))
+  else textTurns++
+  // Trả chỗ: còn ai chờ thì đưa thẳng chỗ này cho họ, không thì bớt số đang chạy
+  return () => {
+    const next = textQueue.shift()
+    if (next) next()
+    else textTurns--
+  }
+}
+
+/** Phải khởi động CLI rồi mới suy luận nên chờ lâu hơn API thường. */
+const TEXT_TIMEOUT_MS = 120_000
+
+type TextOutcome = { ok: true; text: string } | { ok: false; error: string }
+
+/**
+ * Hỏi Codex một câu, bằng tài khoản + profile đang chọn ở panel Codex. Ném `CodexTextError`.
+ *
+ * Tiến trình riêng, phiên khoá hết công cụ (`codexTextThreadParams`), xong là tắt. Tính vào hạn mức gói
+ * của user nên chỉ gọi khi họ đã chọn Codex.
+ */
+export async function askCodexText(req: CodexAskRequest): Promise<string> {
+  const release = await takeTextTurn()
+  let timer: NodeJS.Timeout | undefined
+  let onAbort: (() => void) | undefined
+  try {
+    const s = await loadSettings()
+    if (!(await detectCodexBinary(s.binaryPath)).binary) throw new CodexTextError('missing')
+    const cwd = join(app.getPath('temp'), 'infra-companion-codex-text')
+    await mkdir(cwd, { recursive: true })
+
+    let settle: (r: TextOutcome) => void = () => {}
+    const finished = new Promise<TextOutcome>((resolve) => {
+      settle = resolve
+    })
+    let stop: 'login' | 'timeout' | 'aborted' | null = null
+    timer = setTimeout(() => {
+      stop ??= 'timeout'
+      settle({ ok: false, error: 'timeout' })
+    }, TEXT_TIMEOUT_MS)
+    onAbort = () => {
+      stop ??= 'aborted'
+      settle({ ok: false, error: 'aborted' })
+    }
+    req.signal?.addEventListener('abort', onAbort, { once: true })
+    // Đã bấm Dừng từ lúc còn xếp hàng: sự kiện `abort` không bắn lại nữa
+    if (req.signal?.aborted) onAbort()
+
+    const res = await withShortLived(
+      s.activeProfile,
+      s.binaryPath,
+      async (proc) => {
+        if (!(await proc.readAccount())) {
+          stop = 'login'
+          throw new Error('chua dang nhap codex')
+        }
+        const config = await proc.readConfig()
+        // Không đọc được danh sách model thì giữ nguyên model + mức suy luận trong cấu hình của user
+        const pick = codexTextModel(config, await proc.listModels().catch(() => null), req)
+        await proc.startThreadWith(codexTextThreadParams({ system: req.system, cwd, config }))
+        proc.setModelChoice(pick.model, pick.effort)
+        // Bấm Dừng lúc CLI còn đang khởi động thì đừng gửi lượt nữa: gửi là đã tính hạn mức
+        if (!req.signal?.aborted) {
+          proc
+            .startTurn(req.input, req.outputSchema)
+            .catch((error: unknown) => settle({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+        }
+        const out = await finished
+        if (!out.ok) throw new Error(out.error)
+        return out.text
+      },
+      {
+        onState: (state) => {
+          const out = codexTurnResult(state)
+          if (out?.ok) settle(out)
+          // `systemError` tới TRƯỚC `turn/completed`, mà chỉ cái sau mới mang lý do thật → nán lại một nhịp
+          else if (out) setTimeout(() => settle(out), state.error === THREAD_SYSTEM_ERROR ? 1000 : 0)
+        },
+        onExit: (error) => settle({ ok: false, error: error ?? 'codex app-server da thoat' }),
+      },
+    )
+    if (res.ok) return res.value
+    if (stop === 'login' || stop === 'timeout') throw new CodexTextError(stop)
+    throw new CodexTextError(codexTextFailure(res.error), codexErrorDetail(res.error))
+  } finally {
+    clearTimeout(timer)
+    if (onAbort) req.signal?.removeEventListener('abort', onAbort)
+    release()
+  }
+}
+
+/** Model tài khoản Codex đang dùng được — cho ô Model của Cài đặt AI. Không tốn hạn mức. */
+export async function listCodexTextModels(): Promise<AiModelOptionDto[]> {
+  const s = await loadSettings()
+  if (!(await detectCodexBinary(s.binaryPath)).binary) throw new CodexTextError('missing')
+  const res = await withShortLived(s.activeProfile, s.binaryPath, async (proc) =>
+    (await proc.readAccount()) ? parseModelListFull(await proc.listModels()) : null,
+  )
+  if (!res.ok) throw new CodexTextError('failed', codexErrorDetail(res.error))
+  if (!res.value) throw new CodexTextError('login')
+  return res.value.map((m) => ({ id: m.id, ...(m.displayName ? { label: m.displayName } : {}) }))
 }
 
 /**

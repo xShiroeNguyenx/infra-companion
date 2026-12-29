@@ -115,6 +115,7 @@ export async function listChatModels(
   const today = new Date().toISOString().slice(0, 10)
   const base = config.baseUrl?.trim().replace(/\/$/, '')
   const { provider } = config
+  if (provider === 'codex') throw new Error('Codex models come from the Codex CLI, not from an API')
   if (provider !== 'ollama' && !config.apiKey) throw new Error(`${provider} API key is not set`)
 
   if (provider === 'openai') {

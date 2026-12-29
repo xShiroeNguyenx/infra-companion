@@ -4,7 +4,15 @@ import {
   formatMcpReason,
   redactCommand,
   redactOutput,
+  cleanDailyWorkResult,
+  cleanDailyWorkTitle,
+  isDailyWorkStatus,
+  DAILY_WORK_RESULT_MAX,
+  DAILY_WORK_STATUSES,
+  DAILY_WORK_TITLE_MAX,
   type AppEventDto,
+  type DailyReportLang,
+  type DailyWorkStatus,
   type InventoryRowDto,
   type McpActivityDto,
   type McpActivityOutcome,
@@ -61,7 +69,25 @@ export interface McpBackend {
   now(): number
   /** Sơ đồ hạ tầng đầy đủ (main dựng); null/không có = app chưa có sơ đồ. */
   infraMap?(): McpInfraMapData | null
+  /**
+   * Ghi một đầu việc vào Báo cáo hằng ngày của người dùng. Không có = người dùng đã tắt (công cụ
+   * `log_work` coi như không tồn tại). Chỉ ghi vào kho của app, không chạm server nào.
+   */
+  logWork?(note: McpWorkNote): McpWorkResult
 }
+
+export interface McpWorkNote {
+  title: string
+  status: DailyWorkStatus
+  /** null = lần ghi này không nói tới kết quả. */
+  result: string | null
+  hostLabels: string[]
+  client: string
+}
+
+/** `line` = câu sẽ hiện trong báo cáo; `updated` = đã có việc này và vừa được cập nhật. */
+/** `removed` = người dùng đã xoá việc này khỏi báo cáo, không ghi lại. */
+export type McpWorkResult = { ok: true; line: string; updated: boolean } | { ok: false; reason: 'disabled' | 'full' | 'removed' }
 
 /** Trần số đường trả về một lần: sơ đồ trăm host có thể vượt trần ký tự trả cho AI. */
 export const MCP_MAP_MAX_EDGES = 400
@@ -197,6 +223,54 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     annotations: { readOnlyHint: true, openWorldHint: false }
   }
 ]
+
+const LOG_WORK_LANG: Record<DailyReportLang, string> = { vi: 'Vietnamese', en: 'English', ja: 'Japanese' }
+
+/**
+ * Công cụ ghi đầu việc vào Báo cáo hằng ngày. Tách khỏi `MCP_TOOLS` vì chỉ có khi người dùng cho
+ * phép, và mô tả phụ thuộc ngôn ngữ báo cáo họ chọn: tiêu đề phải cùng ngôn ngữ với động từ app ghép.
+ */
+export function mcpLogWorkTool(lang: DailyReportLang): McpToolDef {
+  return {
+    name: 'log_work',
+    title: 'Add a line to the daily work report',
+    description:
+      "Add one piece of work to the user's own daily work report, kept in Infra Companion. It writes only to that report and never touches a server. " +
+      'Call it when a piece of work you did with the user on these servers is finished or reaches a conclusion: one call per topic, not per command, ' +
+      'server or step, and merge closely related problems into one topic. When the status changes later (for example the user says it is fixed), ' +
+      'call it again with the same title. The user hands this report to other people, so report only what really happened: use "fixed" only when ' +
+      'the fix is in place, and leave out passwords, addresses and personal data. ' +
+      `Write title and result in ${LOG_WORK_LANG[lang]}.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: {
+          type: 'string',
+          description:
+            `The topic as a short noun phrase without a leading verb (max ${DAILY_WORK_TITLE_MAX} characters), for example "table locks on db-01 (monitoring query)" ` +
+            'or "proxy errors on app-01–05". The app adds the verb from the status.'
+        },
+        status: {
+          type: 'string',
+          enum: [...DAILY_WORK_STATUSES],
+          description:
+            'investigated = looked into it, no fix yet; proposed = cause found and a fix suggested; fixed = investigated and the fix is in place; ' +
+            'checked = routine check or verification; done = anything else (then write the title as a full action, for example "Write report on slow pages").'
+        },
+        result: { type: 'string', description: `Optional: the cause or outcome in one short sentence (max ${DAILY_WORK_RESULT_MAX} characters).` },
+        host_ids: { type: 'array', items: { type: 'string' }, description: 'Optional: ids from list_hosts of the servers this work was about.' }
+      },
+      required: ['title', 'status'],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  }
+}
+
+/** Thêm vào hướng dẫn của server khi `log_work` đang bật. */
+export const MCP_LOG_WORK_INSTRUCTIONS =
+  'The user keeps a daily work report in the app. When a piece of work you did with them on these servers is finished or reaches a conclusion, ' +
+  'record it once with log_work (topic, status, short result), and call it again with the same title if its status changes.'
 
 export const MCP_INSTRUCTIONS =
   'Infra Companion exposes the servers its user chose to share. Start with list_hosts. Hosts are identified by id; their addresses and ' +
@@ -359,6 +433,7 @@ export function createMcpToolRunner(
 
     // Sơ đồ đang tắt: không để lộ là có công cụ này (cùng câu với công cụ lạ)
     if (MCP_MAP_TOOL_NAMES.has(name) && !backend.infraMap) return done(fail(`Unknown tool: ${name}`))
+    if (name === 'log_work' && !backend.logWork) return done(fail(`Unknown tool: ${name}`))
 
     switch (name) {
       case 'list_hosts':
@@ -469,6 +544,46 @@ export function createMcpToolRunner(
         const r = mcpImpactOf(data, p, nodeId)
         if (!r) return done(fail('Node not found on the infrastructure map, or not shared. Call get_infra_map to see the node ids.'))
         return done(json(r), visible.has(nodeId) ? { hostId: nodeId, hostLabel: visible.get(nodeId) } : {})
+      }
+
+      case 'log_work': {
+        // Nhật ký Hoạt động AI là file không mã hoá: chỉ ghi trạng thái, không ghi nội dung việc
+        const status = args.status
+        if (!isDailyWorkStatus(status)) return done(fail(`"status" must be one of: ${DAILY_WORK_STATUSES.join(', ')}.`))
+        const rawTitle = typeof args.title === 'string' ? args.title.trim() : ''
+        const rawResult = typeof args.result === 'string' ? args.result.trim() : ''
+        if (rawTitle.length > DAILY_WORK_TITLE_MAX) return done(fail(`"title" is too long (max ${DAILY_WORK_TITLE_MAX} characters). Shorten it.`))
+        if (rawResult.length > DAILY_WORK_RESULT_MAX) return done(fail(`"result" is too long (max ${DAILY_WORK_RESULT_MAX} characters). Shorten it.`))
+        const hostnames = backend.hosts().map((candidate) => candidate.hostname)
+        const title = cleanDailyWorkTitle(scrubAddresses(rawTitle, hostnames), status)
+        if (title.length < 3) return done(fail('"title" is required: name the topic of the work in a few words.'))
+        const ids = Array.isArray(args.host_ids) ? args.host_ids : []
+        const byId = new Map(shared().map((candidate) => [candidate.id, candidate.label]))
+        const hostLabels: string[] = []
+        for (const id of ids) {
+          const label = typeof id === 'string' ? byId.get(id) : undefined
+          if (label === undefined) return done(fail(NOT_SHARED))
+          if (!hostLabels.includes(label)) hostLabels.push(label)
+        }
+        const saved = backend.logWork!({
+          title,
+          status,
+          result: rawResult ? cleanDailyWorkResult(scrubAddresses(rawResult, hostnames)) : null,
+          hostLabels,
+          client
+        })
+        if (!saved.ok) {
+          return done(
+            fail(
+              saved.reason === 'full'
+                ? "Today's report already has the maximum number of items. Update an existing item instead."
+                : saved.reason === 'removed'
+                  ? 'The user removed this item from the report. Do not add it again unless they ask.'
+                  : 'The user turned off work items from AI assistants in the daily report. Do not retry.'
+            )
+          )
+        }
+        return done({ text: `${saved.updated ? 'Updated' : 'Added'} in the daily report: ${saved.line}` }, { detail: status })
       }
 
       case 'run_command': {

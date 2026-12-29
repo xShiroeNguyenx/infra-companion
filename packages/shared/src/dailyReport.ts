@@ -14,6 +14,8 @@
  * cáo — mật khẩu gõ inline, token, header xác thực không bao giờ có mặt. Báo cáo nằm mã hoá trong vault.
  */
 
+import type { DailyWorkItem } from './dailyWork'
+
 export type DailyActivityKind =
   | 'terminal'
   | 'commands'
@@ -116,17 +118,27 @@ export interface DailyReportStats {
 }
 
 export interface DailyReportData {
-  /** 3–4 dòng tóm tắt (người dùng sửa được). */
+  /** Vài dòng tóm tắt (người dùng sửa được). Có đầu việc thì mỗi đầu việc là một dòng, đứng trước. */
   summary: string[]
+  /** Đầu việc do trợ lý AI ghi qua MCP hoặc người dùng tự thêm. Báo cáo cũ không có. */
+  works?: DailyWorkItem[]
   activities: DailyActivity[]
   stats: DailyReportStats
   /** Tóm tắt lúc tạo do đâu viết. */
   summarySource: 'rules' | 'ai'
+  /** Đã bật nhờ AI viết mà AI không viết được: lý do, để màn hình nói ra thay vì lặng lẽ dùng tóm tắt tự động. */
+  aiIssue?: DailyAiIssue
   /** Ngôn ngữ của tóm tắt lúc tạo. */
   lang: DailyReportLang
   /** Bản rút gọn theo văn phong của người dùng (dán vào timesheet / logtime). Chỉ có khi đã bấm tạo. */
   short?: DailyShortVersion
 }
+
+/** AI viết báo cáo: theo Cài đặt AI chung của app, hay luôn dùng Codex CLI đang đăng nhập trong app. */
+export type DailyAiEngine = 'provider' | 'codex'
+
+export const DAILY_AI_ISSUES = ['not-configured', 'codex-missing', 'codex-login', 'codex-model', 'codex-limit', 'failed', 'empty'] as const
+export type DailyAiIssue = (typeof DAILY_AI_ISSUES)[number]
 
 /** Bản rút gọn của một báo cáo — AI viết theo mẫu văn phong của người dùng, người dùng sửa được. */
 export interface DailyShortVersion {
@@ -170,18 +182,29 @@ export interface DailyReportSettings {
   time: string
   /** Nhờ AI đã cấu hình viết tóm tắt (gửi danh sách việc và lệnh đã che lên nhà cung cấp AI). */
   aiSummary: boolean
+  /** AI nào viết — dùng cho cả tóm tắt lẫn bản rút gọn. */
+  aiEngine: DailyAiEngine
   /** Vài mục timesheet / logtime cũ của người dùng — mẫu văn phong cho bản rút gọn. */
   shortSamples: string
   /** Yêu cầu thêm cho bản rút gọn ("tiếng Anh, một dòng, nối bằng +"). */
   shortInstructions: string
+  /** Cho trợ lý AI nối qua MCP ghi đầu việc vào báo cáo (công cụ `log_work`). */
+  workNotes: boolean
+  /** Ngôn ngữ của tóm tắt, đầu việc và bản để nộp; 'ui' = theo giao diện. */
+  workLang: DailyWorkLang
 }
+
+export type DailyWorkLang = 'ui' | DailyReportLang
 
 export const DAILY_REPORT_DEFAULT_SETTINGS: DailyReportSettings = {
   enabled: true,
   time: '18:00',
   aiSummary: false,
+  aiEngine: 'provider',
   shortSamples: '',
-  shortInstructions: ''
+  shortInstructions: '',
+  workNotes: true,
+  workLang: 'ui'
 }
 
 /** Trần độ dài mẫu văn phong / yêu cầu thêm / bản rút gọn. */
@@ -195,7 +218,7 @@ export const DAILY_SHORT_MAX_LINES = 8
 export const DAILY_REPORT_CATCHUP_DAYS = 7
 /** Nhật ký thô giữ ngần này ngày; báo cáo thì giữ mãi. */
 export const DAILY_ACTIVITY_RETENTION_DAYS = 90
-export const DAILY_SUMMARY_MAX_LINES = 4
+export const DAILY_SUMMARY_MAX_LINES = 8
 export const DAILY_SUMMARY_LINE_MAX = 300
 /** Độ dài tối đa một mẫu (lệnh / câu hỏi) giữ trong báo cáo. */
 export const DAILY_SAMPLE_MAX = 160
@@ -212,8 +235,11 @@ export function normalizeDailyReportSettings(raw: unknown): DailyReportSettings 
     enabled: typeof r.enabled === 'boolean' ? r.enabled : DAILY_REPORT_DEFAULT_SETTINGS.enabled,
     time: isDailyReportTime(r.time) ? r.time : DAILY_REPORT_DEFAULT_SETTINGS.time,
     aiSummary: r.aiSummary === true,
+    aiEngine: r.aiEngine === 'codex' ? 'codex' : 'provider',
     shortSamples: cleanDailyFreeText(r.shortSamples, DAILY_SHORT_SAMPLES_MAX),
-    shortInstructions: cleanDailyFreeText(r.shortInstructions, DAILY_SHORT_INSTRUCTIONS_MAX)
+    shortInstructions: cleanDailyFreeText(r.shortInstructions, DAILY_SHORT_INSTRUCTIONS_MAX),
+    workNotes: typeof r.workNotes === 'boolean' ? r.workNotes : DAILY_REPORT_DEFAULT_SETTINGS.workNotes,
+    workLang: r.workLang === 'vi' || r.workLang === 'en' || r.workLang === 'ja' ? r.workLang : 'ui'
   }
 }
 
@@ -237,7 +263,7 @@ export function cleanDailyShort(raw: unknown): string {
   return lines.join('\n').slice(0, DAILY_SHORT_TEXT_MAX).trim()
 }
 
-/** Làm sạch tóm tắt người dùng sửa: bỏ dòng trống, bỏ gạch đầu dòng, tối đa 4 dòng × 240 ký tự. */
+/** Làm sạch tóm tắt người dùng sửa: bỏ dòng trống, bỏ gạch đầu dòng, tối đa 8 dòng × 300 ký tự. */
 export function cleanDailySummary(lines: readonly unknown[]): string[] {
   return lines
     .filter((line): line is string => typeof line === 'string')
@@ -318,8 +344,10 @@ export function dailyReportMarkdown(
 
 export interface DailyReportStateDto {
   settings: DailyReportSettings
-  /** Đã cấu hình AI chưa (để bật được "tóm tắt bằng AI"). */
+  /** Đã chọn nhà cung cấp trong Cài đặt AI chưa. */
   aiConfigured: boolean
+  /** AI đang chọn có dùng được không (để bật các nút AI). Codex thì luôn true: đăng nhập hay chưa phải mở CLI mới biết. */
+  aiReady: boolean
   vaultLocked: boolean
   /** Đang tạo báo cáo (bộ hẹn giờ hoặc nút "Tạo ngay"). */
   generating: boolean

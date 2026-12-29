@@ -10,8 +10,7 @@ import {
   createSkillToolRunner,
   runChatTurn,
   scanSkillDraft,
-  skillLearnSystemPrompt,
-  type AiProvider
+  skillLearnSystemPrompt
 } from '@infra/core'
 import {
   IPC,
@@ -31,6 +30,7 @@ import {
   type SkillFinding
 } from '@infra/shared'
 import { sanitizeMessages } from './aiChat'
+import { aiRuntimeConfig } from './aiRuntime'
 import { recordEvent } from './events'
 import { mcpBackendWithAccess } from './mcp'
 import { getVault, touchActivity } from './vault'
@@ -162,8 +162,8 @@ export function registerAiSkillsIpc(): void {
   ipcMain.handle(IPC.AI_SKILLS_LEARN, async (_e, input: AgentSkillLearnInput): Promise<AgentSkillLearnResultDto> => {
     touchActivity()
     const vault = getVault()
-    const cfg = vault.getAiConfig()
-    if (!cfg) throw new Error('AGENT_SKILL_NO_AI')
+    const config = aiRuntimeConfig()
+    if (!config) throw new Error('AGENT_SKILL_NO_AI')
     const chatId = str(input?.chatId).slice(0, 100)
     if (!chatId) throw new Error('AGENT_SKILL_EMPTY_CHAT')
 
@@ -192,7 +192,6 @@ export function registerAiSkillsIpc(): void {
       }
       const system = skillLearnSystemPrompt({ language, index: buildSkillIndex(vault.agentSkills.list()) })
       const runner = createSkillToolRunner(vault.agentSkills, { mode: 'learn', chatId })
-      const config = { provider: cfg.provider as AiProvider, model: cfg.model, baseUrl: cfg.baseUrl || undefined, apiKey: vault.getAiApiKey() }
 
       const result = await runChatTurn({
         messages: [question],

@@ -1,16 +1,25 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { effectiveAiModel } from '@infra/shared'
+import type { CodexAsk } from '../codex/textTurn'
 import { parseGeminiReply } from './chat/providers'
 
-export type AiProvider = 'claude' | 'openai' | 'gemini' | 'ollama'
+export type AiProvider = 'claude' | 'openai' | 'gemini' | 'ollama' | 'codex'
 
 export interface AiRuntimeConfig {
   provider: AiProvider
   model: string
   /** Ollama: base URL (mặc định http://localhost:11434). OpenAI: tuỳ chọn base URL. */
   baseUrl?: string
-  /** Claude/OpenAI: API key (đã giải mã). Ollama: không cần. */
+  /** Claude/OpenAI: API key (đã giải mã). Ollama, Codex: không cần. */
   apiKey?: string
+  /** Codex: hàm chạy một lượt bằng CLI đang đăng nhập. */
+  codex?: CodexAsk
+}
+
+/** Hàm gọi Codex của cấu hình; thiếu là lỗi lập trình ở nơi dựng cấu hình, báo ngay chứ không rơi sang Ollama. */
+export function codexOf(config: AiRuntimeConfig): CodexAsk {
+  if (!config.codex) throw new Error('Codex CLI is not available here')
+  return config.codex
 }
 
 export interface AiAskResult {
@@ -99,7 +108,11 @@ export class AiService {
     return { text, truncated, finish }
   }
 
-  private complete(config: AiRuntimeConfig, system: string, prompt: string, maxTokens: number): Promise<Completion> {
+  private async complete(config: AiRuntimeConfig, system: string, prompt: string, maxTokens: number): Promise<Completion> {
+    if (config.provider === 'codex') {
+      const text = await codexOf(config)({ system, input: prompt, model: config.model.trim() || undefined, depth: 'light' })
+      return { text: text.trim(), truncated: false }
+    }
     if (config.provider === 'claude') return this.askClaude(config, system, prompt, maxTokens)
     if (config.provider === 'openai') return this.askOpenAi(config, system, prompt, maxTokens)
     if (config.provider === 'gemini') return this.askGemini(config, system, prompt, maxTokens)

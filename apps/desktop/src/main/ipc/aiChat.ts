@@ -10,8 +10,7 @@ import {
   createSkillToolRunner,
   runChatTurn,
   scrubAddresses,
-  scrubHostnames,
-  type AiProvider
+  scrubHostnames
 } from '@infra/core'
 import {
   buildSkillIndex,
@@ -30,6 +29,7 @@ import {
   type AiChatSendInput,
   type McpHostAccess
 } from '@infra/shared'
+import { aiRuntimeConfig } from './aiRuntime'
 import { notifySkillsChanged } from './aiSkills'
 import { infraMapEnabled } from './infraMap'
 import { mcpBackendWithAccess } from './mcp'
@@ -109,8 +109,8 @@ export function registerAiChatIpc(): void {
   ipcMain.handle(IPC.AI_CHAT_SEND, async (event, input: AiChatSendInput): Promise<AiChatAssistantMessageDto> => {
     touchActivity()
     const vault = getVault()
-    const cfg = vault.getAiConfig()
-    if (!cfg) throw new Error('AI is not configured')
+    const config = aiRuntimeConfig()
+    if (!config) throw new Error('AI is not configured')
 
     // Phạm vi tính ở MAIN từ câu user gõ — không nhận danh sách host "được phép" từ renderer
     let access: Record<string, McpHostAccess> = {}
@@ -152,12 +152,6 @@ export function registerAiChatIpc(): void {
       skills: skillIndex
     })
     const runTool = createAiChatToolRunner({ ...backend, metricHistory: queryMetricHistory }, { tzOffsetMin })
-    const config = {
-      provider: cfg.provider as AiProvider,
-      model: cfg.model,
-      baseUrl: cfg.baseUrl || undefined,
-      apiKey: vault.getAiApiKey()
-    }
 
     // Lượt cũ của cùng cuộc trò chuyện còn chạy (gửi lại khi chưa xong) → dừng nó trước
     running.get(chatId)?.abort()
@@ -166,7 +160,7 @@ export function registerAiChatIpc(): void {
     const sender = event.sender
     const onGone = (): void => controller.abort()
     sender.once('destroyed', onGone)
-    const model = effectiveAiModel(config.provider, config.model)
+    const model = effectiveAiModel(config.provider, config.model) || 'Codex'
     const send = (message: AiChatAssistantMessageDto, done: boolean): void => {
       if (!sender.isDestroyed()) sender.send(IPC.AI_CHAT_EVENT, { chatId, message: { ...message, model }, done })
     }

@@ -40,13 +40,14 @@ export function SidePanel() {
     <div data-vrm-peek className="border-edge relative flex shrink-0 flex-col border-r select-none" style={{ width }}>
       <Sidebar fluid />
 
-      {/* Tay kéo đổi bề rộng — đè lên mép phải 6px, sáng lên khi hover/kéo */}
+      {/* Tay kéo đổi bề rộng — 6px ở mép phải, sáng lên khi hover/kéo. Chỉ lấn 1px vào trong: lấn hơn là
+          đè lên thanh cuộn mảnh của danh sách host (`.ui-side-scroll`), khó nắm */}
       <div
         role="separator"
         aria-orientation="vertical"
         title={t('workbench.resize')}
         onMouseDown={startDrag}
-        className={`hover:bg-accent/40 absolute inset-y-0 -right-[3px] z-10 w-1.5 cursor-col-resize ${
+        className={`hover:bg-accent/40 absolute inset-y-0 -right-[5px] z-10 w-1.5 cursor-col-resize ${
           dragging ? 'bg-accent/60' : ''
         }`}
       />

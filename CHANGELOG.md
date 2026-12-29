@@ -5,6 +5,31 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.22.0] — 2026-12-29
+
+### Added
+
+- **The daily report can list pieces of work instead of servers, ready to paste into a timesheet.** The app only sees which commands ran on which server. An AI assistant connected over MCP (Claude Code, Codex…) knows what they were for, so it can now add one line for each finished piece of work with the new `log_work` tool: what it was, whether it was fixed or only investigated, and the outcome.
+  - The short version is at the top of the report and is put together from these items without AI, for example `- Investigate and fix table locks on db-01.`
+  - You can add, edit and remove items, and change their status, in the report. The text follows. An item you removed is not added again by the assistant.
+  - When you tell the assistant that something is fixed, it updates the same item, even after today's report was created.
+  - **Report language** in the report settings sets the language of the summary, the work items and the short version (English, Vietnamese or Japanese), whatever language the app uses.
+  - On by default. To turn it off, untick **Let AI assistants (MCP) add work items** in the report settings. Items are encrypted in the vault, and the tool never touches a server. Reconnect MCP in the assistant to get the new tool, and again after changing either setting.
+  - A day without work items is still listed by server, as before.
+- **Codex CLI can power every AI feature, without an API key.** Choose **Codex CLI (signed-in account)** in AI settings to use the ChatGPT account you signed in with on the Codex panel for the AI assistant, error explanations, plugins, skills and the daily report.
+  - Questions go to OpenAI through that account and count toward its usage limits. Each step usually takes 10–15 seconds, slower than an API.
+  - Codex only writes text here: it cannot run commands, use tools or search the web. The assistant still uses the app's own tools, with the same approval prompts and password masking.
+  - AI settings show whether Codex is signed in, with a button to open the Codex panel. Leave the model empty to let the account choose, or load the list of models it can use.
+  - If Codex is missing, not signed in, out of quota or cannot use the chosen model, the message says which one and what to do.
+- **The daily report can be written by Codex while everything else uses another provider.** Choose it under **Written by** in the report settings.
+
+### Changed
+
+- **AI writes the daily report by piece of work.** The summary and the short version now have one line for each piece of work. If you pasted your own entries into **Writing style**, the short version still copies how they look. The summary can have up to 8 lines, up from 4.
+- **The daily report says why AI could not write it**, such as no key, not signed in or out of quota. Before, it used the automatic summary without a word.
+- **Looking up the server list or the infrastructure map over MCP no longer counts as work in the daily report.**
+- **More room for server names in the sidebar.** Servers are indented less, the group's colour line runs down the whole group, and the scrollbar is thinner. The star of a favourite is right after its name, and the handle that resizes the sidebar no longer covers the scrollbar.
+
 ## [0.21.0] — 2026-12-28
 
 ### Added

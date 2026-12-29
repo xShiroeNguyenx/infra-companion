@@ -1,12 +1,14 @@
 import {
   cleanDailySummary,
   DAILY_SUMMARY_MAX_LINES,
+  dailyWorkSummaryLine,
   type DailyActivity,
   type DailyActivityEntry,
   type DailyActivityKind,
   type DailyReportData,
   type DailyReportLang,
   type DailyReportStats,
+  type DailyWorkItem,
   type DailyWorkStep
 } from '@infra/shared'
 import { aggregateDailyActivities, dailyReportStats } from './aggregate'
@@ -15,6 +17,9 @@ import { addWork, orderWork, workPhrase } from './work'
 /**
  * Tóm tắt 3–4 dòng viết bằng luật (không cần AI): mỗi dòng là một đầu việc CỤ THỂ — máy nào, đã làm
  * gì (suy từ lệnh và công cụ đã mở, xem `work.ts`), hỏi AI câu gì, nhờ trợ lý MCP kiểm gì.
+ *
+ * Có đầu việc ghi sẵn (`DailyWorkItem`: trợ lý AI ghi qua MCP hoặc người dùng tự thêm) thì chúng đứng
+ * trước và thay cho các dòng theo máy: người đọc cần biết việc gì, xong chưa — không cần biết file nào.
  *
  * Văn bản sinh ra một lần lúc tạo báo cáo và lưu lại (người dùng sửa được), nên mẫu câu ở đây
  * chứ không ở i18n của renderer. Ngôn ngữ theo giao diện lúc tạo.
@@ -129,6 +134,11 @@ interface WorkUnit {
 }
 
 const MAX_PHRASES = 5
+/** Không có đầu việc ghi sẵn: tối đa ngần này dòng theo máy, dài hơn là thành danh sách máy. */
+const HOST_LINES = 4
+
+/** Tên trợ lý không kèm số phiên bản: "claude-code 2.1.0" → "claude-code". */
+const assistantName = (who: string): string => who.replace(/\s+v?\d[\w.+-]*$/i, '') || who
 
 function unitWeight(u: WorkUnit): number {
   return u.steps.length + u.questions.length * 2 + (u.failed > 0 ? 1 : 0) + (u.sessionOnly ? 0.5 : 0)
@@ -229,9 +239,9 @@ function unitSentence(u: WorkUnit, lang: DailyReportLang): string {
     }
     case 'mcp': {
       const what = body || (lang === 'ja' ? 'サーバー情報の確認' : lang === 'en' ? 'looked up server information' : 'xem thông tin máy')
-      if (lang === 'ja') return `${u.who ?? 'AI アシスタント'}（MCP）に${hosts ? ` ${hosts} を` : ''}確認させた: ${what}${end}`
-      if (lang === 'en') return `Had ${u.who ?? 'an AI assistant'} (MCP) check${hosts ? ` ${hosts}` : ''}: ${what}${end}`
-      return `Nhờ ${u.who ?? 'trợ lý AI'} (MCP) kiểm tra${hosts ? ` ${hosts}` : ''}: ${what}${end}`
+      if (lang === 'ja') return `${u.who ? assistantName(u.who) : 'AI アシスタント'}（MCP）に${hosts ? ` ${hosts} を` : ''}確認させた: ${what}${end}`
+      if (lang === 'en') return `Had ${u.who ? assistantName(u.who) : 'an AI assistant'} (MCP) check${hosts ? ` ${hosts}` : ''}: ${what}${end}`
+      return `Nhờ ${u.who ? assistantName(u.who) : 'trợ lý AI'} (MCP) kiểm tra${hosts ? ` ${hosts}` : ''}: ${what}${end}`
     }
     case 'bulk':
       if (lang === 'ja') return `${hosts} で一括実行: ${body}${end}`
@@ -285,33 +295,53 @@ function capitalize(s: string): string {
 export function summarizeDailyRules(
   activities: readonly DailyActivity[],
   _stats: DailyReportStats,
-  lang: DailyReportLang
+  lang: DailyReportLang,
+  works: readonly DailyWorkItem[] = []
 ): string[] {
   const units = dailyWorkUnits(activities)
+  if (works.length > 0) {
+    const covered = new Set(works.flatMap((w) => w.hostLabels))
+    const rest = units.filter((u) => u.hosts.length === 0 ? u.type !== 'mcp' : u.hosts.some((h) => !covered.has(h)))
+    const room = DAILY_SUMMARY_MAX_LINES - (rest.length > 0 ? 1 : 0)
+    const lines = works.slice(0, room).map(dailyWorkSummaryLine)
+    if (rest.length > 0) lines.push(alsoLine(rest, lang))
+    return cleanDailySummary(lines)
+  }
   if (units.length === 0) {
     return [lang === 'ja' ? 'ツールでの作業はありませんでした。' : lang === 'en' ? 'No work was done in the tool.' : 'Không có thao tác nào trên tool.']
   }
   const ranked = [...units].sort((a, b) => unitWeight(b) - unitWeight(a) || a.firstTs - b.firstTs)
-  const main = units.length <= DAILY_SUMMARY_MAX_LINES ? ranked : ranked.slice(0, DAILY_SUMMARY_MAX_LINES - 1)
-  const rest = units.length <= DAILY_SUMMARY_MAX_LINES ? [] : ranked.slice(DAILY_SUMMARY_MAX_LINES - 1)
+  const main = units.length <= HOST_LINES ? ranked : ranked.slice(0, HOST_LINES - 1)
+  const rest = units.length <= HOST_LINES ? [] : ranked.slice(HOST_LINES - 1)
   const lines = [...main].sort((a, b) => a.firstTs - b.firstTs).map((u) => unitSentence(u, lang))
-  if (rest.length > 0) {
-    const bits = [...rest].sort((a, b) => a.firstTs - b.firstTs).slice(0, 4).map((u) => shortSentence(u, lang))
-    const more = rest.length - bits.length
-    const tail = more > 0 ? (lang === 'ja' ? ` ほか ${more} 件` : lang === 'en' ? ` and ${more} more` : ` và ${more} việc khác`) : ''
-    const sep = lang === 'ja' ? '、' : '; '
-    lines.push(lang === 'ja' ? `その他: ${bits.join(sep)}${tail}。` : lang === 'en' ? `Also: ${bits.join(sep)}${tail}.` : `Ngoài ra: ${bits.join(sep)}${tail}.`)
-  }
+  if (rest.length > 0) lines.push(alsoLine(rest, lang))
   return cleanDailySummary(lines)
+}
+
+/** Dòng "Ngoài ra": vài đầu việc nhỏ còn lại, theo thứ tự làm. */
+function alsoLine(rest: readonly WorkUnit[], lang: DailyReportLang): string {
+  const bits = [...rest].sort((a, b) => a.firstTs - b.firstTs).slice(0, 4).map((u) => shortSentence(u, lang))
+  const more = rest.length - bits.length
+  const tail = more > 0 ? (lang === 'ja' ? ` ほか ${more} 件` : lang === 'en' ? ` and ${more} more` : ` và ${more} việc khác`) : ''
+  const sep = lang === 'ja' ? '、' : '; '
+  return lang === 'ja' ? `その他: ${bits.join(sep)}${tail}。` : lang === 'en' ? `Also: ${bits.join(sep)}${tail}.` : `Ngoài ra: ${bits.join(sep)}${tail}.`
 }
 
 /** Dựng phần dữ liệu của một báo cáo từ các lần làm việc thô (tóm tắt bằng luật). */
 export function buildDailyReportData(
   entries: readonly DailyActivityEntry[],
   window: { start: number; end: number },
-  lang: DailyReportLang
+  lang: DailyReportLang,
+  works: readonly DailyWorkItem[] = []
 ): DailyReportData {
   const activities = aggregateDailyActivities(entries, window)
   const stats = dailyReportStats(activities)
-  return { summary: summarizeDailyRules(activities, stats, lang), activities, stats, summarySource: 'rules', lang }
+  return {
+    summary: summarizeDailyRules(activities, stats, lang, works),
+    ...(works.length > 0 ? { works: [...works] } : {}),
+    activities,
+    stats,
+    summarySource: 'rules',
+    lang
+  }
 }

@@ -853,7 +853,8 @@ export interface BulkRunEvent {
 // AI assistant
 // ---------------------------------------------------------------------------
 
-export type AiProviderDto = 'claude' | 'openai' | 'gemini' | 'ollama'
+/** `codex` = Codex CLI đang đăng nhập trong app (gói ChatGPT) — không có khoá API. */
+export type AiProviderDto = 'claude' | 'openai' | 'gemini' | 'ollama' | 'codex'
 export type AiModeDto = 'generate' | 'explain' | 'explain-error'
 
 export interface AiConfigDto {
@@ -3524,6 +3525,8 @@ export interface InfraApi {
     shorten(dateKey: string): Promise<import('./dailyReport').DailyReportDto>
     /** Lưu bản rút gọn người dùng sửa; null = xoá. */
     updateShort(dateKey: string, text: string | null): Promise<import('./dailyReport').DailyReportDto>
+    /** Thêm / sửa / xoá một đầu việc của báo cáo. Lỗi: DAILY_WORK_EMPTY / DAILY_WORK_FULL / DAILY_REPORT_NOT_FOUND. */
+    saveWork(dateKey: string, edit: import('./dailyWork').DailyWorkEdit): Promise<import('./dailyReport').DailyReportDto>
     onState(cb: (state: import('./dailyReport').DailyReportStateDto) => void): () => void
     /** Danh sách đổi (tạo / sửa / xoá) — kèm dateKey của báo cáo vừa đổi. */
     onChanged(cb: (dateKey: string) => void): () => void
