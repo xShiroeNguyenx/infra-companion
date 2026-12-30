@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnScanDto, ScanConn } from '@infra/shared'
+import type { ConnScanDto, ScanConn, ScanListen } from '@infra/shared'
 import {
   FLAP_WINDOW_MS,
   LOST_FORGET_MS,
@@ -320,5 +320,63 @@ describe('updateConnHistory — chỉ báo "mất" khi đầu kia có địa ch�
   it('SYN-SENT kéo dài tới IP internet vẫn báo (đầu kia không trả lời là lỗi thật)', () => {
     const syn = conn('203.0.113.10', 443, 3, 'syn-sent')
     expect(runWith([scan([syn]), scan([syn])], KNOWN).events.map((e) => e.kind)).toEqual(['syn'])
+  })
+})
+
+describe('updateConnHistory — máy tự gọi service của chính nó', () => {
+  /** Reverse proxy gọi lại vhost trên chính máy này: IP trong `ips` của scan. */
+  const SELF = conn('10.20.30.41', 443, 3, 'estab', 'httpd')
+  const LOOP = conn('::1', 8080, 1, 'estab', 'httpd')
+  const listen = (port: number, loopbackOnly = false): ScanListen => ({ port, loopbackOnly, process: null })
+  const own = (conns: ScanConn[], listens: ScanListen[], truncated = false): ConnScanDto => ({ ...scan(conns, truncated), listens })
+  const kinds = (r: ReturnType<typeof run>): string[] => r.events.map((e) => e.kind)
+
+  it('kết nối ngắn nên nhiều lần quét liền không thấy, nhưng cổng vẫn đang nghe → không phải mất', () => {
+    const web = [listen(443), listen(8080)]
+    const r = run([
+      ...Array.from({ length: 6 }, () => own([SELF, LOOP], web)),
+      ...Array.from({ length: 5 }, () => own([], web)),
+      own([SELF, LOOP], web)
+    ])
+    expect(r.events).toEqual([])
+    expect(lostFromHistory(r.history)).toEqual([])
+  })
+
+  it('cổng đóng thật → vẫn báo mất; service nghe lại → báo nối lại dù lúc quét chưa có kết nối nào', () => {
+    const up = own([SELF], [listen(443)])
+    const down = own([], [])
+    const r = run([up, up, up, down, down, down])
+    expect(kinds(r)).toEqual(['lost'])
+    expect(r.events[0]).toMatchObject({ peerIp: '10.20.30.41', port: 443, count: 3 })
+
+    const back = run([own([], [listen(443)]), own([], [listen(443)]), up], r.history, r.t)
+    expect(kinds(back)).toEqual(['recovered'])
+    expect(lostFromHistory(back.history)).toEqual([])
+  })
+
+  it('đang vắng do kết nối ngắn rồi cổng mới đóng → báo mất ngay ở lần quét đó', () => {
+    const up = own([SELF], [listen(443)])
+    const idle = own([], [listen(443)])
+    expect(run([up, up, up, idle, idle, own([], [])]).events.map((e) => [e.kind, e.at])).toEqual([['lost', 6 * MIN]])
+  })
+
+  it('output bị cắt thì dòng LISTEN có thể nằm ở phần bị cắt: không kết luận là cổng đã đóng', () => {
+    const up = own([SELF], [listen(443)])
+    const idle = own([], [listen(443)])
+    expect(run([up, up, up, idle, idle, own([], [], true), idle]).events).toEqual([])
+  })
+
+  it('cổng chỉ nghe trên loopback không phục vụ được IP thật của máy → vẫn là mất', () => {
+    const up = own([SELF], [listen(443)])
+    const lo = own([], [listen(443, true)])
+    expect(kinds(run([up, up, up, lo, lo]))).toEqual(['lost'])
+    const loopUp = own([LOOP], [listen(8080, true)])
+    const loopIdle = own([], [listen(8080, true)])
+    expect(run([loopUp, loopUp, loopUp, loopIdle, loopIdle]).events).toEqual([])
+  })
+
+  it('máy này cũng nghe cổng 3306 không cứu được kết nối đã mất tới DB ở máy KHÁC', () => {
+    const local = [listen(3306)]
+    expect(kinds(run([own([DB], local), own([DB], local), own([DB], local), own([], local), own([], local)]))).toEqual(['lost'])
   })
 })

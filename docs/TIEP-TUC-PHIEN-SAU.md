@@ -34,7 +34,7 @@
 
 ---
 
-> ## 📦 TRẠNG THÁI RELEASE (cập nhật 2026-12-29)
+> ## 📦 TRẠNG THÁI RELEASE (cập nhật 2026-12-30)
 >
 > ⚠️ Bảng này **không có dòng cho v0.5.2 → v0.6.1** (đã phát hành cả; xem CHANGELOG), và các dòng từ
 > v0.4.6 trở xuống chưa được cập nhật từ 2026-09-18. Đừng tin bảng này về version nào đã ra: chạy
@@ -42,7 +42,8 @@
 >
 > | Version | Tình trạng |
 > |---|---|
-> | **v0.22.0** | 🟡 **Đã bump cả hai `package.json` + CHANGELOG, chưa commit/tag** (kiểm lại bằng git trước khi tin dòng này). Ba phần: (1) Báo cáo hằng ngày viết theo **đầu việc**: công cụ MCP `log_work`, ghi vào `activity_log` kind `work-note` (không thêm migration), câu chữ ở `packages/shared/src/dailyWork.ts`, gộp / quyết định ở `packages/core/src/dailyReport/workNote.ts`; (2) **Codex CLI làm nhà cung cấp AI**: `aiRuntimeConfig()` ở `apps/desktop/src/main/ipc/aiRuntime.ts` là chỗ duy nhất dựng cấu hình AI, phiên chỉ-viết-chữ ở `packages/core/src/codex/textTurn.ts`, giao thức chat ở `packages/core/src/ai/chat/codex.ts`; (3) cột host bớt thụt lề. Phần 1 mới xem bằng harness với dữ liệu mẫu: **CHƯA chạy trong app thật, chưa gọi `log_work` qua MCP client thật**. |
+> | **v0.22.1** | 🟡 **Đã bump cả hai `package.json` + CHANGELOG, chưa commit/tag** (kiểm lại bằng git trước khi tin dòng này). Sơ đồ hạ tầng: máy tự gọi service của chính nó chỉ bị báo "mất kết nối" khi cổng đó không còn ai nghe (`ownPortState` ở `connHistory.ts`). **CHƯA chạy trong app thật.** |
+> | **v0.22.0** | ✅ **ĐÃ phát hành** (tag `v0.22.0` = `e14a779`). Ba phần: (1) Báo cáo hằng ngày viết theo **đầu việc**: công cụ MCP `log_work`, ghi vào `activity_log` kind `work-note` (không thêm migration), câu chữ ở `packages/shared/src/dailyWork.ts`, gộp / quyết định ở `packages/core/src/dailyReport/workNote.ts`; (2) **Codex CLI làm nhà cung cấp AI**: `aiRuntimeConfig()` ở `apps/desktop/src/main/ipc/aiRuntime.ts` là chỗ duy nhất dựng cấu hình AI, phiên chỉ-viết-chữ ở `packages/core/src/codex/textTurn.ts`, giao thức chat ở `packages/core/src/ai/chat/codex.ts`; (3) cột host bớt thụt lề. Phần 1 mới xem bằng harness với dữ liệu mẫu: **CHƯA chạy trong app thật, chưa gọi `log_work` qua MCP client thật**. |
 > | **v0.21.0** | ✅ **ĐÃ phát hành** (tag `v0.21.0` = `a6cb035`, 2026-12-28). Kiểm tra định kỳ cho plugin ([plugin-checks.md](plugin-checks.md)): vault v31, tab "Kiểm tra của plugin" trong Lịch chạy tự động, nút "Đặt lịch kiểm" trên thẻ plugin, SDK 2.2.0, plugin mẫu `disk-check`. Đã chạy app thật với máy chủ SSH và MySQL giả; **CHƯA thử với server thật, chưa plugin thật nào khai phép kiểm**. Việc kế: thêm vào MySQL Inspector, dùng một tuần, đếm báo nhầm. |
 > | **v0.20.1** | ✅ **Đã phát hành** (`7a95f6e`, 2026-12-28). Sơ đồ hạ tầng: SYN-SENT / CLOSE-WAIT báo một lần mỗi đợt, đợt chỉ hết sau 1 giờ yên (`trackProblem` ở `connHistory.ts`). README viết lại phần mở đầu. **CHƯA chạy trong app thật.** |
 > | **v0.20.0** | ✅ **ĐÃ phát hành** (tag `v0.20.0` = `dd4dc6e`). Plugin đọc MySQL qua tunnel hoặc host SSH: quyền `db.query`, script `.sql`, mật khẩu trong vault ([PLUGIN-V2.md](PLUGIN-V2.md)). User xác nhận đã test. |

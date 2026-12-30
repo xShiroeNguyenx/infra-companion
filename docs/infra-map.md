@@ -81,6 +81,13 @@ lần quét THÀNH CÔNG:
   hiện tại). Kết nối chập chờn (cron, job theo giờ) không bao giờ bị báo mất. Trước đây tỉ lệ tính
   trên cả đời mục: một đợt báo giả dài kéo tỉ lệ xuống và giữ nó ở đó nhiều ngày.
 - **Mất** = kết nối ổn định vắng mặt 2 lần quét liền. Lần quét bị cắt output không tính là vắng.
+- **Máy tự gọi service của chính nó** (đầu kia là loopback hoặc IP trong `ips` của lần quét; ví dụ reverse
+  proxy gọi lại vhost cùng máy, httpd → Tomcat `::1:8080`): chỉ là mất khi cổng đó **không còn ai nghe**
+  (`ownPortState`, từ v0.22.1). Trước đó kết nối ngắn trượt 2 lần quét là báo "mất" rồi "nối lại" giả vài
+  lần mỗi ngày; TIME-WAIT chiều ra không cứu được vì khi phía server đóng trước, TIME-WAIT nằm ở đầu cổng
+  service. Cổng nghe lại thì báo "nối lại" ngay, không đợi quét trúng một kết nối. Output bị cắt mà không
+  thấy dòng LISTEN thì không kết luận. Đánh đổi: tiến trình bên gọi ngừng dùng service mà service vẫn nghe
+  thì không còn được báo.
 - **Chỉ địa chỉ cố định mới bị báo mất**: IP nội bộ, loopback, hoặc IP của một host trong vault (kể
   cả IP public; main gom từ IP host tự khai khi quét, inventory và hostname là IP). Dịch vụ internet
   (Google, CDN, API bên thứ ba) trả IP xoay vòng theo DNS: client đổi sang IP mới mỗi vài phút nên

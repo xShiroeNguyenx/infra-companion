@@ -5,6 +5,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.22.1] — 2026-12-30
+
+### Fixed
+
+- **No more false "lost connection" alerts when a server calls itself.** A web server that forwards requests to another site on the same machine, or to an app on `localhost`, opens many connections that last a fraction of a second. The infrastructure map scans every two minutes, so it could miss them twice in a row and report the connection as lost, then as back a few minutes later. The map now checks whether that port is still open on the server, and only reports a loss when it is closed. When the port opens again you are told right away, without waiting for a scan that catches a connection. Connections to other machines are reported as before.
+
 ## [0.22.0] — 2026-12-29
 
 ### Added

@@ -21,7 +21,11 @@ import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isLoopbackIp, isPrivateIp } fro
  *  - chỉ theo dõi "mất" khi đầu kia có địa chỉ CỐ ĐỊNH: IP nội bộ, loopback, hoặc IP của một host
  *    người dùng đã thêm (`knownIps`). Dịch vụ internet (Google, CDN, API bên thứ ba) trả IP xoay vòng
  *    theo DNS: client chuyển sang IP mới mỗi vài phút, IP cũ "vắng" dù dịch vụ vẫn sống — báo theo
- *    từng IP là báo giả hàng loạt. Kết nối đó vẫn được nhớ (sơ đồ vẫn vẽ, SYN-SENT / CLOSE-WAIT vẫn báo).
+ *    từng IP là báo giả hàng loạt. Kết nối đó vẫn được nhớ (sơ đồ vẫn vẽ, SYN-SENT / CLOSE-WAIT vẫn báo);
+ *  - máy tự gọi service của CHÍNH NÓ (reverse proxy gọi lại vhost cùng máy, httpd → Tomcat ::1:8080) thì
+ *    không phải đoán: cùng lần quét đã cho biết cổng đó còn ai nghe không. Còn nghe = không mất, dù vắng
+ *    bao nhiêu lần. TIME-WAIT chiều ra không cứu được ca này: khi phía server đóng trước, TIME-WAIT nằm
+ *    ở đầu `:443`, không phải đầu client.
  *
  * Cũng ghi SYN-SENT kéo dài (bên kia không trả lời — tường lửa, máy chết, service chết) và CLOSE-WAIT
  * dồn (app không đóng socket — rò kết nối) khi chúng kéo dài 2 lần quét, mỗi đợt báo MỘT lần. Một đợt chỉ
@@ -154,6 +158,22 @@ export function watchesLoss(ip: string, knownIps?: ReadonlySet<string>): boolean
 }
 
 /**
+ * Đầu kia là chính máy này thì cổng đó đang thế nào? null = đầu kia là máy khác (lần quét này không biết).
+ * `unknown` = output bị cắt, dòng LISTEN có thể nằm ở phần bị cắt nên không được kết luận là đã đóng.
+ */
+export function ownPortState(
+  peerIp: string,
+  port: number,
+  scan: Pick<ConnScanDto, 'ips' | 'listens' | 'truncated'>
+): 'open' | 'closed' | 'unknown' | null {
+  const loopback = isLoopbackIp(peerIp)
+  if (!loopback && !scan.ips.includes(peerIp)) return null
+  // Chỉ nghe trên loopback thì không phục vụ được IP thật của máy
+  if (scan.listens.some((l) => l.port === port && (loopback || !l.loopbackOnly))) return 'open'
+  return scan.truncated ? 'unknown' : 'closed'
+}
+
+/**
  * Cập nhật lịch sử bằng một lần quét THÀNH CÔNG. Trả lịch sử mới (không sửa bản cũ) và các sự kiện
  * cần báo: kết nối mất / nối lại, SYN-SENT kéo dài, CLOSE-WAIT dồn.
  */
@@ -270,7 +290,18 @@ export function updateConnHistory(
   }
 
   for (const e of Object.values(history)) {
-    if (e.dir !== 'out' || e.lostAt !== null || e.miss < LOST_MISSES || e.lastSeen === null) continue
+    if (e.dir !== 'out') continue
+    const own = ownPortState(e.peerIp, e.port, scan)
+    if (own === 'open') {
+      // Service của chính máy này nghe lại: hết mất, không đợi tới lúc quét trúng một kết nối ngắn
+      if (e.lostAt !== null) {
+        if (!e.quiet) event('recovered', e, e.lastCount)
+        e.lostAt = null
+        e.quiet = false
+      }
+      continue
+    }
+    if (own === 'unknown' || e.lostAt !== null || e.miss < LOST_MISSES || e.lastSeen === null) continue
     if (!watchesLoss(e.peerIp, opts.knownIps) || !isStable(e)) continue
     e.lostAt = now
     e.lostLog = e.lostLog.filter((t) => now - t < FLAP_WINDOW_MS)
