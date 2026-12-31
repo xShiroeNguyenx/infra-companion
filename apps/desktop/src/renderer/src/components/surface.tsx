@@ -37,17 +37,19 @@ export function Surface({
   tone,
   className = '',
   style,
+  title,
   children,
   as: Tag = 'div'
 }: {
   readonly tone?: Tone
   readonly className?: string
   readonly style?: CSSProperties
+  readonly title?: string
   readonly children: ReactNode
   readonly as?: 'div' | 'section' | 'article' | 'aside' | 'li'
 }) {
   return (
-    <Tag className={`ui-card ${className}`} style={toneStyle(tone, style)}>
+    <Tag className={`ui-card ${className}`} style={toneStyle(tone, style)} title={title}>
       {children}
     </Tag>
   )

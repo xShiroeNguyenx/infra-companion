@@ -22,7 +22,8 @@ export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
  * - openid + email: hiện "đã kết nối tài khoản nào" trên UI.
  * Tuyệt đối không thêm scope rộng hơn (drive/drive.readonly là Restricted → CASA assessment).
  */
-export const GOOGLE_DRIVE_SCOPES = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/drive.file']
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+export const GOOGLE_DRIVE_SCOPES = ['openid', 'https://www.googleapis.com/auth/userinfo.email', DRIVE_FILE_SCOPE]
 
 function base64url(buf: Buffer): string {
   return buf.toString('base64').replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
@@ -90,6 +91,16 @@ export interface GoogleTokens {
 }
 
 export type TokenParse = { ok: true; tokens: GoogleTokens } | { ok: false; error: string }
+
+/**
+ * User có cấp quyền Drive không. Màn hình đồng ý của Google cho bỏ tick từng quyền mà đăng nhập VẪN
+ * thành công, nên phải tự xem `scope` được cấp: không thì lỗi 403 chỉ lộ ra ở lần đồng bộ sau.
+ * Phản hồi không có `scope` nghĩa là được cấp đúng những gì đã xin (RFC 6749 §5.1).
+ */
+export function driveScopeGranted(json: unknown): boolean {
+  const scope = (json as { scope?: unknown } | null)?.scope
+  return typeof scope !== 'string' || scope.split(/\s+/).includes(DRIVE_FILE_SCOPE)
+}
 
 /** Phân tích phản hồi của endpoint token (cả đường đổi code lẫn đường refresh). */
 export function parseTokenResponse(json: unknown, now = Date.now()): TokenParse {

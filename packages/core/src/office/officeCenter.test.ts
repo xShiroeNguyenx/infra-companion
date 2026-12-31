@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  OFFICE_ISLANDS_PER_ROW,
   officeAgents,
   officeDeskMatches,
   officeFeed,
   officeIslandBlocks,
-  officeIslandLayout,
+  officeIslandStrip,
   officeJobProgress,
   officeRecentAgents,
   officeResources,
   OFFICE_AGENT_RECENT_MS,
+  OFFICE_ROOM_SEATS,
+  officeRoomLayout,
   type AppEventDto,
   type HostDto,
   type JobRunDto,
@@ -57,50 +58,63 @@ describe('officeIslandBlocks', () => {
   })
 })
 
-describe('officeIslandLayout', () => {
-  it('không có nhóm nào thì chỉ còn tâm', () => {
-    const layout = officeIslandLayout(0)
-    expect(layout.spots).toEqual([])
-    expect(layout.hub.x).toBe(layout.width / 2)
+describe('officeIslandStrip (dải ngang ở Dashboard)', () => {
+  it('tới 5 nhóm vẫn một hàng', () => {
+    for (const n of [1, 3, 5]) {
+      const strip = officeIslandStrip(n)
+      expect(new Set(strip.spots.map((s) => s.y)).size).toBe(1)
+    }
+    expect(officeIslandStrip(0).spots).toEqual([])
   })
 
-  it('5 nhóm chia 3 trên, 2 dưới, tâm nằm giữa hai hàng', () => {
-    const layout = officeIslandLayout(5)
-    const above = layout.spots.filter((s) => s.y < layout.hub.y)
-    const below = layout.spots.filter((s) => s.y > layout.hub.y)
-    expect(above).toHaveLength(3)
-    expect(below).toHaveLength(2)
+  it('đảo và nhãn (rộng 156, cao 80 trên tâm) không chồng nhau, không lọt khỏi khung, không đè máy này', () => {
+    for (const n of [1, 2, 5, 6, 7, 11, 23]) {
+      const strip = officeIslandStrip(n)
+      expect(strip.spots).toHaveLength(n)
+      strip.spots.forEach((s, i) => {
+        expect(s.x - 78).toBeGreaterThanOrEqual(strip.laneX)
+        expect(s.x + 78).toBeLessThanOrEqual(strip.width)
+        expect(s.y - 80).toBeGreaterThanOrEqual(0)
+        expect(s.lane).toBeGreaterThan(s.y + 43)
+        expect(s.lane).toBeLessThan(strip.height)
+        const next = strip.spots[i + 1]
+        if (next?.y === s.y) {
+          expect(next.x - s.x).toBeGreaterThanOrEqual(156)
+          expect(next.lane).toBeGreaterThan(s.lane)
+        } else if (next) expect(next.y - 80).toBeGreaterThan(s.lane)
+      })
+    }
   })
+})
 
-  it('không hàng nào quá giới hạn, và mọi đảo nằm trong khung', () => {
-    for (const n of [1, 2, 7, 11, 23, 40]) {
-      const layout = officeIslandLayout(n)
-      expect(layout.spots).toHaveLength(n)
-      const rows = new Map<number, number>()
-      for (const s of layout.spots) {
-        rows.set(s.y, (rows.get(s.y) ?? 0) + 1)
-        expect(s.x).toBeGreaterThan(0)
-        expect(s.x).toBeLessThan(layout.width)
-        expect(s.y).toBeGreaterThan(0)
-        expect(s.y).toBeLessThan(layout.height)
-        expect(s.y).not.toBe(layout.hub.y)
-      }
-      for (const inRow of rows.values()) expect(inRow).toBeLessThanOrEqual(OFFICE_ISLANDS_PER_ROW)
+describe('officeRoomLayout (phòng ở tab đầy đủ)', () => {
+  const cases = [[1], [5], [2, 3], [5, 5, 5], [5, 5, 5, 4, 2, 3, 4, 3, 5, 4, 5, 2, 5], Array.from({ length: 40 }, (_, i) => (i % 5) + 1)]
+
+  it('đủ dãy bàn, đúng thứ tự, nằm trong phòng và không chồng nhau', () => {
+    for (const seats of cases) {
+      const room = officeRoomLayout(seats)
+      expect(room.desks).toHaveLength(seats.length)
+      room.desks.forEach((d, i) => {
+        expect(d.x).toBeGreaterThanOrEqual(20)
+        expect(d.x + d.width).toBeLessThanOrEqual(room.width - 20)
+        expect(d.y - 60).toBeGreaterThan(room.wallHeight)
+        expect(d.y + 98).toBeLessThan(room.height)
+        expect(d.width).toBeGreaterThanOrEqual(seats[i]! * room.slot)
+        const next = room.desks[i + 1]
+        if (next && next.y === d.y) expect(next.x - (d.x + d.width)).toBeGreaterThanOrEqual(26)
+        // Hàng dưới chừa đủ chỗ cho ghế hàng trên (98) và bảng tên của nó (60)
+        else if (next) expect(next.y - d.y).toBeGreaterThanOrEqual(158)
+      })
     }
   })
 
-  it('các đảo cùng hàng không trùng chỗ', () => {
-    const layout = officeIslandLayout(10)
-    const keys = new Set(layout.spots.map((s) => `${s.x}|${s.y}`))
-    expect(keys.size).toBe(10)
+  it('ít nhóm thì phòng hẹp lại, nhiều nhóm thì rộng ra', () => {
+    expect(officeRoomLayout([3]).width).toBeLessThan(officeRoomLayout(cases[4]!).width)
+    expect(officeRoomLayout([]).desks).toEqual([])
   })
 
-  it('thêm một nhóm ở cuối không đảo thứ tự các nhóm trước trong cùng hàng', () => {
-    const a = officeIslandLayout(4)
-    // 4 nhóm: 2 trên 2 dưới; nhóm 0 luôn ở hàng trên cùng, bên trái nhất
-    expect(a.spots[0]!.y).toBeLessThan(a.hub.y)
-    expect(a.spots[0]!.x).toBeLessThan(a.spots[1]!.x)
-    expect(a.spots[3]!.y).toBeGreaterThan(a.hub.y)
+  it('số máy vượt trần không làm bàn dài thêm', () => {
+    expect(officeRoomLayout([30]).desks[0]!.width).toBe(officeRoomLayout([OFFICE_ROOM_SEATS]).desks[0]!.width)
   })
 })
 

@@ -9,14 +9,17 @@ import {
   filterEvents,
   groupEventsByDay,
   groupSimilarEvents,
+  lossOutcomes,
   niceAxis,
+  summarizeLoss,
   tally,
   type AppEventDto,
   type AppEventSource,
   type EventGroup,
   type EventTone,
   type GroupDto,
-  type HostDto
+  type HostDto,
+  type LossOutcome
 } from '@infra/shared'
 import { useDataStore } from '../stores/data'
 import { MAX_EVENTS, useEventsStore } from '../stores/events'
@@ -55,6 +58,8 @@ const SOURCE_KEY: Record<AppEventSource, I18nKey> = {
   app: 'events.src.app',
   remote: 'events.src.remote'
 }
+
+const LOSS_TEXT: Record<LossOutcome['state'], string> = { open: 'text-warning font-medium', recovered: 'text-success', unknown: 'text-subtle' }
 
 const TONE_BAR: Record<EventTone, string> = {
   critical: 'bg-danger',
@@ -269,6 +274,7 @@ function NotificationCenter({ embedded }: { embedded: boolean }) {
   const [tones, setTones] = useState<ReadonlySet<EventTone> | null>(null)
   const [text, setText] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [openOnly, setOpenOnly] = useState(false)
   const [grouped, setGrouped] = useState(true)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const [markerOpen, setMarkerOpen] = useState(false)
@@ -314,14 +320,16 @@ function NotificationCenter({ embedded }: { embedded: boolean }) {
 
   /** Sự kiện trong khoảng thời gian + phạm vi host: nền của biểu đồ và bảng xếp hạng host. */
   const scoped = useMemo(() => filterEvents(events.filter((ev) => ev.ts >= since), { hostIds: scopeIds }), [events, since, scopeIds])
+  /** Tính trên MỌI sự kiện đã tải, trước khi lọc: bộ lọc bỏ mất lần nối lại thì cảnh báo nào cũng thành chưa khôi phục. */
+  const outcomes = useMemo(() => lossOutcomes(events, Date.now()), [events])
   const listed = useMemo(
     () =>
       filterEvents(
-        scoped,
+        openOnly ? scoped.filter((ev) => outcomes.get(ev.id)?.state === 'open') : scoped,
         { sources: source === 'all' ? null : new Set([source]), tones, text, unreadOnly },
         (id) => hostLabel.get(id)
       ),
-    [scoped, source, tones, text, unreadOnly, hostLabel]
+    [scoped, outcomes, openOnly, source, tones, text, unreadOnly, hostLabel]
   )
   const days = useMemo(() => groupEventsByDay(listed), [listed])
   const chart = useMemo(() => {
@@ -330,12 +338,17 @@ function NotificationCenter({ embedded }: { embedded: boolean }) {
     return { rows, axis }
   }, [scoped, range])
   const topHosts = useMemo(() => tally(scoped, (ev) => (ev.kind === 'alert' ? ev.hostId : null)).slice(0, TOP_HOSTS), [scoped])
-  const filtersActive = source !== 'all' || tones !== null || text.trim() !== '' || unreadOnly
+  const filtersActive = source !== 'all' || tones !== null || text.trim() !== '' || unreadOnly || openOnly
 
   const todayKey = dayKey(Date.now())
   const yesterdayKey = dayKey(Date.now() - DAY_MS)
   const fmtTime = (ts: number): string => new Date(ts).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
   const fmtDate = (ts: number): string => new Date(ts).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })
+  /** Ghi kèm ngày khi khôi phục khác ngày với cảnh báo. */
+  const lossText = (outcome: LossOutcome, alertTs: number): string =>
+    outcome.state === 'recovered'
+      ? t('events.loss.recovered', { time: dayKey(outcome.at) === dayKey(alertTs) ? fmtTime(outcome.at) : `${fmtTime(outcome.at)} · ${fmtDate(outcome.at)}` })
+      : t(`events.loss.${outcome.state}`)
   const dayTitle = (day: string, sample: number): string => {
     const name =
       day === todayKey
@@ -361,6 +374,7 @@ function NotificationCenter({ embedded }: { embedded: boolean }) {
     setTones(null)
     setText('')
     setUnreadOnly(false)
+    setOpenOnly(false)
   }
   const submitMarker = async (): Promise<void> => {
     const title = markerTitle.trim()
@@ -618,6 +632,12 @@ function NotificationCenter({ embedded }: { embedded: boolean }) {
           {t('events.unreadOnly')}
           <Switch checked={unreadOnly} onChange={setUnreadOnly} label={t('events.unreadOnly')} />
         </label>
+        {INFRA_MAP_VISIBLE && (
+          <label className="text-content inline-flex items-center gap-2 text-sm" title={t('events.openOnlyHint')}>
+            {t('events.loss.open')}
+            <Switch checked={openOnly} onChange={setOpenOnly} label={t('events.loss.open')} />
+          </label>
+        )}
         <span className="bg-edge h-5 w-px" />
         <label className="text-content inline-flex items-center gap-2 text-sm" title={t('events.groupSimilarHint')}>
           {t('events.groupSimilar')}
@@ -677,6 +697,8 @@ function NotificationCenter({ embedded }: { embedded: boolean }) {
                         <GroupRow
                           key={key}
                           group={group}
+                          outcomes={outcomes}
+                          lossText={lossText}
                           open={expanded.has(key)}
                           onToggle={() => toggleExpanded(key)}
                           labelOf={labelOf}
@@ -831,6 +853,8 @@ function TonePill({ tone }: { tone: EventTone }) {
 
 function GroupRow({
   group,
+  outcomes,
+  lossText,
   open,
   onToggle,
   labelOf,
@@ -840,6 +864,8 @@ function GroupRow({
   onOnlyHost
 }: {
   group: EventGroup<AppEventDto>
+  outcomes: ReadonlyMap<number, LossOutcome>
+  lossText: (outcome: LossOutcome, alertTs: number) => string
   open: boolean
   onToggle: () => void
   labelOf: (hostId: string) => string
@@ -854,6 +880,7 @@ function GroupRow({
   const title = eventDisplayTitle(ev.title)
   const isUnread = group.unread > 0
   const single = group.items.length === 1
+  const loss = summarizeLoss(group.items, outcomes)
   /** Lần mới nhất của từng host — cho hàng chip "host · giờ" khi mở nhóm. */
   const perHost = group.hostIds.map((id) => ({ id, ts: group.items.find((x) => x.hostId === id)!.ts }))
   const hostCell =
@@ -875,6 +902,11 @@ function GroupRow({
         <button type="button" onClick={onToggle} className="flex min-w-0 cursor-pointer items-center gap-2 text-left" title={ev.title}>
           <span className={`truncate text-sm ${isUnread ? 'text-content font-semibold' : 'text-muted'}`}>{title}</span>
           {!single && <span className="border-edge-strong text-subtle shrink-0 rounded border px-1 text-[10px] tabular-nums">{t('events.times', { n: group.items.length })}</span>}
+          {loss && (
+            <span className={`shrink-0 text-[11px] whitespace-nowrap ${LOSS_TEXT[loss.state]}`} title={loss.state === 'unknown' ? t('events.loss.unknownHint') : undefined}>
+              {loss.open > 0 && !single ? t('events.loss.openCount', { n: loss.open }) : lossText(loss, ev.ts)}
+            </span>
+          )}
         </button>
         <span className="border-edge-strong bg-input text-muted justify-self-start truncate rounded border px-1.5 py-0.5 font-mono text-[11px]" title={group.hostIds.map(labelOf).join(', ')}>
           {hostCell}
@@ -949,7 +981,8 @@ function GroupRow({
 
       {open && (
         <div className="pr-3 pb-3 pl-9">
-          {ev.detail && <p className="text-muted mb-2 text-xs leading-relaxed">{ev.detail}</p>}
+          {/* Nhóm khôi phục: chi tiết (mất từ lúc nào) khác nhau từng lần nên nằm ở từng dòng bên dưới */}
+          {ev.detail && (single || ev.kind !== 'recover') && <p className="text-muted mb-2 text-xs leading-relaxed">{ev.detail}</p>}
           {perHost.length > 1 && (
             <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1">
               <Icon d={ICONS.corner} className="text-subtle" />
@@ -972,13 +1005,16 @@ function GroupRow({
               <ul className="divide-edge/60 divide-y">
                 {group.items.slice(0, MAX_OCCURRENCES).map((item) => {
                   const itemUnread = item.kind !== 'marker' && item.ackedAt === null
+                  const outcome = outcomes.get(item.id)
                   return (
                     <li key={item.id} className="group/occ flex items-center gap-3 px-2 py-1 text-[11px]">
                       <span className="text-subtle w-10 shrink-0 tabular-nums">{fmtTime(item.ts)}</span>
                       <span className="text-muted w-24 shrink-0 truncate font-mono">{item.hostId ? labelOf(item.hostId) : '—'}</span>
-                      <span className={`min-w-0 flex-1 truncate ${itemUnread ? 'text-content' : 'text-subtle'}`} title={item.title}>
+                      <span className={`min-w-0 flex-1 truncate ${itemUnread ? 'text-content' : 'text-subtle'}`} title={item.detail ? `${item.title}\n${item.detail}` : item.title}>
                         {eventDisplayTitle(item.title)}
+                        {item.kind === 'recover' && item.detail && <span className="text-subtle"> · {item.detail}</span>}
                       </span>
+                      {outcome && <span className={`shrink-0 whitespace-nowrap ${LOSS_TEXT[outcome.state]}`}>{lossText(outcome, item.ts)}</span>}
                       {itemUnread && (
                         <button type="button" onClick={() => onAck([item])} className="text-subtle hover:text-success cursor-pointer" title={t('events.ack')} aria-label={t('events.ack')}>
                           <Icon d={ICONS.check} size={12} />

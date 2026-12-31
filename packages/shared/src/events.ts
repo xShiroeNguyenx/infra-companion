@@ -1,3 +1,4 @@
+import { MAP_LOST_FORGET_MS } from './infraMap'
 import type { AppEventDto, AppEventKind, AppEventSeverity, AppEventSource } from './types'
 
 /**
@@ -185,6 +186,63 @@ export function filterEvents<T extends AppEventDto>(
     }
     return true
   })
+}
+
+/** Một lần "mất kết nối" của sơ đồ hạ tầng giờ ra sao. */
+export type LossOutcome = { state: 'recovered'; at: number } | { state: 'open' } | { state: 'unknown' }
+
+/** Câu do `mapEventToAppEvent` (core) viết; test ở `mapEvents.test.ts` giữ hai bên khớp nhau. */
+const LOST_TITLE = /^mất kết nối tới (.+)$/i
+const RECONNECTED_TITLE = /^đã kết nối lại tới (.+)$/i
+
+/**
+ * Ghép mỗi cảnh báo "mất kết nối" với lần "đã kết nối lại" kế tiếp của cùng host, cùng đầu kia.
+ * Trả theo id cảnh báo; sự kiện khác không có mặt trong kết quả.
+ *
+ * `unknown` là khi KHÔNG được kết luận là còn hỏng: quá `MAP_LOST_FORGET_MS` thì sơ đồ thôi theo dõi nên
+ * không bao giờ có sự kiện nối lại; hoặc sau đó lại có một lần mất nữa mà thiếu lần nối lại ở giữa.
+ *
+ * Phải truyền danh sách CHƯA lọc theo mức độ / ô tìm: lọc mất sự kiện nối lại thì mọi thứ thành chưa khôi phục.
+ */
+export function lossOutcomes(events: readonly AppEventDto[], now: number): Map<number, LossOutcome> {
+  const out = new Map<number, LossOutcome>()
+  /** Sự kiện kế tiếp (mới hơn) của từng cặp host + đầu kia: lúc nối lại, hoặc 'lost'. */
+  const next = new Map<string, number | 'lost'>()
+  const newestFirst = events.filter((ev) => ev.source === 'map').sort((a, b) => b.ts - a.ts || b.id - a.id)
+  for (const ev of newestFirst) {
+    const title = eventDisplayTitle(ev.title)
+    const lost = ev.kind === 'alert' ? LOST_TITLE.exec(title) : null
+    const back = ev.kind === 'recover' ? RECONNECTED_TITLE.exec(title) : null
+    const peer = lost?.[1] ?? back?.[1]
+    if (!peer) continue
+    const key = `${ev.hostId ?? ''}|${peer}`
+    if (back) {
+      next.set(key, ev.ts)
+      continue
+    }
+    const after = next.get(key)
+    if (typeof after === 'number') out.set(ev.id, { state: 'recovered', at: after })
+    else out.set(ev.id, { state: after === 'lost' || now - ev.ts > MAP_LOST_FORGET_MS ? 'unknown' : 'open' })
+    next.set(key, 'lost')
+  }
+  return out
+}
+
+/** Trạng thái chung của một dòng (một lần hoặc cả nhóm): còn cái nào chưa khôi phục thì nói cái đó trước. */
+export function summarizeLoss(items: readonly Pick<AppEventDto, 'id'>[], outcomes: ReadonlyMap<number, LossOutcome>): (LossOutcome & { open: number }) | null {
+  let open = 0
+  let unknown = false
+  let at: number | null = null
+  for (const item of items) {
+    const o = outcomes.get(item.id)
+    if (!o) continue
+    if (o.state === 'open') open += 1
+    else if (o.state === 'unknown') unknown = true
+    else at = Math.max(at ?? 0, o.at)
+  }
+  if (open > 0) return { state: 'open', open }
+  if (unknown) return { state: 'unknown', open }
+  return at === null ? null : { state: 'recovered', at, open }
 }
 
 export interface DayToneCount {

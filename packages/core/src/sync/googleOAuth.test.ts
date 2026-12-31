@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import {
+  driveScopeGranted,
   GOOGLE_DRIVE_SCOPES,
   buildGoogleAuthUrl,
   emailFromIdToken,
@@ -71,6 +72,22 @@ describe('parseLoopbackCallback', () => {
   test('thiếu code → noCode (favicon request /favicon.ico cũng rơi vào đây, không crash)', () => {
     expect(parseLoopbackCallback('/favicon.ico', 'st1')).toEqual({ ok: false, error: 'stateMismatch' })
     expect(parseLoopbackCallback('/?state=st1', 'st1')).toEqual({ ok: false, error: 'noCode' })
+  })
+})
+
+describe('driveScopeGranted', () => {
+  test('đủ quyền → true, không phụ thuộc thứ tự', () => {
+    expect(driveScopeGranted({ scope: [...GOOGLE_DRIVE_SCOPES].reverse().join(' ') })).toBe(true)
+  })
+
+  test('bỏ tick ô Drive → false; scope drive khác tên cũng không tính', () => {
+    expect(driveScopeGranted({ scope: 'openid https://www.googleapis.com/auth/userinfo.email' })).toBe(false)
+    expect(driveScopeGranted({ scope: 'openid https://www.googleapis.com/auth/drive.file.other' })).toBe(false)
+    expect(driveScopeGranted({ scope: '' })).toBe(false)
+  })
+
+  test('phản hồi không ghi scope = được cấp đúng thứ đã xin', () => {
+    expect(driveScopeGranted({ access_token: 'at' })).toBe(true)
   })
 })
 

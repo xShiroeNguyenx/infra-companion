@@ -1,5 +1,5 @@
 import type { ConnScanDto, LostConnDto, MapScanEvent } from '@infra/shared'
-import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, isLoopbackIp, isPrivateIp } from '@infra/shared'
+import { MAP_CLOSE_WAIT_WARN, MAP_IGNORED_PORTS, MAP_LOST_FORGET_MS, isLoopbackIp, isPrivateIp } from '@infra/shared'
 
 /**
  * Lịch sử kết nối của MỘT host qua các lần quét sơ đồ — để phát hiện kết nối bị MẤT (docs/infra-map.md,
@@ -79,7 +79,7 @@ export const PROBLEM_STREAK = 2
 /** SYN-SENT / CLOSE-WAIT phải vắng suốt chừng này thì đợt cũ mới hết, lần sau mới báo lại. */
 export const PROBLEM_QUIET_MS = 3600_000
 /** Kết nối mất mà không nối lại: thôi nhắc sau 24 giờ (máy kia có thể đã bị bỏ hẳn). */
-export const LOST_FORGET_MS = 24 * 3600_000
+export const LOST_FORGET_MS = MAP_LOST_FORGET_MS
 /** Mục không thấy lại trong 7 ngày thì quên. */
 export const HISTORY_FORGET_MS = 7 * 24 * 3600_000
 export const HISTORY_MAX_ENTRIES = 400
@@ -197,8 +197,11 @@ export function updateConnHistory(
     history[k] = copy
   }
   const events: MapScanEvent[] = []
-  const event = (kind: MapScanEvent['kind'], e: { dir: 'in' | 'out'; peerIp: string; port: number; process: string | null }, count: number): void => {
+  const event = (kind: Exclude<MapScanEvent['kind'], 'recovered'>, e: { dir: 'in' | 'out'; peerIp: string; port: number; process: string | null }, count: number): void => {
     events.push({ kind, hostId, dir: e.dir, peerIp: e.peerIp, port: e.port, process: e.process, count, at: now })
+  }
+  const recovered = (e: ConnHistoryEntry, lostAt: number, count: number): void => {
+    events.push({ kind: 'recovered', hostId, dir: e.dir, peerIp: e.peerIp, port: e.port, process: e.process, count, at: now, lostAt })
   }
 
   // Gộp theo (chiều, đầu kia, cổng) — bỏ qua tiến trình/trạng thái
@@ -269,7 +272,7 @@ export function updateConnHistory(
       e.miss = 0
       if (a.estab > 0) e.lastCount = a.estab
       if (e.lostAt !== null) {
-        if (!e.quiet) event('recovered', e, a.estab || a.tw)
+        if (!e.quiet) recovered(e, e.lostAt, a.estab || a.tw)
         e.lostAt = null
         e.quiet = false
       }
@@ -295,7 +298,7 @@ export function updateConnHistory(
     if (own === 'open') {
       // Service của chính máy này nghe lại: hết mất, không đợi tới lúc quét trúng một kết nối ngắn
       if (e.lostAt !== null) {
-        if (!e.quiet) event('recovered', e, e.lastCount)
+        if (!e.quiet) recovered(e, e.lostAt, e.lastCount)
         e.lostAt = null
         e.quiet = false
       }

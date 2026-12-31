@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MapScanEvent } from '@infra/shared'
-import { MAP_NOTIFY_GROUP_OVER, mapEventToAppEvent, mapNotificationText } from './mapEvents'
+import { lossOutcomes, type AppEventDto, type MapScanEvent } from '@infra/shared'
+import { MAP_NOTIFY_GROUP_OVER, mapEventToAppEvent, mapNotificationText, outageText } from './mapEvents'
 
 const ev = (over: Partial<MapScanEvent>): MapScanEvent => ({
   kind: 'lost',
@@ -34,6 +34,40 @@ describe('mapEventToAppEvent', () => {
     const a = mapEventToAppEvent(ev({ kind: 'recovered' }), { host: 'web-01', peer: 'app-02' })
     expect(a).toMatchObject({ kind: 'recover', severity: 'info' })
     expect(a.title).toBe('✅ [web-01] đã kết nối lại tới app-02:3306 (MySQL)')
+    expect(a.detail).toBeNull()
+  })
+
+  it('nối lại ghi rõ mất từ lúc nào, bao lâu; khác ngày thì kèm ngày', () => {
+    const at = new Date(2026, 5, 16, 10, 48).getTime()
+    const lostAt = new Date(2026, 5, 15, 20, 4).getTime()
+    expect(mapEventToAppEvent(ev({ kind: 'recovered', at, lostAt }), { host: 'web-01', peer: 'app-02' }).detail).toBe(
+      'Mất từ 20:04 ngày 15-06, kéo dài 14 giờ 44 phút.'
+    )
+    expect(outageText(new Date(2026, 5, 16, 9, 25).getTime(), at)).toBe('Mất từ 09:25, kéo dài 1 giờ 23 phút.')
+  })
+
+  it('câu "mất" và "nối lại" ghép được với nhau ở trung tâm thông báo (đổi câu thì sửa cả lossOutcomes)', () => {
+    for (const peer of ['app-02', null]) {
+      const names = { host: 'web-01', peer }
+      const dto = (id: number, e: MapScanEvent): AppEventDto => {
+        const a = mapEventToAppEvent(e, names)
+        return { id, ts: e.at, kind: a.kind, source: a.source, severity: a.severity, hostId: a.hostId ?? null, title: a.title, detail: a.detail ?? null, ackedAt: null }
+      }
+      const events = [dto(1, ev({ at: 10 })), dto(2, ev({ kind: 'recovered', at: 20, count: 3, lostAt: 10 }))]
+      expect(lossOutcomes(events, 30).get(1)).toEqual({ state: 'recovered', at: 20 })
+    }
+  })
+
+  it('khoảng mất: bỏ đơn vị bằng 0, từ một ngày trở lên thì tính ngày + giờ', () => {
+    const from = new Date(2026, 5, 16, 1, 0).getTime()
+    const after = (min: number): string => outageText(from, from + min * 60_000).split('kéo dài ')[1]!
+    expect([after(0.5), after(4), after(120), after(1440), after(53 * 60 + 10)]).toEqual([
+      'chưa tới 1 phút.',
+      '4 phút.',
+      '2 giờ.',
+      '1 ngày.',
+      '2 ngày 5 giờ.'
+    ])
   })
 
   it('SYN-SENT kéo dài là critical: đầu kia không nhận kết nối', () => {

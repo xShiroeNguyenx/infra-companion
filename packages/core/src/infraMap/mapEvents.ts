@@ -26,6 +26,39 @@ function target(e: MapScanEvent, peer: string | null): string {
   return svc.name.startsWith(':') ? `${who}:${e.port}` : `${who}:${e.port} (${svc.name})`
 }
 
+const pad = (n: number): string => String(n).padStart(2, '0')
+
+/** Khoảng thời gian cho người đọc, hai đơn vị lớn nhất: "3 phút", "14 giờ 44 phút", "2 ngày 5 giờ". */
+function durationText(ms: number): string {
+  const min = Math.floor(ms / 60_000)
+  if (min < 1) return 'chưa tới 1 phút'
+  const parts: Array<[number, string]> =
+    min < 24 * 60
+      ? [
+          [Math.floor(min / 60), 'giờ'],
+          [min % 60, 'phút']
+        ]
+      : [
+          [Math.floor(min / 1440), 'ngày'],
+          [Math.floor((min % 1440) / 60), 'giờ']
+        ]
+  return parts
+    .filter(([n]) => n > 0)
+    .map(([n, unit]) => `${n} ${unit}`)
+    .join(' ')
+}
+
+/**
+ * "Mất từ lúc nào, bao lâu" cho sự kiện nối lại. Cảnh báo gốc có thể nằm ở ngày khác trong trung tâm
+ * thông báo, thiếu câu này thì trông như khôi phục mà chưa từng mất. Câu được lưu lại và đọc về sau nên
+ * ghi ngày cụ thể, không ghi "hôm qua". Giờ theo múi giờ của máy, như mọi giờ khác trong app.
+ */
+export function outageText(lostAt: number, at: number): string {
+  const from = new Date(lostAt)
+  const day = from.toDateString() === new Date(at).toDateString() ? '' : ` ngày ${pad(from.getDate())}-${pad(from.getMonth() + 1)}`
+  return `Mất từ ${pad(from.getHours())}:${pad(from.getMinutes())}${day}, kéo dài ${durationText(at - lostAt)}.`
+}
+
 export function mapEventToAppEvent(e: MapScanEvent, names: MapEventNames): AppEventInput {
   const h = `[${names.host}]`
   const base = { source: 'map' as const, hostId: e.hostId, ts: e.at }
@@ -39,7 +72,13 @@ export function mapEventToAppEvent(e: MapScanEvent, names: MapEventNames): AppEv
         detail: `Kết nối này vẫn có ở các lần quét trước (${e.count} kết nối lần cuối thấy), hai lần quét gần nhất không còn. Có thể service đầu kia đã dừng, hoặc chính tiến trình bên này đã ngừng dùng nó.`
       }
     case 'recovered':
-      return { ...base, kind: 'recover', severity: 'info', title: `✅ ${h} đã kết nối lại tới ${target(e, names.peer)}`, detail: null }
+      return {
+        ...base,
+        kind: 'recover',
+        severity: 'info',
+        title: `✅ ${h} đã kết nối lại tới ${target(e, names.peer)}`,
+        detail: e.lostAt === undefined ? null : outageText(e.lostAt, e.at)
+      }
     case 'syn':
       return {
         ...base,

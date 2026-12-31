@@ -361,6 +361,7 @@ export {
   GOOGLE_REVOKE_URL,
   GOOGLE_DRIVE_SCOPES,
   buildGoogleAuthUrl,
+  driveScopeGranted,
   emailFromIdToken,
   newOAuthState,
   newPkce,

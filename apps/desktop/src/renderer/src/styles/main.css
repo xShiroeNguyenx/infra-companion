@@ -1574,6 +1574,190 @@ body,
 
 /* ── Văn phòng hạ tầng (OfficePanel): viền nhịp của đảo ĐANG CÓ VIỆC hoặc đang báo động. Đảo yên
    không có phần tử này nên không có animation nào chạy. ── */
+/* Phòng của tab Văn phòng (OfficeRoomScene). Màu cố định vì phòng luôn là ban đêm ở mọi theme.
+   Chỉ animate transform / opacity: đổi box-shadow, filter hay nền là vẽ lại cả phòng mỗi khung hình. */
+.ofr-room {
+  color: #e9e4ff;
+  background: #1a1338;
+}
+.ofr-stage {
+  background:
+    radial-gradient(60% 40% at 50% 236px, rgb(168 85 247 / 0.28), transparent),
+    linear-gradient(rgb(196 181 253 / 0.09) 1px, transparent 1px) 0 236px / 100% 62px,
+    linear-gradient(90deg, rgb(196 181 253 / 0.09) 1px, transparent 1px) 0 236px / 94px 100%,
+    linear-gradient(#2a1c58, #1c1440);
+}
+.ofr {
+  position: absolute;
+  display: block;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+.ofr-base {
+  position: absolute;
+  left: 0;
+  height: 8px;
+  background: #160f30;
+  border-bottom: 2px solid #a855f7;
+}
+.ofr-lobby {
+  position: absolute;
+  display: flex;
+  gap: 6px;
+}
+.ofr-area {
+  position: absolute;
+  inset: -34px -14px -24px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  border-radius: 14px;
+}
+.ofr-area:hover {
+  background: rgb(168 85 247 / 0.1);
+}
+.ofr-area[data-picked] {
+  border-color: #d946ef;
+  background: rgb(168 85 247 / 0.16);
+  box-shadow: 0 0 16px rgb(217 70 239 / 0.55);
+}
+.ofr-area:focus-visible,
+.ofr-seat:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.ofr-shadow {
+  position: absolute;
+  inset: 52px -10px -30px;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.5), transparent);
+  pointer-events: none;
+}
+/* Ô bấm của một máy: bắt đầu 34px phía trên mặt bàn để gồm cả màn hình và nhãn */
+.ofr-seat {
+  position: absolute;
+  top: -34px;
+  height: 134px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.ofr-seat:hover,
+.ofr-seat[data-picked] {
+  background: rgb(255 255 255 / 0.09);
+}
+.ofr-seat[data-picked] {
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+.ofr-screen {
+  position: absolute;
+  top: 20.5px;
+  width: 55.2px;
+  height: 24.8px;
+  border-radius: 2px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.ofr-off {
+  opacity: 1;
+  color: #fb7185;
+  font-size: 15px;
+  line-height: 24px;
+  text-align: center;
+}
+.ofr-tags {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.ofr-tag {
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: #14102b;
+  font-size: calc(9.5px * var(--ofr-text));
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ofr-name {
+  position: absolute;
+  bottom: 134px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  max-width: calc(100% + 26px);
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  transform: translateX(-50%);
+  cursor: pointer;
+  border: 1px solid #7c3aed;
+  border-radius: 7px;
+  background: #120b2b;
+  font-size: calc(11.5px * var(--ofr-text));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ofr-count {
+  color: #a99fd6;
+  font-weight: 400;
+}
+.ofr-prod {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 99px;
+  background: #f43f5e;
+}
+.ofr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 5px 10px;
+  border-top: 1px solid rgb(168 85 247 / 0.35);
+  background: #120b2b;
+  font-size: 11px;
+}
+.ofr-btn {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.ofr-btn:hover:not(:disabled),
+.ofr-btn[aria-pressed='true'] {
+  background: rgb(168 85 247 / 0.35);
+}
+.ofr-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+@keyframes ofr-bob {
+  50% {
+    transform: translateY(1.6px);
+  }
+}
+@keyframes ofr-pulse {
+  50% {
+    opacity: 0.32;
+  }
+}
+.ofr-bob {
+  animation: ofr-bob 1.8s ease-in-out infinite;
+}
+.ofr-pulse {
+  animation: ofr-pulse 2.4s ease-in-out infinite;
+}
+.ofr-stage[data-still] .ofr-bob,
+.ofr-stage[data-still] .ofr-pulse {
+  animation: none;
+}
+
 @keyframes office-pulse {
   50% {
     stroke-opacity: 0.12;

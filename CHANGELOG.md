@@ -5,6 +5,24 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.23.0] — 2026-12-31
+
+### Added
+
+- **The Infra office tab is now an office you can look into.** Each host group is a row of desks and each server is a screen. You sit at the servers where you have a session open, and an AI agent sits at the ones it is working on. A screen turns red or amber when the server has an alert.
+  - Pick a group in the new list on the left, or click its desks, to see all its servers and its recent activity on the right. The list can be searched by group or server name.
+  - Zoom in up to 200%, or widen the room to hide the side columns. The app remembers the wide view.
+  - A row draws up to five servers, those with an alert or something running first.
+  - Only desks with activity move. Movement stops when the app is in the background or your system is set to reduce motion.
+- **Lost-connection alerts from the infrastructure map show whether the connection came back.** Each one now says **Recovered at** with the time, or **Not recovered**. Turn on **Not recovered** in Notifications to see only what still needs a look. Alerts already recorded get a status too.
+  - The map stops tracking a connection it has not seen for 24 hours, so older alerts without a recovery say **Recovery unknown** and are left out of the filter.
+
+### Changed
+
+- **The infra office takes less than half the height it used to on the Dashboard**, so favorites, monitoring and recent connections are visible sooner. Host groups sit in a row next to this computer (up to five per row) and the counters are one thin line; hover a counter for its details.
+- **"Reconnected" notifications from the infrastructure map say when the connection was lost and for how long.** The lost-connection alert can be on an earlier day or further down the list, which made it look as if a server had reconnected without ever losing the connection. In a grouped notification, every occurrence shows its own time. Notifications recorded before this version stay as they were.
+- **Signing in to Google Drive tells you right away if the Drive permission was not ticked.** Google lets you sign in without it, so the app used to say it was connected and the first sync failed with a 403. A connection that already works is kept.
+
 ## [0.22.1] — 2026-12-30
 
 ### Fixed

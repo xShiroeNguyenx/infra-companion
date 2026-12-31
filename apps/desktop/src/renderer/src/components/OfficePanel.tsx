@@ -15,7 +15,7 @@ import {
   officeHistoryLatestBucket,
   officeHistoryWindow,
   officeIslandBlocks,
-  officeIslandLayout,
+  officeIslandStrip,
   officeJobProgress,
   officeNextExpiry,
   officeRecentAgents,
@@ -50,6 +50,8 @@ import { ServerIcon } from './diagram'
 import { ServerStack } from './ServerStack'
 import { NavGlyph } from './icons'
 import { FilterPill, SectionCard, StatusPill, Surface, toneStyle, type Slant, type Tone } from './surface'
+import { OfficeGroupList } from './office/OfficeGroupList'
+import { OfficeRoomScene } from './office/OfficeRoomScene'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 // `?inline` ép thành data URI: bản đóng gói nạp renderer qua `file://` mà CSP là `img-src 'self' data:`
@@ -86,6 +88,7 @@ const SEATS_SHOWN = 6
 const HOSTS_SHOWN = 60
 
 const HOUR = 3_600_000
+const WIDE_KEY = 'infra.office.wide'
 /** Các khoảng xem lại. Số ô cố định nên khoảng càng dài thì mỗi ô càng rộng (1 giờ → 75 giây/ô, 7 ngày → 3,5 giờ/ô). */
 const RANGES: ReadonlyArray<{ ms: number; key: I18nKey }> = [
   { ms: HOUR, key: 'office.range1h' },
@@ -219,8 +222,6 @@ interface IslandMapProps {
   selected: string | null
   groupFilter: string | null
   animate: boolean
-  /** Xem lại: số việc là của ô thời gian đang chọn, không phải việc đang chạy. */
-  past: boolean
   onPickGroup: (key: string) => void
   onPickHost: (hostId: string) => void
   describe: (actor: OfficeActor) => string
@@ -230,13 +231,13 @@ interface IslandMapProps {
 const roomKey = (room: OfficeRoom): string => room.groupId ?? ''
 
 /**
- * Sơ đồ đảo: máy này ở giữa, mỗi nhóm host là một nền nối về đó. Toạ độ tính sẵn trong viewBox
- * (hàm thuần `officeIslandLayout`), không đo DOM. Chỉ đường nối và viền của đảo ĐANG CÓ VIỆC mới
+ * Dải đảo của Dashboard: máy này bên trái, mỗi nhóm host là một nền nối về đó. Toạ độ tính sẵn trong
+ * viewBox (hàm thuần `officeIslandStrip`), không đo DOM. Chỉ đường nối và viền của đảo ĐANG CÓ VIỆC mới
  * chuyển động (class CSS); đảo yên thì là hình tĩnh.
  */
-function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past, onPickGroup, onPickHost, describe }: IslandMapProps) {
+function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, onPickGroup, onPickHost, describe }: IslandMapProps) {
   const t = useT()
-  const layout = useMemo(() => officeIslandLayout(rooms.length), [rooms.length])
+  const layout = useMemo(() => officeIslandStrip(rooms.length), [rooms.length])
   const { hub } = layout
   const islands = rooms.map((room, i) => {
     const spot = layout.spots[i]!
@@ -252,16 +253,15 @@ function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past,
       <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="block w-full min-w-[640px]" role="img" aria-label={t('office.title')}>
         {/* Đường nối vẽ trước để nằm dưới mọi đảo */}
         {islands.map(({ room, spot, color, busy }) => {
-          // Nối mép với mép (đỉnh máy này ↔ đáy đảo phía trên, đáy máy này ↔ nhãn đảo phía dưới):
-          // đường không chạy đè lên khối máy chủ hay chữ
-          const up = spot.y < hub.y
-          const y0 = up ? hub.y - 54 : hub.y + 50
-          const y1 = up ? spot.y + 43 : spot.y - 80
-          const mid = (y0 + y1) / 2
+          // Ra khỏi máy này, chạy ngang dưới chân các đảo, rồi rẽ lên đáy đảo của nó: không đè lên
+          // khối máy chủ hay chữ
+          const { lane } = spot
+          const from = hub.y + 30
+          const d = `M${hub.x + 56},${from} C${layout.laneX - 14},${from} ${layout.laneX - 24},${lane} ${layout.laneX + 10},${lane} H${spot.x - 8} Q${spot.x},${lane} ${spot.x},${lane - 8} V${spot.y + 43}`
           return (
             <path
               key={`link:${roomKey(room)}`}
-              d={`M${hub.x},${y0} C${hub.x},${mid} ${spot.x},${mid} ${spot.x},${y1}`}
+              d={d}
               fill="none"
               stroke={color}
               strokeWidth={busy ? 1.8 : 1.2}
@@ -364,18 +364,18 @@ function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past,
           )}
           {/* Hình có sẵn bệ đứng; mờ đi khi không có việc nào đang chạy */}
           <image href={hubRobotUrl} x={hub.x - 58} y={hub.y - 62} width="116" height="116" opacity={people > 0 ? 1 : 0.6} />
-          {/* Chữ đặt BÊN PHẢI máy này: phía trên và phía dưới là chỗ của các đường nối */}
-          <text x={hub.x + 74} y={hub.y - 1} fontSize="12" fontWeight="600" fill="var(--c-content)">
+          {/* Chữ nằm dưới: bên phải là chỗ của các đường nối */}
+          <text x={hub.x} y={hub.y + 72} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--c-content)">
             {t('office.hub')}
           </text>
-          <text x={hub.x + 74} y={hub.y + 13} fontSize="9.5" fill={people > 0 ? 'var(--c-success)' : 'var(--c-subtle)'}>
-            {people > 0 ? t(past ? 'office.replayCount' : 'office.hubBusy', { n: people }) : t('office.hubIdle')}
+          <text x={hub.x} y={hub.y + 86} textAnchor="middle" fontSize="9.5" fill={people > 0 ? 'var(--c-success)' : 'var(--c-subtle)'}>
+            {people > 0 ? t('office.hubBusy', { n: people }) : t('office.hubIdle')}
           </text>
           {/* AI gọi tool cấp fleet (không gắn máy nào) đứng ngay cạnh máy này */}
           {lobby.slice(0, 4).map((actor, i) => (
             <g key={actor.id}>
               <title>{describe(actor)}</title>
-              <Figure kind={actor.kind} state={actor.state} size={15} x={hub.x - 88 - i * 17} y={hub.y - 8} />
+              <Figure kind={actor.kind} state={actor.state} size={15} x={4} y={hub.y - 52 + i * 18} />
             </g>
           ))}
         </g>
@@ -385,20 +385,17 @@ function IslandMap({ rooms, lobby, people, selected, groupFilter, animate, past,
 }
 
 function StatIcon({ src }: { src: string }) {
-  return <img src={src} alt="" className="size-9 object-contain" draggable={false} />
+  return <img src={src} alt="" className="size-full object-contain" draggable={false} />
 }
 
+/** Thẻ đếm một dòng; câu phụ nằm ở tooltip (thẻ "—" thì vẫn phải nói vì sao không có số). */
 function StatCard({ value, label, sub, tone, children }: { value: ReactNode; label: string; sub?: string; tone?: 'danger' | 'success' | 'muted'; children?: ReactNode }) {
   return (
-    <Surface className="flex min-w-0 items-center gap-2.5 px-3 py-2">
-      {children && <span className="-my-1 flex size-9 shrink-0 items-center justify-center">{children}</span>}
-      <div className="min-w-0">
-        <div className="flex items-baseline gap-1.5">
-          <span className={`text-lg leading-none font-semibold tabular-nums ${tone === 'danger' ? 'text-danger' : tone === 'muted' ? 'text-subtle' : 'text-content'}`}>{value}</span>
-          <span className="text-content truncate text-xs">{label}</span>
-        </div>
-        {sub && <div className={`mt-0.5 truncate text-[10px] ${tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-subtle'}`}>{sub}</div>}
-      </div>
+    <Surface className="flex min-w-0 items-center gap-2 px-2.5 py-1.5" title={sub ? `${label} · ${sub}` : label}>
+      {children && <span className="-my-1 flex size-6 shrink-0 items-center justify-center">{children}</span>}
+      <span className={`text-sm leading-none font-semibold tabular-nums ${tone === 'danger' ? 'text-danger' : tone === 'muted' ? 'text-subtle' : 'text-content'}`}>{value}</span>
+      <span className="text-content min-w-0 truncate text-[11px]">{label}</span>
+      {sub && tone === 'muted' && <span className="text-subtle min-w-0 flex-1 truncate text-[10px]">{sub}</span>}
     </Surface>
   )
 }
@@ -443,8 +440,8 @@ function Card({ title, count, tone, slant, children, className = '' }: { title: 
 }
 
 /**
- * "Văn phòng hạ tầng", bố cục trung tâm điều khiển: máy này ở giữa, mỗi nhóm host là một đảo nối
- * về đó; quanh sơ đồ là thẻ đếm, agent đang gọi, job đang chạy, tài nguyên của các máy đang được
+ * "Văn phòng hạ tầng": phòng làm việc nhìn từ phía sau, mỗi nhóm host là một dãy bàn, mỗi máy là một
+ * màn hình (`OfficeRoomScene`); quanh phòng là cột nhóm, thẻ đếm, agent đang gọi, job đang chạy, tài nguyên của các máy đang được
  * theo dõi, dòng hoạt động và dải thẻ host có bộ lọc.
  *
  * Mọi thứ trên màn hình là việc ĐANG xảy ra thật mà app biết: phiên terminal/SFTP/VNC của bạn,
@@ -455,10 +452,10 @@ function Card({ title, count, tone, slant, children, className = '' }: { title: 
  *
  * Chế độ **Xem lại** dựng cùng màn hình cho một ô thời gian đã qua, từ lịch sử app có lưu.
  *
- * Chuyển động chỉ có ở đảo đang có việc (đường nối chảy, viền nhịp). Đồng hồ 1 giây chỉ chạy
+ * Chuyển động chỉ có ở máy / đảo đang có việc hoặc đang báo động. Đồng hồ 1 giây chỉ chạy
  * trong lúc có job đang chạy; lúc yên thì không có timer nào và không vẽ lại gì.
  *
- * `variant="overview"` là bản gọn nhúng ở trang Home: thẻ đếm + sơ đồ đảo + cột bên (hoạt động
+ * `variant="overview"` là bản gọn nhúng ở trang Home: thẻ đếm một dòng + sơ đồ đảo dạng dải ngang + cột bên (hoạt động
  * gần đây / chi tiết máy). Không có Xem lại, thẻ agent/job/tài nguyên hay dải thẻ host; bấm đảo
  * thì báo cho nơi nhúng (`onPickGroup`) chứ không lọc dải thẻ host vì ở đó không có dải ấy.
  */
@@ -504,6 +501,8 @@ export function OfficePanel({
   const [groupFilter, setGroupFilter] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [showAllHosts, setShowAllHosts] = useState(false)
+  /** Phòng chiếm hết bề ngang, ẩn cột nhóm và cột chi tiết. */
+  const [wide, setWide] = useState(() => localStorage.getItem(WIDE_KEY) === '1')
   const [mode, setMode] = useState<'live' | 'replay'>('live')
   const [rangeMs, setRangeMs] = useState(24 * HOUR)
   const [history, setHistory] = useState<History | null>(null)
@@ -685,6 +684,11 @@ export function OfficePanel({
     [replay, mcp, jobs, latestRuns, events]
   )
 
+  /** Cột phải đang nói về nhóm nào (chọn nhóm mà chưa chọn máy). */
+  const asideRoom = overview || selectedDesk ? null : filterRoom
+  const groupHosts = asideRoom ? new Set(asideRoom.desks.map((d) => d.host.id)) : null
+  const groupFeed = groupHosts ? feed.filter((item) => item.hostId && groupHosts.has(item.hostId)) : feed
+
   const describe = (actor: OfficeActor): string => {
     if (actor.id.startsWith('past:')) {
       const n = actor.count ?? 1
@@ -709,7 +713,7 @@ export function OfficePanel({
   }
 
   // Xem lại: việc của máy đang chọn, hoặc của cả ô khi chưa chọn máy nào — mới nhất trước
-  const listed = replay ? (selectedDesk ? bucketItems.filter((i) => i.hostId === selectedDesk.host.id) : bucketItems) : []
+  const listed = replay ? (selectedDesk ? bucketItems.filter((i) => i.hostId === selectedDesk.host.id) : groupHosts ? bucketItems.filter((i) => i.hostId && groupHosts.has(i.hostId)) : bucketItems) : []
   const listedShown = listed.slice(-ITEMS_SHOWN).reverse()
   const bucketMax = Math.max(1, ...buckets.map((b) => b.counts.you + b.counts.ai + b.counts.job))
 
@@ -739,14 +743,41 @@ export function OfficePanel({
   const bgTransfers = officeTransfers(queues, hostOfSession)
   const bgCount = bgTunnels.length + bgTransfers.length + liveJobs.length
 
-  const pickHost = (hostId: string): void => setSelected((cur) => (cur === hostId ? null : hostId))
+  // Chi tiết máy nằm ở cột phải: đang phóng rộng (ẩn cột đó) mà bấm một máy thì phải hiện lại cột
+  const pickHost = (hostId: string): void => {
+    setSelected((cur) => (cur === hostId ? null : hostId))
+    if (wide && selected !== hostId) toggleWide()
+  }
+  const toggleWide = (): void => {
+    setWide(!wide)
+    localStorage.setItem(WIDE_KEY, wide ? '0' : '1')
+  }
   const pickGroup = (key: string): void => {
     if (onPickGroup) {
       onPickGroup(key)
       return
     }
     setGroupFilter((cur) => (cur === key ? null : key))
+    setSelected(null)
     setShowAllHosts(false)
+  }
+
+  /** Một dòng trạng thái của máy, dùng chung cho thẻ host và danh sách nhóm ở cột phải. */
+  const deskStatus = (desk: OfficeDesk): { text: string; color: string } => {
+    const online = replay ? undefined : onlineOf(desk.host.id)
+    const kindsHere = KINDS.filter((kind) => desk.actors.some((a) => a.kind === kind))
+    const text = desk.alert
+      ? t(replay ? 'office.alertPast' : desk.alert === 'critical' ? 'office.hostCritical' : 'office.hostWarning')
+      : kindsHere.length > 0
+        ? kindsHere.map((kind) => t(kind === 'you' ? 'office.hostYou' : kind === 'ai' ? 'office.hostAi' : replay ? 'office.hostJobPast' : 'office.hostJob')).join(' · ')
+        : online === true
+          ? t('office.hostOnline')
+          : online === false
+            ? t('office.hostOffline')
+            : t('office.hostIdle')
+    const color =
+      desk.alert === 'critical' ? 'text-danger' : desk.alert === 'warning' ? 'text-warning' : kindsHere.length > 0 || online === true ? 'text-success' : online === false ? 'text-danger' : 'text-subtle'
+    return { text, color }
   }
 
   const itemRow = (item: OfficeHistoryItem, withHost: boolean) => (
@@ -810,7 +841,7 @@ export function OfficePanel({
   return (
     // Bản tổng quan nằm trong trang Home: trang đó tự cuộn và tự canh lề
     <div className={overview ? '@container' : '@container flex min-h-0 flex-1 flex-col overflow-y-auto'}>
-      <div className={`flex flex-col gap-3 ${overview ? '' : 'p-4'}`}>
+      <div className={`flex flex-col ${overview ? 'gap-2' : 'gap-3 p-4'}`}>
         {/* ════ Chế độ + câu tóm tắt ════ */}
         {overview ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -843,7 +874,7 @@ export function OfficePanel({
         )}
 
         {/* ════ Thẻ đếm ════ */}
-        <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4 @6xl:grid-cols-7">
+        <div className="flex flex-wrap gap-2 [&>*]:flex-auto">
           <StatCard value={floor.rooms.length} label={t('office.statGroups')} />
           <StatCard value={hosts.length} label={t('office.statHosts')} />
           {replay ? (
@@ -953,29 +984,72 @@ export function OfficePanel({
         ) : (
           <>
             {/* ════ Sơ đồ đảo + cột bên ════ */}
-            <div className="grid gap-3 @5xl:grid-cols-[minmax(0,1fr)_340px]">
-              <Surface as="section" tone="violet" className="min-w-0 p-2">
-                <IslandMap
-                  rooms={floor.rooms}
-                  lobby={floor.lobby}
-                  people={totalPeople}
-                  selected={selected}
-                  groupFilter={overview ? pickedGroup : groupFilter}
-                  animate={!reducedMotion}
-                  past={replay}
-                  onPickGroup={pickGroup}
-                  onPickHost={pickHost}
-                  describe={describe}
-                />
-              </Surface>
+            {/* Dashboard: cột bên chỉ đứng cạnh khi đủ rộng (@6xl), hẹp hơn thì dải đảo phải lấy trọn bề ngang.
+                Tab đầy đủ: cột nhóm · phòng · chi tiết; hẹp thì bỏ cột nhóm trước. */}
+            <div
+              className={`grid ${
+                overview
+                  ? 'gap-2 @6xl:grid-cols-[minmax(0,1fr)_340px]'
+                  : wide
+                    ? 'gap-3'
+                    : 'gap-3 @4xl:grid-cols-[minmax(0,1fr)_280px] @6xl:grid-cols-[200px_minmax(0,1fr)_300px]'
+              }`}
+            >
+              {overview ? (
+                <Surface as="section" tone="violet" className="min-w-0 p-2">
+                  <IslandMap
+                    rooms={floor.rooms}
+                    lobby={floor.lobby}
+                    people={totalPeople}
+                    selected={selected}
+                    groupFilter={pickedGroup}
+                    animate={!reducedMotion}
+                    onPickGroup={pickGroup}
+                    onPickHost={pickHost}
+                    describe={describe}
+                  />
+                </Surface>
+              ) : (
+                <>
+                  {!wide && (
+                    <div className="hidden min-w-0 @6xl:block">
+                      <OfficeGroupList rooms={floor.rooms} colorOf={(i) => floor.rooms[i]?.color ?? ISLAND_COLORS[i % ISLAND_COLORS.length]!} picked={groupFilter} onPick={pickGroup} />
+                    </div>
+                  )}
+                  <Surface as="section" tone="violet" className="min-w-0 self-start p-1.5">
+                    <OfficeRoomScene
+                      rooms={floor.rooms}
+                      lobby={floor.lobby}
+                      selected={selected}
+                      groupFilter={groupFilter}
+                      animate={!reducedMotion}
+                      onlineOf={(id) => (replay ? undefined : onlineOf(id))}
+                      onPickGroup={pickGroup}
+                      onPickHost={pickHost}
+                      describe={describe}
+                      wide={wide}
+                      onWide={toggleWide}
+                    />
+                  </Surface>
+                </>
+              )}
 
-              <Surface as="aside" tone="blue" className="flex max-h-[520px] min-w-0 flex-col @5xl:max-h-none @5xl:min-h-[320px]">
+              {(overview || !wide) && (
+              <Surface as="aside" tone="blue" className={`flex min-w-0 flex-col ${overview ? 'max-h-[150px] @6xl:max-h-none @6xl:min-h-[176px]' : 'max-h-[520px] @4xl:max-h-none @4xl:min-h-[320px]'}`}>
                 <header className="ui-card-head flex items-center gap-2 px-3 py-1.5">
                   {selectedDesk ? (
                     <>
                       <ServerIcon live={selectedDesk.actors.length > 0} size={16} />
                       <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{selectedDesk.host.label}</span>
                       <button type="button" className="text-muted hover:text-content cursor-pointer text-xs" onClick={() => setSelected(null)} title={t('office.detailClose')}>
+                        ✕
+                      </button>
+                    </>
+                  ) : asideRoom ? (
+                    <>
+                      <span className="text-content min-w-0 flex-1 truncate text-xs font-medium">{asideRoom.name || t('office.ungrouped')}</span>
+                      <span className="text-subtle shrink-0 text-[11px] tabular-nums">{t('office.islandHosts', { n: asideRoom.desks.length })}</span>
+                      <button type="button" className="text-muted hover:text-content cursor-pointer text-xs" onClick={() => setGroupFilter(null)} title={t('office.filterGroupClear')}>
                         ✕
                       </button>
                     </>
@@ -987,8 +1061,8 @@ export function OfficePanel({
                   )}
                 </header>
                 {/* Cột bên cao theo sơ đồ: nội dung dài thì cuộn trong cột, không đẩy trang */}
-                <div className="relative min-h-0 flex-1">
-                  <div className="overflow-y-auto p-2.5 @5xl:absolute @5xl:inset-0">
+                <div className={`relative min-h-0 flex-1 ${overview ? 'flex flex-col' : ''}`}>
+                  <div className={`overflow-y-auto p-2.5 ${overview ? 'min-h-0 @6xl:absolute @6xl:inset-0' : '@4xl:absolute @4xl:inset-0'}`}>
                     {selectedDesk && (
                       <>
                         <p className="text-subtle mb-2 text-[11px]">{groupName(selectedDesk) || t('office.ungrouped')}</p>
@@ -1037,6 +1111,37 @@ export function OfficePanel({
                       </>
                     )}
 
+                    {/* Đang chọn một nhóm: mọi máy của nhóm, kể cả máy không đủ chỗ vẽ trong phòng */}
+                    {asideRoom && (
+                      <>
+                        <ul className="mb-3 flex flex-col gap-1">
+                          {asideRoom.desks.map((desk) => {
+                            const status = deskStatus(desk)
+                            const ai = desk.actors.find((a) => a.kind === 'ai')
+                            const face = ai ? agentAvatar(ai.name) : desk.actors.some((a) => a.kind === 'you') ? statYouUrl : desk.actors.length > 0 ? statJobUrl : null
+                            return (
+                              <li key={desk.host.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => pickHost(desk.host.id)}
+                                  className="ui-row border-edge bg-input hover:bg-hover flex w-full cursor-pointer items-center gap-2.5 rounded border px-2 py-1.5 text-left"
+                                >
+                                  <span className="flex size-8 shrink-0 items-center justify-center">
+                                    {face ? <img src={face} alt="" className="size-8 object-contain" draggable={false} /> : <ServerIcon live={status.color === 'text-success'} size={18} />}
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="text-content block truncate text-xs font-medium">{desk.host.label}</span>
+                                    <span className={`block truncate text-[10px] ${status.color}`}>{status.text}</span>
+                                  </span>
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                        <div className="text-subtle mb-1.5 text-[10px] font-semibold tracking-wider uppercase">{t(replay ? 'office.replayAllItems' : 'office.feedTitle')}</div>
+                      </>
+                    )}
+
                     {replay &&
                       (listed.length === 0 ? (
                         <p className="text-subtle text-xs leading-relaxed">{history ? t(selectedDesk ? 'office.replayDeskNone' : 'office.replayBucketNone') : ''}</p>
@@ -1047,10 +1152,11 @@ export function OfficePanel({
                         </>
                       ))}
 
-                    {!replay && !selectedDesk && (feed.length === 0 ? <p className="text-subtle text-xs leading-relaxed">{t('office.feedEmpty')}</p> : <ul className="flex flex-col gap-1">{feed.map(feedRow)}</ul>)}
+                    {!replay && !selectedDesk && (groupFeed.length === 0 ? <p className="text-subtle text-xs leading-relaxed">{t('office.feedEmpty')}</p> : <ul className="flex flex-col gap-1">{groupFeed.map(feedRow)}</ul>)}
                   </div>
                 </div>
               </Surface>
+              )}
             </div>
 
             {/* ════ Agent · Job · Tài nguyên ════ (bản tổng quan ở Home dừng ở sơ đồ) */}
@@ -1285,16 +1391,7 @@ export function OfficePanel({
                       const online = replay ? undefined : onlineOf(desk.host.id)
                       const monitor = replay ? undefined : monitorData[desk.host.id]
                       const sample = monitor?.sample?.ok ? monitor.sample : null
-                      const kindsHere = KINDS.filter((kind) => desk.actors.some((a) => a.kind === kind))
-                      const status = desk.alert
-                        ? t(replay ? 'office.alertPast' : desk.alert === 'critical' ? 'office.hostCritical' : 'office.hostWarning')
-                        : kindsHere.length > 0
-                          ? kindsHere.map((kind) => t(kind === 'you' ? 'office.hostYou' : kind === 'ai' ? 'office.hostAi' : replay ? 'office.hostJobPast' : 'office.hostJob')).join(' · ')
-                          : online === true
-                            ? t('office.hostOnline')
-                            : online === false
-                              ? t('office.hostOffline')
-                              : t('office.hostIdle')
+                      const status = deskStatus(desk)
                       const live = desk.actors.length > 0 || online === true
                       // Màu thẻ (theme Neon) = màu đảo của nhóm trên sơ đồ; có cảnh báo thì màu cảnh báo
                       const hue = desk.alert === 'critical' ? 'var(--c-danger)' : desk.alert === 'warning' ? 'var(--c-warning)' : (deskColor.get(desk.host.id) ?? 'var(--c-accent)')
@@ -1328,11 +1425,9 @@ export function OfficePanel({
                             </span>
                           </div>
                           <div
-                            className={`ui-host-status truncate text-[10px] ${
-                              desk.alert === 'critical' ? 'text-danger' : desk.alert === 'warning' ? 'text-warning' : kindsHere.length > 0 || online === true ? 'text-success' : online === false ? 'text-danger' : 'text-subtle'
-                            }`}
+                            className={`ui-host-status truncate text-[10px] ${status.color}`}
                           >
-                            {status}
+                            {status.text}
                           </div>
                           {/* Số đo chỉ có ở máy đang bật Monitoring; máy khác để trống chứ không vẽ số giả */}
                           {sample && (

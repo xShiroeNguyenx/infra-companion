@@ -99,6 +99,8 @@ export interface MapScanEvent {
   process: string | null
   count: number
   at: number
+  /** Chỉ có ở 'recovered': lúc kết nối này bị ghi là mất. */
+  lostAt?: number
 }
 
 export interface HostScanDto {
@@ -1186,6 +1188,8 @@ export type MapEdgeTone = 'ok' | 'warn' | 'lost' | 'down'
 
 /** CLOSE-WAIT dồn tới mức này mới đáng nói: vài cái lẻ tẻ là chuyện thường của connection pool. */
 export const MAP_CLOSE_WAIT_WARN = 20
+/** Kết nối mất mà không nối lại: sơ đồ thôi theo dõi sau chừng này, nên sau đó không còn sự kiện nối lại nào. */
+export const MAP_LOST_FORGET_MS = 24 * 3600_000
 
 export function mapEdgeTone(edge: Pick<MapEdge, 'synSent' | 'closeWait' | 'lostAt'>, toStatus: MapStatus): MapEdgeTone {
   if (toStatus === 'down') return 'down'

@@ -51,7 +51,7 @@ describe('updateConnHistory — kết nối bị mất', () => {
     expect(lostFromHistory(r.history)).toEqual([{ peerIp: '10.20.30.43', peerPort: 3306, process: 'java', lostAt: 5 * MIN, lastCount: 4 }])
 
     const more = run([scan([]), scan([DB])], r.history, r.t)
-    expect(more.events.map((e) => e.kind)).toEqual(['recovered'])
+    expect(more.events.map((e) => [e.kind, e.lostAt])).toEqual([['recovered', 5 * MIN]])
     expect(lostFromHistory(more.history)).toEqual([])
   })
 
@@ -351,6 +351,7 @@ describe('updateConnHistory — máy tự gọi service của chính nó', () =>
 
     const back = run([own([], [listen(443)]), own([], [listen(443)]), up], r.history, r.t)
     expect(kinds(back)).toEqual(['recovered'])
+    expect(back.events[0]!.lostAt).toBe(r.events[0]!.at)
     expect(lostFromHistory(back.history)).toEqual([])
   })
 

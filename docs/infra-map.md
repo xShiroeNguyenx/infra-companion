@@ -95,6 +95,8 @@ lần quét THÀNH CÔNG:
   nối đó vẫn được nhớ và vẽ; SYN-SENT / CLOSE-WAIT vẫn báo với mọi IP. Mục đang "mất" kiểu cũ được
   gỡ im lặng ở lần quét kế (không bắn "nối lại"). Vault khoá (không có tập IP) → theo dõi mọi IP
   như trước, để không lặng lẽ bỏ sót host thật.
+- Sự kiện "nối lại" mang theo `lostAt`, chi tiết ghi "Mất từ …, kéo dài …" (từ v0.23.0): cảnh báo mất có thể
+  nằm ở ngày khác, thiếu câu này thì trông như khôi phục mà chưa từng mất.
 - **Chống nảy**: một kết nối đã báo "mất" 2 lần trong 1 giờ thì các lần mất / nối lại sau đó chỉ đổi
   trạng thái trên sơ đồ, không ghi thêm sự kiện, cho tới khi yên được 1 giờ.
 - **SYN-SENT** hoặc **CLOSE-WAIT ≥ 20** kéo dài 2 lần quét → một cảnh báo mỗi đợt. Một đợt chỉ hết khi các

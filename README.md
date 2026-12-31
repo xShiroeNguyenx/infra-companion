@@ -187,11 +187,11 @@ All screenshots show the real app filled with sample servers.
 - Add hosts with protocol **VNC** (default 5900) or **RDP** (default 3389) — open them from the sidebar's 🖥️ button
 
 ### Infra office — who is working where, right now
-- **A control centre for the fleet** — this computer in the middle, each host group an island around it, each server a block that lights up when something is really happening there: one of your terminal / SFTP / VNC sessions, a bulk command, an AI calling through MCP, or a scheduled job
+- **An office for the fleet** — each host group is a row of desks, each server a screen that lights up when something is really happening there, with you or an AI agent in the chair: one of your terminal / SFTP / VNC sessions, a bulk command, an AI calling through MCP, or a scheduled job
 - **Counters, agents, jobs and resources** — who is calling and on which servers, how long each job has run (with an estimate from its last run), and CPU / memory / disk / network of the servers Monitoring is watching — never numbers the app cannot measure
-- **Recent activity and a card per server** — AI calls, job runs and alerts newest first; filter servers by online, job, your session, MCP or alert, or click an island to see one group
+- **Recent activity and a card per server** — AI calls, job runs and alerts newest first; filter servers by online, job, your session, MCP or alert, or click a group to see all its servers
 - **Replay** — go back over the last hour, day or week on a timeline and see who was working on which machine in each slot, with the commands, AI calls and job runs behind it
-- **No extra connections** — it only shows what already goes through the app, and never asks a server who is logged in; only the islands with activity move
+- **No extra connections** — it only shows what already goes through the app, and never asks a server who is logged in; only the desks with activity move
 
 ### Docker — containers across your servers
 - **Lists the containers on a host over its own SSH route** — jump hosts and login scripts included — grouped by Compose project, with image, status, ports, and CPU/memory from `docker stats`

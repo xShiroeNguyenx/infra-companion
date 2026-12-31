@@ -13,7 +13,10 @@ import {
   foldSearchText,
   groupEventsByDay,
   groupSimilarEvents,
+  lossOutcomes,
+  MAP_LOST_FORGET_MS,
   markerX,
+  summarizeLoss,
   toChartMarkers,
   type AppEventDto
 } from '@infra/shared'
@@ -262,5 +265,46 @@ describe('dailyToneCounts', () => {
   test('qua ranh giới tháng / năm', () => {
     const rows = dailyToneCounts([], 3, at(2027, 1, 1, 8))
     expect(rows.map((r) => r.key)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01'])
+  })
+})
+
+describe('lossOutcomes / summarizeLoss', () => {
+  const lost = (id: number, ts: number, over: Partial<AppEventDto> = {}): AppEventDto =>
+    ev(id, { ts, source: 'map', title: '🔴 [app-01] mất kết nối tới db-tunnel:3306 (MySQL)', ...over })
+  const back = (id: number, ts: number, over: Partial<AppEventDto> = {}): AppEventDto =>
+    ev(id, { ts, source: 'map', kind: 'recover', severity: 'info', title: '✅ [app-01] đã kết nối lại tới db-tunnel:3306 (MySQL)', ...over })
+
+  test('ghép với lần nối lại KẾ TIẾP, thứ tự đầu vào không quan trọng', () => {
+    const events = [lost(1, 10), back(2, 20), lost(3, 30), back(4, 40), lost(5, 50)]
+    const want = [
+      [1, { state: 'recovered', at: 20 }],
+      [3, { state: 'recovered', at: 40 }],
+      [5, { state: 'open' }]
+    ]
+    for (const list of [events, [...events].reverse()]) expect([...lossOutcomes(list, 60)].sort((a, b) => a[0] - b[0])).toEqual(want)
+  })
+
+  test('khác host hoặc khác cổng thì không ghép', () => {
+    const other = back(3, 30, { title: '✅ [app-01] đã kết nối lại tới db-tunnel:3307' })
+    expect(lossOutcomes([lost(1, 10), back(2, 20, { hostId: 'h2' }), other], 40).get(1)).toEqual({ state: 'open' })
+  })
+
+  test('quá hạn theo dõi, hoặc mất thêm lần nữa mà không có nối lại ở giữa → không rõ', () => {
+    expect(lossOutcomes([lost(1, 0)], MAP_LOST_FORGET_MS).get(1)).toEqual({ state: 'open' })
+    expect(lossOutcomes([lost(1, 0)], MAP_LOST_FORGET_MS + 1).get(1)).toEqual({ state: 'unknown' })
+    const twice = lossOutcomes([lost(1, 10), lost(2, 20)], 30)
+    expect([twice.get(1), twice.get(2)]).toEqual([{ state: 'unknown' }, { state: 'open' }])
+  })
+
+  test('cảnh báo loại khác không có trạng thái', () => {
+    const syn = lost(1, 10, { title: '🔴 [app-01] không kết nối được tới db-tunnel:3306 (MySQL)' })
+    expect(lossOutcomes([syn, lost(2, 10, { source: 'monitor' })], 20).size).toBe(0)
+  })
+
+  test('nhóm: còn chưa khôi phục thì đếm; hết thì lấy lần khôi phục muộn nhất', () => {
+    const outcomes = lossOutcomes([lost(1, 10), back(2, 20), lost(3, 30), back(4, 40), lost(5, 15, { hostId: 'h2' })], 50)
+    expect(summarizeLoss([{ id: 1 }, { id: 3 }, { id: 5 }], outcomes)).toEqual({ state: 'open', open: 1 })
+    expect(summarizeLoss([{ id: 1 }, { id: 3 }], outcomes)).toEqual({ state: 'recovered', at: 40, open: 0 })
+    expect(summarizeLoss([{ id: 2 }], outcomes)).toBeNull()
   })
 })

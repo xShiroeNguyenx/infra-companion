@@ -998,7 +998,7 @@ export type GdriveLoginResult =
   | { ok: true; email: string | null }
   | {
       ok: false
-      error: 'clientNotConfigured' | 'vaultLocked' | 'timeout' | 'denied' | 'stateMismatch' | 'network' | 'badResponse'
+      error: 'clientNotConfigured' | 'vaultLocked' | 'timeout' | 'denied' | 'stateMismatch' | 'network' | 'badResponse' | 'noDriveScope'
       detail?: string
     }
 

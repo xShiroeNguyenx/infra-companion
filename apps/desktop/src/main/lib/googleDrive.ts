@@ -19,6 +19,7 @@ import {
   buildDriveListContainsUrl,
   buildGoogleAuthUrl,
   buildMultipartUpload,
+  driveScopeGranted,
   emailFromIdToken,
   findNearMissBlobs,
   newOAuthState,
@@ -270,6 +271,8 @@ export async function gdriveLogin(): Promise<GdriveLoginResult> {
   }
   const parsed = parseTokenResponse(json)
   if (!parsed.ok) return { ok: false, error: 'badResponse', detail: parsed.error }
+  // Không lưu token thiếu quyền: kết nối đang chạy tốt (nếu có) phải còn nguyên
+  if (!driveScopeGranted(json)) return { ok: false, error: 'noDriveScope' }
   if (!parsed.tokens.refreshToken) {
     // prompt=consent lẽ ra luôn cấp refresh token — thiếu là bất thường, nói thẳng thay vì
     // "đăng nhập thành công" rồi chết im lặng sau một giờ (§8)

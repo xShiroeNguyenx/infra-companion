@@ -585,39 +585,109 @@ export function officeIslandBlocks(desks: readonly OfficeDesk[], max: number = O
     .map((e) => e.desk)
 }
 
-export interface OfficeIslandLayout {
+/** Mỗi hàng tối đa chừng này đảo — nhiều hơn thì thêm hàng, không bóp nhỏ đảo. */
+export const OFFICE_ISLANDS_PER_ROW = 5
+
+export interface OfficeIslandStrip {
   width: number
   height: number
   hub: { x: number; y: number }
-  /** Tâm của từng đảo, cùng thứ tự với danh sách nhóm đưa vào. */
-  spots: Array<{ x: number; y: number }>
+  /** Mép trái của vùng đảo: đường nối đi từ máy này tới đây rồi mới chạy ngang. */
+  laneX: number
+  /** Tâm từng đảo, cùng thứ tự với danh sách nhóm; `lane` = cao độ đoạn chạy ngang của đường nối tới nó. */
+  spots: Array<{ x: number; y: number; lane: number }>
 }
 
-/** Mỗi hàng tối đa chừng này đảo — nhiều hơn thì thêm hàng, không bóp nhỏ đảo. */
-export const OFFICE_ISLANDS_PER_ROW = 5
-const ISLAND_W = 1000
-const ISLAND_ROW_H = 150
-const ISLAND_TOP = 95
+const STRIP_W = 1080
+const STRIP_LANE_X = 176
+const STRIP_ROW_H = 160
+/** Tâm đảo cách đỉnh hàng: chừa chỗ cho nhãn nhóm (cao 80 phía trên tâm). */
+const STRIP_TOP = 86
 
 /**
- * Xếp `count` đảo thành các hàng phía trên và phía dưới máy này (tâm). Thứ tự đảo đi từ trên
- * xuống, trái sang phải nên nhóm không đổi chỗ khi hoạt động thay đổi. Chiều cao tự tăng theo số
- * hàng; chiều rộng cố định để renderer co giãn bằng viewBox.
+ * Bản dẹt cho Dashboard: máy này ở bên trái, các đảo xếp hàng ngang bên phải, đường nối chạy dưới chân
+ * đảo. Đảo giữ nguyên cỡ (nên chữ vẫn đọc được), chỉ bỏ khoảng trống của bố cục toả tròn.
+ * Đảo càng xa thì đường càng thấp, nên đường này không cắt ngang chỗ đường kia rẽ lên.
  */
-export function officeIslandLayout(count: number): OfficeIslandLayout {
+export function officeIslandStrip(count: number): OfficeIslandStrip {
   const n = Math.max(0, Math.floor(count))
-  const rows = n === 0 ? 0 : n === 1 ? 1 : Math.max(2, Math.ceil(n / OFFICE_ISLANDS_PER_ROW))
-  const above = Math.ceil(rows / 2)
-  const hubY = ISLAND_TOP + above * ISLAND_ROW_H
-  const spots: Array<{ x: number; y: number }> = []
+  const rows = Math.max(1, Math.ceil(n / OFFICE_ISLANDS_PER_ROW))
+  const height = rows * STRIP_ROW_H
+  const spots: OfficeIslandStrip['spots'] = []
   for (let r = 0; r < rows; r++) {
-    // Chia đều, hàng trên nhận phần dư: 5 nhóm → 3 trên, 2 dưới
     const inRow = Math.floor(n / rows) + (r < n % rows ? 1 : 0)
-    const y = r < above ? ISLAND_TOP + r * ISLAND_ROW_H : hubY + (r - above + 1) * ISLAND_ROW_H
-    for (let i = 0; i < inRow; i++) spots.push({ x: Math.round((ISLAND_W * (i + 1)) / (inRow + 1)), y })
+    const y = r * STRIP_ROW_H + STRIP_TOP
+    const pitch = (STRIP_W - STRIP_LANE_X) / Math.max(1, inRow)
+    for (let i = 0; i < inRow; i++) spots.push({ x: Math.round(STRIP_LANE_X + pitch * (i + 0.5)), y, lane: y + 53 + i * 4 })
   }
-  const below = rows - above
-  return { width: ISLAND_W, height: hubY + below * ISLAND_ROW_H + 90, hub: { x: ISLAND_W / 2, y: hubY }, spots }
+  return { width: STRIP_W, height, hub: { x: 86, y: height / 2 - 18 }, laneX: STRIP_LANE_X, spots }
+}
+
+/** Một dãy bàn trong phòng vẽ tối đa chừng này máy; nhóm lớn hơn thì chọn như `officeIslandBlocks`. */
+export const OFFICE_ROOM_SEATS = 5
+
+export interface OfficeRoomLayout {
+  width: number
+  height: number
+  wallHeight: number
+  /** Bề ngang một chỗ ngồi. */
+  slot: number
+  /** Góc trên trái mặt bàn của từng nhóm, cùng thứ tự với danh sách đưa vào. */
+  desks: Array<{ x: number; y: number; width: number }>
+}
+
+const ROOM_SLOT = 78
+const ROOM_WALL = 236
+const ROOM_MARGIN = 40
+const ROOM_GAP = 40
+const ROOM_ROW_H = 186
+/** Mặt bàn hàng đầu cách chân tường: chừa chỗ cho góc nghỉ và bảng tên nhóm. */
+const ROOM_FIRST = 96
+/** Từ mặt bàn hàng cuối tới mép dưới phòng (chân ghế + bồn cây). */
+const ROOM_BOTTOM = 158
+/** Phòng rộng dần theo số nhóm: ít nhóm mà phòng vẫn rộng thì bàn nhỏ xíu giữa sàn trống. */
+const ROOM_SIZES: ReadonlyArray<{ width: number; rows: number }> = [
+  { width: 940, rows: 2 },
+  { width: 1120, rows: 3 },
+  { width: 1300, rows: 4 },
+  { width: 1500, rows: Number.POSITIVE_INFINITY }
+]
+
+function roomRows(widths: readonly number[], room: number): number[][] {
+  const rows: number[][] = []
+  let used = Number.POSITIVE_INFINITY
+  widths.forEach((w, i) => {
+    if (used + ROOM_GAP + w > room - 2 * ROOM_MARGIN) {
+      rows.push([i])
+      used = w
+    } else {
+      rows[rows.length - 1]!.push(i)
+      used += ROOM_GAP + w
+    }
+  })
+  return rows
+}
+
+/**
+ * Xếp các dãy bàn vào phòng theo hàng, giữ nguyên thứ tự nhóm: vị trí chỉ đổi khi số máy hay số nhóm
+ * đổi, không đổi theo hoạt động. `seats` = số máy được vẽ của từng nhóm. Dãy ít máy vẫn rộng bằng hai
+ * chỗ để đủ chỗ cho tên nhóm.
+ */
+export function officeRoomLayout(seats: readonly number[]): OfficeRoomLayout {
+  const widths = seats.map((n) => Math.min(OFFICE_ROOM_SEATS, Math.max(2, Math.floor(n))) * ROOM_SLOT + 26)
+  const size = ROOM_SIZES.find((s) => roomRows(widths, s.width).length <= s.rows)!
+  const rows = roomRows(widths, size.width)
+  const desks: OfficeRoomLayout['desks'] = []
+  rows.forEach((row, r) => {
+    const free = size.width - row.reduce((sum, i) => sum + widths[i]!, 0)
+    const gap = free / (row.length + 1)
+    let x = gap
+    for (const i of row) {
+      desks.push({ x: Math.round(x), y: ROOM_WALL + ROOM_FIRST + r * ROOM_ROW_H, width: widths[i]! })
+      x += widths[i]! + gap
+    }
+  })
+  return { width: size.width, height: ROOM_WALL + ROOM_FIRST + Math.max(0, rows.length - 1) * ROOM_ROW_H + ROOM_BOTTOM, wallHeight: ROOM_WALL, slot: ROOM_SLOT, desks }
 }
 
 export interface OfficeAgent {

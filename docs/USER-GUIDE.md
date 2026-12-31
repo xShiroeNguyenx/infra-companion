@@ -63,7 +63,7 @@ You can look at a password you stored. Edit the host → **👁 Show saved passw
 
 **What's on it**:
 - **Tools** — **one row of ten icons** across the top, plus **⊞ All** at the end, which opens the *All features* tab (full list, descriptions, search). That page groups the tools by area. Each group folds away with the arrow on its heading, and the app remembers this on this computer. `Ctrl+K` jumps to its search box and `Esc` clears it. The row **orders itself by how much you use each tool**: every time a tool opens — from the grid, the `⋯` menu, the palette or a tab — it scores a point, and points fade with a 30-day half-life, so a fortnight of heavy use months ago no longer holds a tile that this week's habit can never win back. Before you've used anything the order is simply the catalogue order. **✎ Arrange** (top right of the section) opens a panel to **pin** the tools that should always keep a tile — pinned ones come first, drag them into the order you want — with every tool listed underneath, its usage count beside it, and the ones that no longer fit the row dimmed so you can see what got cut. Plugins that are on and have a page are in the row and in the panel too, with their own icon (since v0.15.3): pin one and it keeps a tile; open it often and it earns one. Nothing disappears: whatever misses the row is one click away under ⊞ All. Hover an icon for its name. Pins and counts are per-machine.
-- **The infra office sits directly under the tools** — a compact version of the 🏢 *Infra office* tab (15S): the counters (groups, servers, online, your sessions, agents calling, tunnels & transfers, alerts), the island map with this computer in the middle and one island per host group, and the recent-activity column. **Open in full →** opens the office tab with the agent, tunnels & transfers and resource cards, the card for every server and Replay.
+- **The infra office sits directly under the tools** — a compact version of the 🏢 *Infra office* tab (15S): the counters (groups, servers, online, your sessions, agents calling, tunnels & transfers, alerts), the island map as a low strip with this computer on the left and one island per host group beside it (five per row), and the recent-activity column. **Open in full →** opens the office tab with the agent, tunnels & transfers and resource cards, the card for every server and Replay.
 - **The header** at the top of the page: the title and today's date, a **status label**, then quick connect and **+ New terminal**. The label only says what the app knows:
   - *Needs attention (n)* in red when something is on the *Needs attention* strip right below it (a server not answering, a failed tunnel, a replication or URL check alerting).
   - *Systems stable* in green when nothing is wrong **and** the server connection check (11B) is on, so the app knows every server answers.
@@ -1281,6 +1281,7 @@ The second tab, **Plugin checks**, lets a plugin look at a server or a MySQL con
 - Orange line: connection attempts nobody answers (`SYN-SENT`), or 20+ connections the other side closed that this server never finished closing (`CLOSE-WAIT`, usually a connection leak).
 - Red dashed line: a connection the server kept open scan after scan is missing from the last two scans. Connections that come and go, such as a nightly job, are never reported.
 - Dashed node in the suggestions list: a private address your servers talk to that is not in your host list. **Add as host** opens the host editor pre-filled from the server that saw it (group, jump path, user, key; never a password). A port that started listening in the last 24 hours is marked **NEW**.
+- A lost-connection alert in Notifications says **Recovered at** with the time, **Not recovered**, or **Recovery unknown** (nothing seen for more than 24 hours, when the map stops tracking it). Turn on **Not recovered** to list only the open ones.
 - Each of these becomes an event under the **Map** source in 🔔 Notifications, and a tray notification if OS notifications are on. Many at once are grouped into one notification.
 
 **Keeping it fresh.** **Auto rescan** reads the hosts that scanned fine every 2 minutes while the tab is visible. **Watch in background** keeps doing it while the tab is closed, but only for hosts that have Monitoring on, answer it and were scanned for the map before, two at a time, and only while the vault is unlocked. A host that needs a typed password or has an unknown host key is skipped rather than prompting you.
@@ -1319,9 +1320,9 @@ Because keys live encrypted in the vault rather than as files on disk, the `Iden
 
 A compact version — counters, island map and recent activity — is also on the Dashboard (1B).
 
-**What it is**: a control centre that shows what is happening on your fleet right now. **This computer** is in the middle, drawn as a robot: it is bright and has a pulsing ring while something is running, and dims when nothing is. Each host group is an **island** connected to it, and each server in the group is a **block** on the island. Everything drawn is something that is really going on; nothing is decoration.
+**What it is**: an office that shows what is happening on your fleet right now. Each host group is a **row of desks**, and each server in the group is a **screen with a chair**. Whoever is working on a server sits at its desk. The furniture is decoration; every person, label and lit screen is something that is really going on.
 
-**What the figures mean** — the same three figures are used everywhere on the screen:
+**What the figures mean** — in the room, a person in a teal jacket is you, a girl with cat ears is an AI agent, and a **Job** label is a scheduled job. When you and an AI are on the same server the AI has the chair and both labels show. The Dashboard version, the lists and the cards use these small figures:
 
 | Figure | Stands for | Stays until |
 |--------|-----------|-------------|
@@ -1331,20 +1332,22 @@ A compact version — counters, island map and recent activity — is also on th
 | Square head with an antenna (violet) | An AI that called a tool for that server through the MCP server. Faded while a command waits for your approval; a red dot when the call was blocked, refused or failed | About 20 seconds after the call (a call waiting for approval stays until it is answered) |
 | Clock head (teal) | A scheduled job that is running on that server | The run finishes |
 
-**The islands**
+**The desks**
 
-- A block is **grey** when nothing is happening on that server, takes the **island's colour** when someone is there, and turns **red** (critical) or **amber** (warning) when the server has an alert that has not been acknowledged.
-- The label above an island gives the group's name, how many servers it has, and how many of each figure are in it. A group marked PRODUCTION says so.
-- **An island draws at most eight blocks.** In a larger group the label says how many are drawn, and the servers with an alert or with something running are chosen first. Every server always has a card further down.
-- The line from this computer to an island **flows** and the island's outline **pulses** only while something is happening in that group or it has an alert. An idle island does not move, and nothing moves at all if your system is set to reduce motion.
-- **Click an island** to show only that group's servers in the cards below; click it again, or the *Group* chip, to clear. **Click a block** to open that server on the right.
-- An AI that calls a tool that is not about one server — listing hosts, reading the inventory — stands next to this computer.
+- A screen is **dark** when nothing is happening on that server and lit in the **colour of whoever is there** (you cyan, AI magenta, job teal). It turns **red** (critical) or **amber** (warning) when the server has an alert that has not been acknowledged; red also marks something that failed there. A **✕** on the screen means the server did not answer the connection check.
+- The sign above a row gives the group's name and how many servers it has. A red dot means the group is marked PRODUCTION; a red or amber border means a server in it has an alert.
+- **A row draws at most five servers.** In a larger group the sign says how many are drawn (*5/12*), and the servers with an alert or with something running are chosen first.
+- **Click a row, its sign, or the group in the list on the left** to see all its servers and its recent activity on the right, and only its cards below; click again, or ✕, to clear. **Click a desk** to open that server on the right.
+- The group list can be searched by group or server name. A green dot means someone is working there, a red or amber dot means an alert. The list is hidden when the window is narrow.
+- **−** and **+** under the room zoom from 100% to 200%. The button next to them widens the room and hides the side columns; clicking a desk brings them back.
+- Only desks with activity or an alert move. Movement stops about 10 seconds after you switch to another app, and nothing moves at all if your system is set to reduce motion.
+- An AI that calls a tool that is not about one server — listing hosts, reading the inventory — is shown by a label above the sofa.
 
 **The counters** at the top: groups, servers, **online**, your sessions, agents calling, tunnels & transfers running, and alerts. *Online* is what the server connection check last saw (11B); when the check is off the counter shows a dash instead of a guess.
 
-**Recent activity** (right of the islands) lists AI calls, finished job runs, alerts and recoveries, newest first. Click a line that names a server to open it.
+**Recent activity** (right of the room) lists AI calls, finished job runs, alerts and recoveries, newest first. Click a line that names a server to open it.
 
-**Click a server** — a block or a card — and the right column shows who is there and what each one is doing (for an AI, the tool and the command it ran), a link to the tab that holds your session, and a button to open a terminal to that machine. ✕ returns to recent activity.
+**Click a server** — a desk or a card — and the right column shows who is there and what each one is doing (for an AI, the tool and the command it ran), a link to the tab that holds your session, and a button to open a terminal to that machine. ✕ returns to recent activity.
 
 **Agents in the last 10 minutes** — one card per AI client that called through MCP in the last 10 minutes, with a character portrait (the same client always gets the same portrait): the servers it touched, its last command, and a badge.
 
