@@ -28,7 +28,7 @@ export interface FeedPasswordOptions {
 }
 
 /**
- * Nạp mật khẩu su/sudo của login script qua stdin của kênh exec: chờ dấu nhắc trên stderr rồi
+ * Nạp mật khẩu ssh/su/sudo của login script qua stdin của kênh exec: chờ dấu nhắc trên stderr rồi
  * mới ghi (xem `PasswordResponder`). Mật khẩu vì thế không bao giờ nằm trong lệnh — tức không
  * hiện trong `ps` của gate hay máy đích.
  *

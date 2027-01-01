@@ -9,7 +9,7 @@ import {
 
 const OPTS = '-o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10'
 const OPTS_PW =
-  '-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1'
+  '-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 -o ControlPath=none -o ForwardX11=no'
 
 describe('planExecFromLoginSteps (Bulk / Monitoring / MCP)', () => {
   it('trả null khi không có bước nào', () => {
@@ -33,10 +33,46 @@ describe('planExecFromLoginSteps (Bulk / Monitoring / MCP)', () => {
     expect(cmd).toBe(`ssh ${OPTS} web-01 'cat /proc/loadavg'`)
   })
 
-  it('hop ssh có password → dùng sshpass với opts password', () => {
-    const plan = planExecFromLoginSteps([{ send: 'ssh deploy@web-01' }, { send: 'PW', secret: true }], 'uptime')
-    expect(plan?.command).toBe(`env LC_ALL=C sshpass -p 'PW' ssh ${OPTS_PW} deploy@web-01 'uptime'`)
-    expect(plan?.passwords).toEqual([])
+  // Chạy thật với OpenSSH: askpass.test.ts
+  it('hop ssh có password → hỏi qua askpass, mật khẩu không nằm trong lệnh, không cần sshpass', () => {
+    const plan = planExecFromLoginSteps([{ send: 'ssh deploy@web-01' }, { send: 'PW-SSH', secret: true }], 'uptime')
+    expect(plan?.command).toMatch(/^env LC_ALL=C sh -c '[^']+' infra-askpass ssh /)
+    expect(plan?.command.endsWith(` infra-askpass ssh ${OPTS_PW} deploy@web-01 'uptime'`)).toBe(true)
+    expect(plan?.command).not.toMatch(/PW-SSH|sshpass/)
+    expect(plan?.passwords).toEqual([{ prompt: '[ssh] password 1:', password: 'PW-SSH' }])
+  })
+
+  it('script askpass không có nháy đơn, $(…), $?, heredoc, dấu ! — đi được qua nhiều hop và csh', () => {
+    const plan = planExecFromLoginSteps([{ send: 'ssh web-01' }, { send: 'PW', secret: true }], 'uptime')
+    const script = /^env LC_ALL=C sh -c '([^']+)' infra-askpass/.exec(plan?.command ?? '')?.[1]
+    expect(script).toBeDefined()
+    expect(script).not.toMatch(/\$\(|\$\?|<<|!|\n/)
+  })
+
+  it('ssh và su xen kẽ → mật khẩu theo đúng thứ tự máy hỏi', () => {
+    const plan = planExecFromLoginSteps(
+      [
+        { send: 'ssh web-01' },
+        { send: 'PW-A', secret: true },
+        { send: 'su - admin' },
+        { send: 'PW-B', secret: true },
+        { send: 'ssh web-02' },
+        { send: 'PW-C', secret: true }
+      ],
+      'uptime'
+    )
+    expect(plan?.passwords).toEqual([
+      { prompt: '[ssh] password 1:', password: 'PW-A' },
+      { prompt: null, password: 'PW-B' },
+      { prompt: '[ssh] password 3:', password: 'PW-C' }
+    ])
+    expect(plan?.command).not.toMatch(/PW-[ABC]/)
+  })
+
+  it('ba hop có password → lệnh không phình quá giới hạn một tham số của Linux (128 KB)', () => {
+    const steps = ['web-01', 'web-02', 'web-03'].flatMap((h) => [{ send: `ssh ${h}` }, { send: 'PW', secret: true }])
+    const command = `echo ${"'x' ".repeat(200)}`
+    expect(planExecFromLoginSteps(steps, command)!.command.length).toBeLessThan(64 * 1024)
   })
 
   it('2 hop ssh lồng nhau, quote từng lớp', () => {
@@ -176,6 +212,13 @@ describe('stripPasswordPrompts (dấu nhắc mật khẩu của su/sudo ở đ�
 
   it('bóc được dấu nhắc riêng app đặt cho sudo', () => {
     expect(stripPasswordPrompts('[sudo] password 1: df: /x\n')).toBe('df: /x\n')
+  })
+
+  it('dấu nhắc askpass bóc được cả khi nằm giữa stderr', () => {
+    expect(
+      stripPasswordPrompts("Warning: Permanently added 'web-02' (RSA) to the list of known hosts.\r\n[ssh] password 1:\n[ssh] password 2:\nls: /x\n")
+    ).toBe("Warning: Permanently added 'web-02' (RSA) to the list of known hosts.\r\nls: /x\n")
+    expect(stripPasswordPrompts('[ssh] password 2:')).toBe('')
   })
 
   it('nhiều hop → bóc lần lượt từng dấu nhắc', () => {

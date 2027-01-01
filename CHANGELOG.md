@@ -5,6 +5,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.23.1] — 2027-01-01
+
+### Fixed
+
+- **SFTP, MCP and every other tool now reach servers behind password SSH hops without `sshpass` on the gate.** When a login script goes through several servers and types a password at each `ssh`, the terminal worked but SFTP, MCP, Monitoring, Bulk run, tunnels and scans failed with `env: sshpass: No such file or directory` unless someone installed `sshpass` on the servers in between. The app now answers those password prompts itself, with nothing to install.
+  - Passwords of `ssh` steps no longer appear in the process list of the servers in between, where other users could read them with `ps`. Passwords of `su` and `sudo` steps already stayed out of it.
+  - A wrong password is reported with the step that refused it, after a single sign-in attempt.
+
 ## [0.23.0] — 2026-12-31
 
 ### Added

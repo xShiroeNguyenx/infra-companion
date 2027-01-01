@@ -3,7 +3,8 @@ import type { Client, ClientChannel, SFTPWrapper } from 'ssh2'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-expect-error — không có type cho đường dẫn sâu
 import sftpProtocol from 'ssh2/lib/protocol/SFTP.js'
-import type { LoginExecPlan } from '../connection/loginScript'
+import { describeExecFailure } from '../connection/execHint'
+import { stripPasswordPrompts, type LoginExecPlan } from '../connection/loginScript'
 import { feedLoginPasswords } from '../connection/passwordFeed'
 
 const SFTP = (sftpProtocol as { SFTP: SftpCtor }).SFTP
@@ -35,7 +36,7 @@ const OPEN_TIMEOUT_MS = 30_000
  *   `ssh -o... server4 -s sftp`
  *   `ssh -o... server2 'ssh -o... server4 -s sftp'`
  *   `ssh -o... server2 'su user1 -c '\''ssh ... -s sftp'\'''`
- *   kèm mật khẩu su/sudo — nạp qua stdin khi thấy dấu nhắc, TRƯỚC gói SFTP đầu tiên.
+ *   kèm mật khẩu ssh/su/sudo — nạp qua stdin khi thấy dấu nhắc, TRƯỚC gói SFTP đầu tiên.
  */
 export function openSftpOverExec(client: Client, plan: LoginExecPlan): Promise<SFTPWrapper> {
   return new Promise((resolve, reject) => {
@@ -60,7 +61,7 @@ export function openSftpOverExec(client: Client, plan: LoginExecPlan): Promise<S
         } catch {
           // đã đóng
         }
-        // kèm stderr (nếu có) — thường chứa prompt/lỗi của su/sshpass giúp chẩn đoán hop nào treo
+        // kèm stderr (nếu có) — thường chứa prompt/lỗi của su/ssh giúp chẩn đoán hop nào treo
         const hint = stderr.trim()
         const hintSuffix = hint ? ` — stderr: ${hint}` : ''
         reject(
@@ -103,7 +104,7 @@ export function openSftpOverExec(client: Client, plan: LoginExecPlan): Promise<S
         if (!settled) {
           settled = true
           clearTimeout(openTimeout)
-          reject(new Error(stderr.trim() || 'Kết nối SFTP qua máy trung gian bị đóng'))
+          reject(new Error(describeExecFailure(stderr) ?? (stripPasswordPrompts(stderr).trim() || 'Kết nối SFTP qua máy trung gian bị đóng')))
           return
         }
         // phiên đã mở mà kênh exec chết (máy đích reboot, gate vẫn sống) →
@@ -124,7 +125,7 @@ export function openSftpOverExec(client: Client, plan: LoginExecPlan): Promise<S
         reject(err instanceof Error ? err : new Error(String(err)))
       })
 
-      // Gói SFTP đầu tiên chỉ đi SAU khi su/sudo đã nhận mật khẩu: tới sớm thì su đọc nó cùng
+      // Gói SFTP đầu tiên chỉ đi SAU khi ssh/su/sudo đã nhận mật khẩu: tới sớm thì su đọc nó cùng
       // mật khẩu trong một lần read() rồi vứt đi, phiên treo tới hết OPEN_TIMEOUT_MS.
       void feedLoginPasswords(stream, plan.passwords, { endStdin: false }).then(() => {
         if (!settled) sftp._init()

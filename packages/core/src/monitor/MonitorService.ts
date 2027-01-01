@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { StringDecoder } from 'node:string_decoder'
 import type { Client } from 'ssh2'
 import { establishChain, type ChainEndpoint } from '../connection/establish'
-import { planExecFromLoginSteps, type LoginExecPlan, type LoginStepLike } from '../connection/loginScript'
+import { describeExecFailure } from '../connection/execHint'
+import { planExecFromLoginSteps, stripPasswordPrompts, type LoginExecPlan, type LoginStepLike } from '../connection/loginScript'
 import { feedLoginPasswords } from '../connection/passwordFeed'
 import type { HostKeyVerifier } from '../connection/types'
 
@@ -278,15 +279,18 @@ export class MonitorService extends EventEmitter<MonitorServiceEvents> {
           applyCounterDeltas(sample, monitor.prev, parsed.counters)
           monitor.prev = parsed.counters
         }
-        // Parse fail mà remote có báo lỗi → hiện lỗi thật (ssh hop chết, sshpass thiếu…)
+        // Parse fail mà remote có báo lỗi → hiện lỗi thật (ssh hop chết, sai mật khẩu…)
         // thay vì đoán mò "không phải Linux?"
         if (!sample.ok) {
-          const hint = (errOut + stderrDecoder.end())
+          const stderrText = errOut + stderrDecoder.end()
+          const explained = describeExecFailure(stderrText)
+          const hint = stripPasswordPrompts(stderrText)
             .split('\n')
             .filter((line) => !/^Warning: Permanently added/i.test(line.trim()))
             .join(' ')
             .trim()
-          if (hint) sample = errorSample(monitor.hostId, `Không parse được metrics — ${hint.slice(0, 200)}`)
+          if (explained) sample = errorSample(monitor.hostId, explained)
+          else if (hint) sample = errorSample(monitor.hostId, `Không parse được metrics — ${hint.slice(0, 200)}`)
         }
         this.emit('sample', sample)
       })

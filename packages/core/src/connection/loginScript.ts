@@ -3,7 +3,7 @@
  * MỘT lệnh exec không tương tác chạy trên gate, để các tính năng không có tty
  * (SFTP, Bulk exec, Monitoring) tái hiện được đường đi tới máy đích bên trong.
  *
- * Mật khẩu su/sudo KHÔNG BAO GIỜ nằm trong lệnh: lệnh là tham số dòng lệnh của shell trên gate /
+ * Mật khẩu (ssh/su/sudo) KHÔNG BAO GIỜ nằm trong lệnh: lệnh là tham số dòng lệnh của shell trên gate /
  * máy đích (và của `ssh` ở mỗi hop), nên user nào trên máy đó gõ `ps aux` cũng đọc được suốt lúc
  * lệnh chạy. Thay vào đó mỗi hàm `plan…` trả kèm danh sách mật khẩu theo đúng thứ tự máy sẽ hỏi;
  * tầng kết nối (`feedLoginPasswords`) chờ thấy dấu nhắc trên stderr rồi mới ghi mật khẩu vào stdin
@@ -27,22 +27,24 @@ function shq(s: string): string {
 const EXEC_SSH_OPTS = '-o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10'
 
 /**
- * SSH opts cho hop xác thực bằng password (qua sshpass):
- * - PreferredAuthentications=password trước: prompt do CLIENT sinh ra → LC_ALL=C ép thành
- *   "password:" tiếng Anh để sshpass match. Keyboard-interactive thì prompt do SERVER gửi
- *   (có thể là "パスワード:" tiếng Nhật) — sshpass không match được, chỉ để fallback.
- * - NumberOfPasswordPrompts=1: sai pass thì fail ngay, không để sshpass retry cùng pass
- *   nhiều lần gây khoá tài khoản.
+ * SSH opts cho hop xác thực bằng password (qua askpass, xem `askpassWrapper`):
+ * - PreferredAuthentications không có publickey: hop này LUÔN hỏi mật khẩu, nên app biết chắc phải
+ *   chờ dấu nhắc nào. keyboard-interactive để dùng được với máy chỉ bật PAM.
+ * - NumberOfPasswordPrompts=1: sai pass thì fail ngay, không thử lại cùng pass gây khoá tài khoản.
+ * - ControlPath=none: gate bật ControlMaster thì ssh dùng lại kết nối có sẵn và KHÔNG hỏi mật khẩu
+ *   → app chờ dấu nhắc mãi.
+ * - ForwardX11=no: askpass cần biến DISPLAY (giả); không tắt thì ssh tưởng có X thật để forward.
  */
 const EXEC_SSH_OPTS_PASSWORD =
-  '-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1'
+  '-o StrictHostKeyChecking=no -o ConnectTimeout=10 -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 -o ControlPath=none -o ForwardX11=no'
 
 export type LoginStepLike = { send: string; secret?: boolean }
 
-/** Một mật khẩu su/sudo phải nạp qua stdin, theo đúng thứ tự máy hỏi. */
+/** Một mật khẩu ssh/su/sudo phải nạp qua stdin, theo đúng thứ tự máy hỏi. */
 export interface LoginPassword {
   /**
-   * Dấu nhắc riêng app đặt cho bước sudo (`sudo -p`) — nhận ra chính xác bước nào đang hỏi.
+   * Dấu nhắc riêng app đặt cho bước sudo (`sudo -p`) và ssh (askpass) — nhận ra chính xác bước nào
+   * đang hỏi.
    * `null` = bước su: su không cho đặt dấu nhắc, nhận dấu nhắc chung kiểu "Password:".
    */
   prompt: string | null
@@ -55,9 +57,11 @@ export interface LoginExecPlan {
   passwords: LoginPassword[]
 }
 
+type SshAction = { kind: 'ssh'; target: string; password: string | null }
+
 type LoginAction =
-  | { kind: 'ssh'; target: string; password: string | null }
-  | { kind: 'su'; user: string; password: string | null }
+  | SshAction
+  |{ kind: 'su'; user: string; password: string | null }
   | { kind: 'sudo'; user: string | null; password: string | null }
 
 /** Lấy tên user từ phần args của lệnh su (bỏ flags như -l, -). */
@@ -119,7 +123,20 @@ function sudoPrompt(order: number): string {
 }
 
 /**
- * Bộ dựng lệnh cho MỘT lần plan: gom mật khẩu su/sudo theo thứ tự thực thi.
+ * Dấu nhắc của bước ssh thứ `order`, do script askpass in ra stderr. Khác su/sudo ở chỗ có xuống
+ * dòng, nên không dính vào dòng stderr kế tiếp.
+ */
+function sshPrompt(order: number): string {
+  return `[ssh] password ${order}:`
+}
+
+function promptOf(action: LoginAction, order: number): string | null {
+  if (action.kind === 'sudo') return sudoPrompt(order)
+  return action.kind === 'ssh' ? sshPrompt(order) : null
+}
+
+/**
+ * Bộ dựng lệnh cho MỘT lần plan: gom mật khẩu ssh/su/sudo theo thứ tự thực thi.
  *
  * Thứ tự thực thi = thứ tự trong login script: action đầu là lớp bọc NGOÀI cùng nên chạy (và
  * hỏi mật khẩu) trước. Các hàm dựng lệnh đi từ trong ra ngoài, nên thứ tự được đánh trước theo
@@ -131,16 +148,23 @@ class PlanBuilder {
 
   constructor(actions: LoginAction[]) {
     for (const action of actions) {
-      if (action.kind === 'ssh' || !action.password) continue
+      if (!action.password) continue
       const order = this.passwords.length + 1
       this.order.set(action, order)
-      this.passwords.push({ prompt: action.kind === 'sudo' ? sudoPrompt(order) : null, password: action.password })
+      this.passwords.push({ prompt: promptOf(action, order), password: action.password })
     }
+  }
+
+  /** Lệnh `ssh` tới một hop; `tail` là phần đứng sau tên máy: lệnh đã quote, hoặc `-s sftp`. */
+  ssh(action: SshAction, tail: string): string {
+    const order = this.order.get(action)
+    if (order === undefined) return `ssh ${EXEC_SSH_OPTS} ${action.target} ${tail}`
+    return `${askpassWrapper(order)} ssh ${EXEC_SSH_OPTS_PASSWORD} ${action.target} ${tail}`
   }
 
   /** Bọc lệnh bằng một action su/sudo/ssh. */
   wrap(action: LoginAction, inner: string): string {
-    if (action.kind === 'ssh') return buildSshHopCmd(action.target, action.password, inner)
+    if (action.kind === 'ssh') return this.ssh(action, shq(inner))
     if (action.kind === 'su') return `su ${action.user} -c ${shq(inner)}`
     const userFlag = action.user ? `-u ${action.user} ` : ''
     const order = this.order.get(action)
@@ -154,28 +178,67 @@ class PlanBuilder {
   }
 }
 
-/**
- * Tiền tố sshpass cho SSH hop cần password.
- *
- * Chỉ dùng cho `ssh` — ssh đọc password từ /dev/tty (controlling terminal), nên sshpass
- * cấp một pty riêng để trả lời prompt mà KHÔNG đụng stdin/stdout (nơi dữ liệu SFTP chảy
- * qua). KHÔNG dùng cho su/sudo: nhiều bản su ghi prompt ra stderr rồi đọc password từ
- * /dev/tty theo cách sshpass không bắt được → treo.
- *
- * `env LC_ALL=C`: ép prompt ssh client thành tiếng Anh ("...password:") để sshpass match
- * chuỗi mặc định "assword"; prompt tiếng Nhật "パスワード:" sẽ không match.
- *
- * Còn lại một chỗ mật khẩu nằm trên dòng lệnh: `sshpass -p`. sshpass tự xoá mật khẩu khỏi argv
- * của nó ngay khi chạy, nhưng hop ssh lồng ở hop sau vẫn nằm trong tham số của `ssh` ở hop trước.
- */
-function sshpassPrefix(password: string): string {
-  return `env LC_ALL=C sshpass -p ${shq(password)} `
+/** Quote bằng nháy kép, mọi ký tự giữ nghĩa đen trong sh. */
+function dq(s: string): string {
+  return `"${s.replace(/[\\"$`]/g, '\\$&')}"`
 }
 
-/** Bọc innerCmd bởi một SSH hop trung gian (dùng sshpass khi hop có password). */
-function buildSshHopCmd(target: string, password: string | null, innerCmd: string): string {
-  if (password) return `${sshpassPrefix(password)}ssh ${EXEC_SSH_OPTS_PASSWORD} ${target} ${shq(innerCmd)}`
-  return `ssh ${EXEC_SSH_OPTS} ${target} ${shq(innerCmd)}`
+/** Đầu các dòng lỗi do chính askpass in ra stderr; `describeExecFailure` nhận ra và giải thích. */
+export const ASKPASS_REJECTED = 'infra-askpass: rejected: '
+export const ASKPASS_NO_DIR = 'infra-askpass: no usable temp folder'
+
+/**
+ * Tiền tố cho SSH hop cần password: `<tiền tố> ssh …` chạy được trên máy KHÔNG cài thêm gì.
+ *
+ * ssh không đọc mật khẩu từ stdin; không có terminal thì nó gọi chương trình `SSH_ASKPASS` để hỏi
+ * (bản cũ cần thêm `DISPLAY`; từ 8.4 ép được bằng `SSH_ASKPASS_REQUIRE`). Askpass thừa kế
+ * stdin/stderr của ssh, nên ở đây nó chỉ là cái cầu: in dấu nhắc riêng của app ra stderr rồi đọc MỘT
+ * dòng từ stdin, cùng cách app trả lời su/sudo. `read` của sh đọc từng byte trên pipe nên không nuốt
+ * gói SFTP / byte tunnel đứng sau mật khẩu.
+ *
+ * Bản trước dùng `sshpass -p`: máy trung gian phải cài thêm gói, và mật khẩu của hop sau nằm trong
+ * tham số `ssh` của hop trước, ai trên máy đó gõ `ps` cũng đọc được.
+ *
+ * Askpass phải là một FILE chạy được: ghi vào thư mục tạm 0700, xoá khi ssh kết thúc. File không chứa
+ * mật khẩu nên có sót lại (gate chết giữa chừng) cũng không lộ gì. Thử nhiều chỗ vì /tmp hay bị mount
+ * `noexec`, còn sau su/sudo thì home có thể không ghi được. `mkdir` vừa tạo vừa giữ chỗ: ai tạo sẵn
+ * thư mục hay symlink trùng tên thì nó thất bại và chỗ đó bị bỏ qua.
+ *
+ * Bị hỏi lần HAI tức mật khẩu đầu không được nhận (hoặc máy đòi thêm mã xác thực). App không còn gì
+ * để trả lời, nên askpass báo lỗi và dừng ssh: không treo, không gửi thêm một lần đăng nhập hỏng.
+ *
+ * Về quote: script không có nháy đơn (mỗi hop ngoài sẽ nhân chúng lên), và `ssh` cùng lệnh bên trong
+ * đi qua `"$@"` nên không bị quote thêm lớp nào. `\041` là dấu `!`: csh diễn giải `!` cả trong nháy đơn.
+ *
+ * `env LC_ALL=C`: thông báo lỗi bằng tiếng Anh, kể cả ở máy đích nếu gate có `SendEnv LC_*`.
+ */
+function askpassWrapper(order: number): string {
+  const askpass = [
+    `mkdir "$0.used" 2>/dev/null || { printf "%s\\n" "${ASKPASS_REJECTED}$1" >&2; kill "$PPID"; exit 1; }`,
+    `echo "${sshPrompt(order)}" >&2`,
+    'IFS= read -r p || { kill "$PPID"; exit 1; }',
+    'printf "%s\\n" "$p"'
+  ]
+  const format = `"#\\041/bin/sh\\n${'%s\\n'.repeat(askpass.length)}"`
+  const name = `.infra-askpass-${order}-$$`
+  const script = [
+    'umask 077',
+    'a=',
+    `for d in ~/${name} /tmp/${name} /var/tmp/${name}`,
+    'do mkdir "$d" 2>/dev/null || continue',
+    'a="$d/ask"',
+    `printf ${format} ${askpass.map(dq).join(' ')} 2>/dev/null > "$a" && chmod 700 "$a" && [ -x "$a" ] && break`,
+    'rm -f "$a"',
+    'rmdir "$d"',
+    'a=',
+    'done',
+    `[ -n "$a" ] || { echo "${ASKPASS_NO_DIR}" >&2; exit 126; }`,
+    'trap "rm -f \\"$a\\"; rmdir \\"$a.used\\" \\"$d\\" 2>/dev/null" EXIT',
+    'trap "exit 129" HUP',
+    'trap "exit 143" TERM',
+    'DISPLAY=infra:0 SSH_ASKPASS="$a" SSH_ASKPASS_REQUIRE=force "$@"'
+  ].join('; ')
+  return `env LC_ALL=C sh -c ${shq(script)} infra-askpass`
 }
 
 function lastSshIndex(actions: LoginAction[]): number {
@@ -206,10 +269,9 @@ const SFTP_SERVER_PROBE =
  * Xử lý các tình huống theo đúng thứ tự lồng nhau. Ví dụ:
  *   steps = [ssh web-02, su admin+pass, ssh web-03+pass]
  *   → exec trên gate:
- *     ssh OPTS web-02 'su admin -c '\''env LC_ALL=C sshpass -p PASS_WEB3 ssh OPTS_PASSWORD web-03 -s sftp'\'''
- *   su hỏi mật khẩu trên stderr, app ghi PASS_SU vào stdin rồi mới bắt đầu nói giao thức SFTP;
- *   ssh dùng sshpass (pty riêng) để trả password, stdin/stdout giữ sạch cho dữ liệu.
- *   Yêu cầu: máy chạy ssh-có-password (vd web-02) phải cài sẵn sshpass.
+ *     ssh OPTS web-02 'su admin -c '\''ASKPASS ssh OPTS_PASSWORD web-03 -s sftp'\'''
+ *   su rồi askpass của ssh lần lượt hỏi mật khẩu trên stderr, app ghi từng cái vào stdin; xong hết
+ *   mới bắt đầu nói giao thức SFTP. Không máy nào phải cài thêm gì (xem `askpassWrapper`).
  *
  * su/sudo đứng SAU hop ssh cuối (vd [ssh web-02, su admin]) — hoặc login script CHỈ có
  * su/sudo — thì không dùng subsystem được (nó chạy dưới user ssh, mất quyền của user su
@@ -234,10 +296,7 @@ export function planSftpExecFromLoginSteps(steps: LoginStepLike[]): LoginExecPla
   let cmd: string
   if (trailing.length === 0) {
     if (lastSshIdx === -1) return null
-    const lastSsh = actions[lastSshIdx] as { kind: 'ssh'; target: string; password: string | null }
-    cmd = lastSsh.password
-      ? `${sshpassPrefix(lastSsh.password)}ssh ${EXEC_SSH_OPTS_PASSWORD} ${lastSsh.target} -s sftp`
-      : `ssh ${EXEC_SSH_OPTS} ${lastSsh.target} -s sftp`
+    cmd = builder.ssh(actions[lastSshIdx] as SshAction, '-s sftp')
   } else {
     cmd = SFTP_SERVER_PROBE
     for (let i = trailing.length - 1; i >= 0; i--) cmd = builder.wrap(trailing[i], cmd)
@@ -248,6 +307,8 @@ export function planSftpExecFromLoginSteps(steps: LoginStepLike[]): LoginExecPla
   for (let i = lastSshIdx - 1; i >= 0; i--) cmd = builder.wrap(actions[i], cmd)
   return builder.plan(cmd)
 }
+
+const ASKPASS_PROMPT_LINE = /^\[ssh\] password \d+:\r?(?:\n|$)/gm
 
 const PASSWORD_PROMPT =
   /^(?:\[sudo\][^\n]{0,80}?[:：]|(?:[^\n:：]{0,40}\b)?(?:password|passphrase|パスワード|mật khẩu|密码|密碼|contraseña|mot de passe|passwort|пароль|암호)[^\n:：]{0,40}[:：])[ \t]*\r?\n?/i
@@ -260,9 +321,12 @@ const PASSWORD_PROMPT =
  * stderr bắt đầu bằng dấu nhắc, dính liền vào dòng lỗi thật đầu tiên. Chỉ bóc ở ĐẦU chuỗi và chỉ
  * những dấu nhắc nhận ra được, tối đa mỗi hop một cái: dòng lỗi thật kiểu `ls: cannot access`
  * không bao giờ bị đụng.
+ *
+ * Riêng dấu nhắc askpass là chuỗi của app và chiếm trọn một dòng nên bóc ở mọi chỗ: trước nó thường
+ * có "Warning: Permanently added …" hay banner của máy đích.
  */
 export function stripPasswordPrompts(stderr: string, maxPrompts = 6): string {
-  let rest = stderr
+  let rest = stderr.replace(ASKPASS_PROMPT_LINE, '')
   for (let i = 0; i < maxPrompts; i += 1) {
     const next = rest.replace(PASSWORD_PROMPT, '')
     if (next === rest) break
@@ -289,7 +353,7 @@ const PROMPT_WINDOW = 2_000
  *  · su đọc stdin bằng một lần `read()` — ghi sẵn nhiều dòng thì nó nuốt luôn dòng sau (mật khẩu
  *    của bước sau, hay gói SFTP đầu tiên) rồi vứt đi.
  *
- * Bước sudo có dấu nhắc riêng nên nhận ra được kể cả khi một bước trước nó không hỏi; bước su
+ * Bước sudo và ssh có dấu nhắc riêng nên nhận ra được kể cả khi một bước trước nó không hỏi; bước su
  * dùng dấu nhắc chung nên chỉ được trả lời khi nó là bước đang chờ.
  *
  * Lớp thuần, không IO → test được.

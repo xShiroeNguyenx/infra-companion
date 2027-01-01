@@ -277,7 +277,7 @@ một máy web bận (~3300 dòng socket, phần lớn TIME-WAIT: khúc chính c
 đều dưới trần), và CentOS 7.9. Trên CentOS 7, kênh exec của user thường có PATH chỉ `/usr/local/bin:/usr/bin`, còn `ss` nằm
 ở `/usr/sbin` → lệnh lặng lẽ rơi về `netstat` và khúc lưu lượng rỗng. Đã sửa: mọi lần gọi `ss` thử thêm `/usr/sbin/ss` và
 `/sbin/ss` (test giữ ở `connScan.test.ts`). Đường `netstat` cũng đã kiểm bằng output thật. Chưa thử: `sudo -n` thật, host
-qua login script (cần `sshpass` trên gate), thông báo khay, và toàn bộ giao diện trong app thật.
+qua login script, thông báo khay, và toàn bộ giao diện trong app thật.
 
 | Đợt | Nội dung | Trạng thái |
 |---|---|---|

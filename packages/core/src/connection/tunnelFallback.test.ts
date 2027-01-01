@@ -113,7 +113,7 @@ describe('tunnel L qua login-script có hop ssh', () => {
     const socket = await connectClient(h)
     await waitFor(() => h.execCommands.length === 1, 'exec nc')
 
-    expect(h.execCommands[0]).toContain('sshpass') // hop ssh của login script, có password
+    expect(h.execCommands[0]).toContain('SSH_ASKPASS') // hop ssh của login script, có password
     expect(h.execCommands[0]).toContain(' app-06 ')
     expect(h.execCommands[0]).toContain('exec nc 10.20.30.40 3306')
     expect(h.forwardTargets).toEqual([])
@@ -155,11 +155,15 @@ describe('tunnel L qua login-script có hop ssh', () => {
     const socket = await connectClient(h)
     await waitFor(() => h.execCommands.length === 1, 'exec nc')
 
-    // Protocol client-nói-trước: client đã bắn dữ liệu vào đường nc rồi nó mới chết
+    // Protocol client-nói-trước: client đã bắn dữ liệu vào đường nc rồi nó mới chết. Byte của client
+    // phải đứng SAU mật khẩu hop ssh, không được tới trước khi máy hỏi.
     socket.write('PING\r\n')
-    await waitFor(() => h.nc.received() === 'PING\r\n', 'nc nhận byte client')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(h.nc.received()).toBe('')
+    h.nc.stderr.write('[ssh] password 1:\n')
+    await waitFor(() => h.nc.received() === 'secret\nPING\r\n', 'nc nhận mật khẩu rồi tới byte client')
     socket.write('MORE\r\n')
-    await waitFor(() => h.nc.received() === 'PING\r\nMORE\r\n', 'nc nhận tiếp')
+    await waitFor(() => h.nc.received() === 'secret\nPING\r\nMORE\r\n', 'nc nhận tiếp')
     h.nc.push(null)
 
     await waitFor(() => h.forwardTargets.length === 1, 'fallback direct-tcpip')
@@ -168,6 +172,19 @@ describe('tunnel L qua login-script có hop ssh', () => {
     // Luồng tiếp tục chảy sang kênh mới sau khi đã đổi
     socket.write('LAST\r\n')
     await waitFor(() => h.native.received() === 'PING\r\nMORE\r\nLAST\r\n', 'byte sau khi đổi đường')
+    socket.destroy()
+    h.tunnel.server?.close()
+  })
+
+  it('hop ssh chết trước khi hỏi mật khẩu → byte client vẫn sang đủ kênh direct-tcpip', async () => {
+    const h = makeHarness()
+    const socket = await connectClient(h)
+    await waitFor(() => h.execCommands.length === 1, 'exec nc')
+    socket.write('PING\r\n')
+    await new Promise((r) => setTimeout(r, 50))
+    h.nc.push(null)
+    await waitFor(() => h.native.received() === 'PING\r\n', 'phát lại vào kênh native')
+    expect(h.nc.received()).toBe('')
     socket.destroy()
     h.tunnel.server?.close()
   })

@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import type { Client, SFTPWrapper } from 'ssh2'
 import type { FileEntryDto, TransferEvent } from '@infra/shared'
 import { establishChain, type ChainEndpoint } from '../connection/establish'
-import type { LoginExecPlan } from '../connection/loginScript'
+import { stripPasswordPrompts, type LoginExecPlan } from '../connection/loginScript'
 import { feedLoginPasswords } from '../connection/passwordFeed'
 import type { HostKeyVerifier } from '../connection/types'
 import { openSftpOverExec } from './sftpOverExec'
@@ -318,7 +318,7 @@ export class SftpService extends EventEmitter<SftpServiceEvents> {
           if (settled) return
           settled = true
           clearTimeout(timer)
-          resolve({ code, stdout, stderr })
+          resolve({ code, stdout, stderr: stripPasswordPrompts(stderr) })
         })
       })
     })

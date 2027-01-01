@@ -499,7 +499,7 @@ Click 📝 on the activity bar. The panel lists every snippet, grouped by what t
 
 **Local tunnel through a login-script chain (reach a DB behind nested SSH)**: if the **via host** is one you reach by a **login script** (e.g. `gate → app-01 → app-05`, where each hop is `ssh` typed inside the shell and won't accept a jump host), a **Local** tunnel forwards by running `nc <dest> <port>` on the innermost machine over the login-script chain (like Bulk/Monitor) — so you can reach a database only pingable from the deepest hop straight from your laptop.
 - **Via host** = that login-script host · **Type** = L · **Bind** = e.g. `13306` · **Destination** = `<db-host-as-seen-from-the-innermost-hop>:3306` → **Start** → point your DB client at `127.0.0.1:13306`.
-- Requires **`nc`** on the innermost machine. If the `ssh` hops authenticate by **password**, the intermediate machines need **`sshpass`** (keys need nothing) — same requirement as Bulk/Monitor over login scripts.
+- Requires **`nc`** on the innermost machine. `ssh` hops can use a key or a **password**; nothing has to be installed on the intermediate machines.
 
 ### The Tunnels panel (Workbench theme)
 
@@ -563,7 +563,7 @@ Connect to a **graphical desktop**, tunneling through your SSH jump hosts when n
 
 **Test**: tick all 3 hosts → type `hostname; uptime` → each machine returns **its own** hostname (web-01/02 differ from the gate).
 
-> Since v0.1.8 this matches SFTP: `su` / `sudo` steps and password-protected `ssh` hops are traversed too (password hops need `sshpass` installed on the gate).
+> Since v0.1.8 this matches SFTP: `su` / `sudo` steps and password-protected `ssh` hops are traversed too. Since v0.23.1 password hops no longer need `sshpass` on the gate. The app writes a small helper without the password to a private folder in the home directory, `/tmp` or `/var/tmp` of the gate and removes it afterwards, so one of those must be writable and not mounted `noexec`.
 
 ---
 
@@ -613,7 +613,7 @@ Need something not on the list? The box below it takes any **process name as the
 
 **Runs through login scripts**: like Bulk — web-01/02 measure the inner machine, not the gate.
 
-**Troubleshooting**: if a card says metrics can't be parsed, the message includes the remote error (e.g. `Permission denied`, `sshpass: command not found`) — that tells you which hop failed. CPU/net/steal need a second poll (~6s) before they appear.
+**Troubleshooting**: if a card says metrics can't be parsed, the message includes the remote error (e.g. `Permission denied`, or which `ssh` step did not accept its password) — that tells you which hop failed. CPU/net/steal need a second poll (~6s) before they appear.
 
 **Test**: pick web-01 + web-02 → Start → see each machine's own numbers; set RAM threshold to 5 → red toast + Windows notification within ~9s; press 📈 after a few minutes for charts.
 
@@ -1865,7 +1865,7 @@ Hair and skirt physics, cursor following and strolling have no switch: they are 
 
 ## 18. Known limitations of the current release
 
-- **Bulk / Monitor / SFTP / Local-forward tunnels over a login script** rebuild the path non-interactively: `ssh` hops (password hops need `sshpass` on the gate) and `su`/`sudo` steps are supported; setups that force a TTY password prompt may still fail. Login-script tunnels additionally need `nc` on the innermost hop.
+- **Bulk / Monitor / SFTP / Local-forward tunnels over a login script** rebuild the path non-interactively: `ssh` hops (key or password) and `su`/`sudo` steps are supported; setups that force a TTY password prompt may still fail. Login-script tunnels additionally need `nc` on the innermost hop.
 - **Sync** currently has only the **folder** backend (Google Drive/Dropbox/Syncthing/network share); WebDAV, S3, Git are planned.
 - **Secrets manager** supports 1Password, Bitwarden, HashiCorp Vault via CLI; KeePassXC is planned.
 - **Plugins**: sandboxed plugins have no network access yet and install only through a source or from a folder; a restricted plugin is not copy-proof for someone who has been given access; a plugin theme can restyle every part of the app, the approval dialog included — see §16B-D, §16B-G and §16B-H.

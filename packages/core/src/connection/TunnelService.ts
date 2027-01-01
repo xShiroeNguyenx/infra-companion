@@ -5,9 +5,11 @@ import { Transform, type Duplex, type TransformCallback } from 'node:stream'
 import type { Client } from 'ssh2'
 import type { TunnelRuleDto, TunnelStateDto, TunnelStatus } from '@infra/shared'
 import { establishChain, sshErrorCodeOf, type ChainEndpoint, type SshErrorCode } from './establish'
+import { describeExecFailure } from './execHint'
 import {
   loginScriptEntersAnotherHost,
   planExecFromLoginSteps,
+  stripPasswordPrompts,
   type LoginStepLike
 } from './loginScript'
 import { feedLoginPasswords } from './passwordFeed'
@@ -329,7 +331,7 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
         stream.destroy() // client bỏ đi trong lúc dựng kênh → đừng để nc chạy mồ côi
         return
       }
-      // Gom stderr để lộ lỗi thật (sshpass thiếu, Permission denied, nc not found, nc: connect
+      // Gom stderr để lộ lỗi thật (hop ssh từ chối mật khẩu, Permission denied, nc not found, nc: connect
       // refused…) khi kết nối chết mà chưa nhận được byte nào của đích.
       let stderrBuf = ''
       stream.stderr.on('data', (d: Buffer) => {
@@ -356,11 +358,12 @@ export class TunnelService extends EventEmitter<TunnelServiceEvents> {
           onFallback() // đích có thể chỉ endpoint SSH với tới được → thử direct-tcpip
           return
         }
-        const why = stderrBuf.trim()
-          ? stderrBuf.trim().slice(-300)
-          : stripper.matched
+        const remoteError = describeExecFailure(stderrBuf) ?? stripPasswordPrompts(stderrBuf).trim().slice(-300)
+        const why =
+          remoteError ||
+          (stripper.matched
             ? `'nc' trên máy trong cùng không nối được tới ${dest}`
-            : `luồng đóng sớm — kiểm tra 'nc' trên máy trong cùng + đích ${dest} có mở`
+            : `luồng đóng sớm — kiểm tra 'nc' trên máy trong cùng + đích ${dest} có mở`)
         this.setState(tunnel, tunnel.status, `Tunnel login-script lỗi: ${why}`)
         socket.destroy()
       }

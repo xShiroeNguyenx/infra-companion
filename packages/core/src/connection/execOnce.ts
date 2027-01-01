@@ -58,9 +58,9 @@ export function execOnce(
     const done = (raw: ExecOnceResult): void => {
       if (settled) return
       settled = true
-      // Gate thiếu `sshpass`: nói rõ cho MỌI nơi gọi (quét, Bulk, Docker, MCP…) thay vì để mỗi nơi tự
-      // hiện một dòng `env: sshpass: No such file` khó hiểu. Chỉ áp cho host đi qua login-script.
-      const hint = plan ? describeExecFailure(raw.stderr || raw.error) : null
+      // Một bước SSH của login script hỏng (sai mật khẩu…): nói rõ cho MỌI nơi gọi (quét, Bulk, Docker,
+      // MCP…) thay vì để mỗi nơi tự hiện một dòng lỗi khó hiểu. Chỉ áp cho lệnh đi qua login-script.
+      const hint = plan || opts.passwords?.length ? describeExecFailure(raw.stderr || raw.error) : null
       const r: ExecOnceResult = hint ? { ...raw, error: hint, stderr: `${hint}\n${raw.stderr}`.trim() } : raw
       clearTimeout(timer)
       opts.signal?.removeEventListener('abort', onAbort)
