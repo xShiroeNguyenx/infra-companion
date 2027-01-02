@@ -263,13 +263,16 @@ could contain the host's address.
 
 ### Scheduled checks (app 0.21.0+)
 
-Only for the page in `contributes.checks[].entry`. See [Scheduled checks](#scheduled-checks).
+The first three are only for the page in `contributes.checks[].entry`, the last two only for your tab. See
+[Scheduled checks](#scheduled-checks).
 
 | Method | Description |
 |---|---|
 | `checks.run(handler)` | Call it once. Runs `handler(run)` for the current run and reports the signals it returns. If it throws, the app records "could not check" with your message. |
 | `checks.current()` | `{ runId, checkId, target: { kind, id, label } }`, or `null` on any other page. |
 | `checks.report(runId, signals)` / `checks.fail(runId, message)` | What `run` uses. One of them ends the run. |
+| `checks.schedules()` | App 0.25.0+. Your plugin's schedules: `checkId`, `target`, `everyMinutes`, `enabled`, `ready`, `lastOkAt`, `nextDueAt`, `lastFailure`… Use it to say on your page whether a host is being watched. |
+| `checks.setup(targetId)` | App 0.25.0+. Opens the app's dialog to turn your checks on or off for a host or connection your tab may use. `true` when the user saved. Needs a click on your page (`needs-focus`). |
 
 ### AI (permission `ai`)
 
@@ -382,7 +385,7 @@ infra.checks.run(async (run) => {
 - `target` is `host` (scripts in `sh` / `awk`) or `db` (scripts in `sql`). `scripts` lists the only scripts a run
   may use; the user sees that list when turning the check on.
 - Nothing is scheduled by installing a plugin. The user turns a check on per host or connection, under
-  **Scheduled jobs → Plugin checks**, and picks how often. The app never runs one more often than every 5 minutes.
+  **Scheduled jobs → Plugin checks** or from your page with `checks.setup`, and picks how often. The app never runs one more often than every 5 minutes.
 - Return `[]` only when you really looked and found nothing. If the output is cut short or a tool is missing,
   throw: the app then keeps the earlier problems open instead of calling them solved.
 

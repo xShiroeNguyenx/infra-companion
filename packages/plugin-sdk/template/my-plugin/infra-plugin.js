@@ -14,7 +14,7 @@
 ;(function (root) {
   'use strict'
 
-  var SDK_VERSION = '2.2.0'
+  var SDK_VERSION = '2.3.0'
   var RPC_VERSION = 2
   /** Events whose last value is replayed to handlers that subscribe late. */
   var STICKY = { 'theme.changed': true, 'locale.changed': true, 'tab.opened': true }
@@ -424,6 +424,12 @@
         },
         fail: function (runId, message) {
           return call('checks.fail', { runId: runId, message: message })
+        },
+        schedules: function () {
+          return call('checks.schedules', {})
+        },
+        setup: function (targetId) {
+          return call('checks.setup', { targetId: targetId })
         },
         // Anything the handler throws becomes "could not check", never "no problem found"
         run: function (handler) {

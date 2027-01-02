@@ -27,6 +27,8 @@ export const PLUGIN_METHODS = [
   'checks.current',
   'checks.report',
   'checks.fail',
+  'checks.schedules',
+  'checks.setup',
   'ai.ask',
   'ai.openChat',
   'storage.get',
@@ -69,6 +71,9 @@ export const METHOD_PERMISSION: Record<PluginMethod, PluginPermission | null> = 
   'checks.current': null,
   'checks.report': null,
   'checks.fail': null,
+  // Lịch của chính plugin (không có tên máy); `setup` chỉ mở hộp của app, người dùng bấm Lưu mới có lịch
+  'checks.schedules': null,
+  'checks.setup': null,
   'ai.ask': 'ai',
   'ai.openChat': 'ai',
   'storage.get': null,

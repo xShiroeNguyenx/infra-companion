@@ -36,6 +36,8 @@ export interface PluginParamsMap {
   'checks.report': { runId: string; signals: PluginCheckSignal[] }
   /** Plugin tự nói lượt này không kiểm được (đọc output hỏng, thiếu quyền trên server…). */
   'checks.fail': { runId: string; message: string }
+  'checks.schedules': Record<string, never>
+  'checks.setup': { targetId: string }
   'ai.ask': { system: string; input: string; maxTokens: number | null }
   'ai.openChat': { title: string; brief: string; question: string | null; hostIds: string[] }
   'storage.get': { key: string }
@@ -219,6 +221,7 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
     case 'hosts.sealKey':
     case 'db.list':
     case 'checks.current':
+    case 'checks.schedules':
     case 'terminal.subscribe':
     case 'terminal.unsubscribe':
       return {}
@@ -250,6 +253,8 @@ function parse(method: PluginMethod, p: Record<string, unknown>): PluginParamsMa
       return { runId: matching(p, 'runId', CALL_ID_RE)!, signals: checkSignals(p.signals) }
     case 'checks.fail':
       return { runId: matching(p, 'runId', CALL_ID_RE)!, message: oneLine(str(p, 'message', CHECK_DETAIL_MAX)!) }
+    case 'checks.setup':
+      return { targetId: matching(p, 'targetId', HOST_ID_RE)! }
     case 'hosts.cancel':
       return { jobId: matching(p, 'jobId', CALL_ID_RE)! }
     case 'hosts.proposeAdd': {

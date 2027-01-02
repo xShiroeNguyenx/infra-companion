@@ -4,7 +4,7 @@
  * hiện nội dung lúc người dùng duyệt.
  */
 
-import type { PluginCheckDefDto } from './pluginChecks'
+import type { PluginCheckDefDto, PluginCheckTargetKind } from './pluginChecks'
 
 export type PluginV2Category = 'monitoring' | 'tools' | 'utilities' | 'system' | 'other' | 'appearance'
 export const PLUGIN_V2_CATEGORIES: readonly PluginV2Category[] = ['monitoring', 'tools', 'utilities', 'system', 'other', 'appearance']
@@ -269,6 +269,14 @@ export interface PluginV2PickDbQuestion {
   pluginName: string
   title: string | null
   suggestedId: string | null
+}
+
+/** Plugin nhờ app mở hộp đặt lịch kiểm cho một mục tiêu — trả lời qua `prompts.answer(requestId, đã lưu hay chưa)`. */
+export interface PluginV2CheckSetupQuestion {
+  requestId: string
+  pluginId: string
+  pluginName: string
+  target: { kind: PluginCheckTargetKind; id: string; label: string }
 }
 
 /** Hộp khai kết nối có form nên chờ lâu hơn các câu hỏi khác. */

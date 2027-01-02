@@ -8,6 +8,7 @@ import {
   type PluginV2ConsentRequestDto,
   type PluginV2Dto,
   type PluginV2Lang,
+  type PluginV2CheckSetupQuestion,
   type PluginV2PickDbQuestion,
   type PluginV2PickHostQuestion
 } from '@infra/shared'
@@ -84,6 +85,8 @@ interface PluginsV2State {
   pickQueue: PickRequest[]
   /** Câu hỏi chọn kết nối MySQL (`db.pick`) đang chờ. */
   dbQueue: { question: PluginV2PickDbQuestion; expiresAt: number }[]
+  /** Plugin nhờ mở hộp đặt lịch kiểm (`checks.setup`). */
+  setupQueue: { question: PluginV2CheckSetupQuestion; expiresAt: number }[]
   /** Plugin Center cần chuyển sang tab này (Plugin Center đọc xong thì xoá). */
   centerTarget: PluginCenterTarget | null
   /** Mở (hoặc đưa ra trước) tab Plugin Center, ở đúng tab con. */
@@ -100,6 +103,8 @@ interface PluginsV2State {
   remove: (id: string) => Promise<boolean>
   pushPick: (question: PluginV2PickHostQuestion) => void
   pushDb: (question: PluginV2PickDbQuestion) => void
+  pushSetup: (question: PluginV2CheckSetupQuestion) => void
+  answerSetup: (requestId: string, saved: boolean) => void
   answerDb: (requestId: string, id: string | null) => void
   answerPick: (requestId: string, hostId: string | null) => void
   /** Gỡ câu đã quá hạn (main đã tự trả lời). Trả về số câu bị gỡ. */
@@ -129,6 +134,7 @@ export const usePluginsV2Store = create<PluginsV2State>((set, get) => {
     consentBusy: false,
     pickQueue: [],
     dbQueue: [],
+    setupQueue: [],
     centerTarget: null,
 
     openCenter: (target) => {
@@ -254,6 +260,13 @@ export const usePluginsV2Store = create<PluginsV2State>((set, get) => {
     answerDb: (requestId, id) => {
       window.infra.prompts.answer(requestId, id)
       set((s) => ({ dbQueue: s.dbQueue.filter((p) => p.question.requestId !== requestId) }))
+    },
+
+    pushSetup: (question) => set((s) => ({ setupQueue: [...s.setupQueue, { question, expiresAt: Date.now() + PLUGIN_DB_PICK_TIMEOUT_MS - 1000 }] })),
+
+    answerSetup: (requestId, saved) => {
+      window.infra.prompts.answer(requestId, saved)
+      set((s) => ({ setupQueue: s.setupQueue.filter((p) => p.question.requestId !== requestId) }))
     },
 
     expirePicks: (now) => {

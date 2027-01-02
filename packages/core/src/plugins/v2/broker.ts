@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { HostProposalRecord, HostProposalRow, McpApprovalReason, PluginCheckSignal, PluginCheckTargetKind } from '@infra/shared'
+import type { HostProposalRecord, HostProposalRow, McpApprovalReason, PluginCheckReason, PluginCheckSignal, PluginCheckTargetKind } from '@infra/shared'
 import { pluginProposalView } from '../../localApi/proposals'
 import { isCompatibleWithApp, type PluginLang, type PluginManifestV2, type PluginScriptV2 } from './manifest'
 import { UNATTENDED_METHODS, checkPluginCall, consentStatus, decideHostExec, grantHost, type PluginConsent } from './permissions'
@@ -177,6 +177,29 @@ export interface PluginBrokerAdapters {
     pick(req: { pluginId: string; pluginName: string; title: string | null; suggestedId: string | null }): Promise<string | null>
     run(req: { pluginId: string; pluginName: string; connectionId: string; statements: SqlStatement[]; timeoutMs: number | null; signal: AbortSignal; unattended: boolean }): Promise<SqlScriptRun>
   }
+  /** Lịch kiểm tra định kỳ của plugin. Thiếu adapter → `unavailable`. */
+  schedules?: {
+    list(pluginId: string): BrokerCheckSchedule[]
+    /** Hộp của app để người dùng bật / chỉnh lịch cho một mục tiêu; false = đóng mà không lưu. */
+    setup(req: { pluginId: string; pluginName: string; target: { kind: PluginCheckTargetKind; id: string; label: string } }): Promise<boolean>
+  }
+}
+
+/** Một lịch kiểm tra của chính plugin. Không có tên máy và không có câu lỗi. */
+export interface BrokerCheckSchedule {
+  checkId: string
+  target: { kind: PluginCheckTargetKind; id: string }
+  everyMinutes: number
+  enabled: boolean
+  /** false = tới hạn cũng không chạy được (cần duyệt lại, máy không còn…). */
+  ready: boolean
+  running: boolean
+  lastAttemptAt: number | null
+  /** Lần gần nhất có kết quả thật. */
+  lastOkAt: number | null
+  nextDueAt: number | null
+  /** Lượt hỏng gần nhất, nếu sau nó chưa có lượt nào kiểm được. */
+  lastFailure: { at: number; reason: PluginCheckReason } | null
 }
 
 export type BrokerProposalResult =
@@ -393,6 +416,21 @@ export class PluginBroker {
         this.requireRun(check, q.runId).fail(q.message)
         return null
       }
+      case 'checks.schedules':
+        return this.scheduleAdapter().list(p.id)
+      case 'checks.setup': {
+        const schedules = this.scheduleAdapter()
+        this.requireFocus(ctx, 'mở hộp đặt lịch')
+        const target = this.setupTarget(p, (params as PluginParamsMap['checks.setup']).targetId)
+        const g = this.guard(p.id)
+        if (g.pickPending) throw new PluginCallError('busy', 'Hộp chọn đang mở')
+        g.pickPending = true
+        try {
+          return await schedules.setup({ pluginId: p.id, pluginName: p.name, target })
+        } finally {
+          g.pickPending = false
+        }
+      }
       case 'hosts.cancel': {
         const { jobId } = params as PluginParamsMap['hosts.cancel']
         const job = this.jobs.get(jobId)
@@ -504,6 +542,21 @@ export class PluginBroker {
   private dbAdapter(): NonNullable<PluginBrokerAdapters['db']> {
     if (!this.adapters.db) throw new PluginCallError('unavailable', 'Bản app này chưa nối được DB cho plugin')
     return this.adapters.db
+  }
+
+  private scheduleAdapter(): NonNullable<PluginBrokerAdapters['schedules']> {
+    if (!this.adapters.schedules) throw new PluginCallError('unavailable', 'Bản app này chưa cho plugin xem lịch kiểm tra')
+    return this.adapters.schedules
+  }
+
+  /** Chỉ mục tiêu plugin đã được dùng ở tab: host đã cấp, hoặc kết nối DB của chính nó. */
+  private setupTarget(p: BrokerPluginInfo, id: string): { kind: PluginCheckTargetKind; id: string; label: string } {
+    const kinds = new Set(p.manifest.contributes.checks.map((c) => c.target))
+    if (kinds.size === 0) throw new PluginCallError('invalid-params', 'Plugin không khai phép kiểm nào (contributes.checks)')
+    const db = kinds.has('db') ? this.adapters.db?.list(p.id).find((c) => c.id === id) : undefined
+    if (db) return { kind: 'db', id, label: db.label }
+    if (!kinds.has('host')) throw new PluginCallError('not-found', 'Không có kết nối này')
+    return { kind: 'host', id, label: this.grantedHost(p, id).label }
   }
 
   private async runSql(p: BrokerPluginInfo, q: PluginParamsMap['db.runScript'], check: CheckRunContext | null): Promise<SqlScriptRun> {

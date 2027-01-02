@@ -139,6 +139,8 @@ describe('SDK — khớp giao thức của core', () => {
     'checks.current': ['checks.current', []],
     'checks.report': ['checks.report', ['chk_1', [{ key: 'disk_low', level: 'danger', title: 'Disk 96%' }]]],
     'checks.fail': ['checks.fail', ['chk_1', 'df failed']],
+    'checks.schedules': ['checks.schedules', []],
+    'checks.setup': ['checks.setup', ['h1']],
     'ai.ask': ['ai.ask', [{ system: 's', input: 'i' }]],
     'ai.openChat': ['ai.openChat', [{ title: 't', brief: 'b' }]],
     'storage.get': ['storage.get', ['k']],

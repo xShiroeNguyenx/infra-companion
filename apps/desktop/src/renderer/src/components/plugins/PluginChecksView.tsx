@@ -32,8 +32,13 @@ const EVERY_PRESETS = [5, 10, 15, 30, 60, 120, 360, 720, 1440]
 
 type T = ReturnType<typeof useT>
 
-const everyText = (t: T, minutes: number): string =>
+export const everyText = (t: T, minutes: number): string =>
   minutes % 1440 === 0 ? t('pchk.everyDay', { n: minutes / 1440 }) : minutes % 60 === 0 ? t('pchk.everyHour', { n: minutes / 60 }) : t('pchk.everyMin', { n: minutes })
+/** Các chu kỳ cho chọn: mức hay dùng, mức tối thiểu của phép kiểm và mức đang đặt. */
+export function everyOptions(minEvery: number, current: number): number[] {
+  const min = Math.max(PLUGIN_CHECK_MIN_EVERY_MINUTES, minEvery)
+  return [...new Set([...EVERY_PRESETS, min, current])].filter((m) => m >= min).sort((a, b) => a - b)
+}
 const reasonText = (t: T, reason: PluginCheckReason): string => t(`pchk.reason.${reason}` as I18nKey)
 
 const checkKey = (pluginId: string, checkId: string): string => `${pluginId}/${checkId}`
@@ -106,7 +111,7 @@ export function PluginChecksView({ newFor = null }: { newFor?: string | null }) 
 }
 
 /** "Ghi nhớ" tắt thì vault tự khoá và lượt ban đêm bị bỏ: không nói ra thì người dùng tưởng vẫn được kiểm. */
-function RememberNote() {
+export function RememberNote() {
   const t = useT()
   return <p className="border-warning/40 bg-warning/10 text-content mb-3 rounded border px-3 py-2 text-[11px] leading-relaxed">{t('pchk.rememberOff')}</p>
 }
@@ -354,8 +359,6 @@ function CheckForm({
 
   const taken = new Set(overview.schedules.filter((s) => checkKey(s.pluginId, s.checkId) === picked).map((s) => s.target.id))
   const options = isDb ? dbs : allHosts.filter((h) => h.protocol === 'ssh')
-  const min = Math.max(PLUGIN_CHECK_MIN_EVERY_MINUTES, check?.minEveryMinutes ?? 0)
-  const everyOptions = [...new Set([...EVERY_PRESETS, min, every])].filter((m) => m >= min).sort((a, b) => a - b)
 
   const pick = (key: string): void => {
     setPicked(key)
@@ -463,7 +466,7 @@ function CheckForm({
 
       <Field label={t('pchk.every')}>
         <Select value={every} onChange={(e) => setEvery(Number(e.target.value))}>
-          {everyOptions.map((m) => (
+          {everyOptions(check?.minEveryMinutes ?? 0, every).map((m) => (
             <option key={m} value={m}>
               {everyText(t, m)}
             </option>

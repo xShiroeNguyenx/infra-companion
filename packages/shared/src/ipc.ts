@@ -408,6 +408,7 @@ export const IPC = {
   PLUGIN_CHECKS_RUNS: 'plugin-checks:runs',
   /** Kết nối DB người dùng đã khai cho plugin; `pick` mở hộp khai / chọn kết nối. */
   PLUGIN_CHECKS_PICK_DB: 'plugin-checks:pick-db',
+  PLUGIN_CHECKS_SETUP: 'plugin-checks:setup',
   PLUGIN_CHECKS_CHANGED: 'plugin-checks:changed',
   /** Main → renderer: dựng / gỡ iframe ẩn của một lượt. */
   PLUGIN_CHECKS_FRAME_OPEN: 'plugin-checks:frame-open',

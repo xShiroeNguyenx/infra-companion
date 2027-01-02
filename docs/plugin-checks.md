@@ -166,6 +166,21 @@ cụ mới vào menu.
 - **Bật một phép kiểm**: chọn plugin, phép kiểm, mục tiêu, chu kỳ. Hiện script sẽ chạy. **Mặc định tắt**, cài
   plugin không tự bật gì.
 
+### Bật ngay từ trang của plugin (v0.25.0)
+
+Chỉ có đường qua Market thì người dùng bấm "Kiểm ngay" một lần rồi tưởng plugin đang canh. Hai method cho tab của
+plugin:
+
+- `checks.schedules()`: lịch của chính plugin trên mọi mục tiêu (chu kỳ, bật/tắt, đang chạy, lần tới, kết quả và mã
+  lý do lần cuối). Không có tên, địa chỉ hay câu lỗi.
+- `checks.setup(targetId)`: app mở hộp liệt kê mọi phép kiểm hợp với mục tiêu đó, kèm script và chu kỳ. Lưu hay huỷ
+  là người dùng bấm trong hộp của app; plugin chỉ nhận `true` / `false`, rồi tự gọi lại `schedules()`.
+
+Rào chắn: mục tiêu phải đã cấp cho plugin, frame phải đang được thao tác, mỗi plugin một hộp một lúc, và cả hai method
+không nằm trong `UNATTENDED_METHODS`. "Plugin tự đặt lịch" vẫn là việc không làm.
+
+App cũ từ chối bằng `invalid-message`: plugin nên coi là "không rõ" và chỉ đường qua Market, đừng nói là đang tắt.
+
 ## Quyết định đã chốt (2026-12-28)
 
 1. **Vault khoá thì bỏ lượt**, không giữ credential ở nơi khác. Muốn kiểm cả lúc vắng mặt thì bật "Ghi nhớ".
@@ -183,6 +198,7 @@ cụ mới vào menu.
 | Đổi sự kiện thành câu chữ | `checkEvents.ts` |
 | Rào chắn | `permissions.ts` (`UNATTENDED_METHODS`), `broker.ts` |
 | Main | `apps/desktop/src/main/ipc/pluginChecks.ts` |
+| Hộp đặt lịch mở từ trang plugin | `components/plugins/PluginCheckSetup.tsx`, hàng chờ `setupQueue` ở `stores/pluginsV2.ts`, adapter `schedules` ở `ipc/pluginsV2.ts` |
 | Màn hình | `components/plugins/PluginChecksView.tsx`, nút **Đặt lịch kiểm** trên thẻ plugin (`PluginCenter.tsx`, mở qua `pluginChecksIntent` ở `stores/ui.ts`), lớp iframe `PluginChecksLayer` ở `PluginFrames.tsx` |
 
 ## Đã kiểm
@@ -190,6 +206,9 @@ cụ mới vào menu.
 Chạy bản build của app với dữ liệu tạm, máy chủ SSH, MySQL và webhook giả trên cùng máy: host key lạ, sai mật
 khẩu, vấn đề mới, cảnh báo hai lượt, chạy lại không báo thêm, cửa sổ ẩn, khoá app giữa lượt, tắt và gỡ plugin,
 xoá host, DB qua tunnel tự bật tự tắt, tab plugin thường không gọi được phần của lượt kiểm.
+
+Hộp đặt lịch từ trang plugin (2027-01-02, app thật, máy chủ SSH giả): bật hai phép kiểm, lượt nền đầu dừng vì host
+key lạ và trang nói "gián đoạn", xác nhận key, chạy lại thì trang chuyển sang "đang canh", mở lại hộp để chỉnh.
 
 **Chưa kiểm:** server thật, MySQL thật, app nằm ở khay cả đêm, macOS và Linux.
 

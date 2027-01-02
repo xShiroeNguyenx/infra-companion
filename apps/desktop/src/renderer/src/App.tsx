@@ -49,6 +49,7 @@ import { RecordingsModal } from './components/RecordingsModal'
 import { SettingsModal } from './components/SettingsModal'
 import { HelpModal, type HelpTab } from './components/HelpModal'
 import { PluginBackgroundLayer, PluginChecksLayer, PluginTabsLayer } from './components/plugins/PluginFrames'
+import { PluginCheckSetupPrompt } from './components/plugins/PluginCheckSetup'
 import { PluginDbPickPrompt } from './components/plugins/PluginDbDialog'
 import { PluginConsentDialog, PluginHostPickPrompt } from './components/plugins/PluginDialogs'
 import { PluginThemeHost, resetToBuiltInTheme } from './components/plugins/PluginThemeHost'
@@ -331,6 +332,7 @@ export default function App() {
     const offChecks = window.infra.pluginChecks.onChanged((o) => usePluginChecksStore.getState().apply(o))
     const offPick = window.infra.pluginsV2.onPickHost((q) => usePluginsV2Store.getState().pushPick(q))
     const offDb = window.infra.pluginsV2.onPickDb((q) => usePluginsV2Store.getState().pushDb(q))
+    const offSetup = window.infra.pluginsV2.onCheckSetup((q) => usePluginsV2Store.getState().pushSetup(q))
     const offNotify = window.infra.pluginsV2.onNotify((n) =>
       // Luôn kèm tên plugin: chữ trong toast là của plugin, không phải của app
       useToastsStore.getState().push(`🧩 ${n.pluginName}: ${n.message}`, n.kind === 'error' || n.kind === 'warning' ? 'error' : 'info')
@@ -345,6 +347,7 @@ export default function App() {
       offChecks()
       offPick()
       offDb()
+      offSetup()
       offNotify()
       offChat()
     }
@@ -827,6 +830,7 @@ export default function App() {
       <PluginConsentDialog />
       <PluginHostPickPrompt />
       <PluginDbPickPrompt />
+      <PluginCheckSetupPrompt />
       <WhatsNewHost locked={locked} />
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} extraCommands={paletteCommands} />}
       {cmdHistoryOpen && <CommandHistoryPalette onClose={() => useUiStore.getState().setCmdHistoryOpen(false)} />}

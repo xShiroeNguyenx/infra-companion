@@ -682,6 +682,36 @@ describe('PluginBroker — lượt kiểm tra định kỳ', () => {
     expect(await t.call('checks.report', { runId: 'chk_1', signals })).toMatchObject({ error: { code: 'not-found' } })
   })
 
+  test('xem lịch của mình và nhờ app mở hộp đặt lịch: đúng host đã cấp, phải đang thao tác, một hộp một lúc', async () => {
+    const asked: unknown[] = []
+    let answer: (v: boolean) => void = () => undefined
+    const mine = [{ checkId: 'disk', target: { kind: 'host' as const, id: 'app-01' }, everyMinutes: 15, enabled: true, ready: true, running: false, lastAttemptAt: 1, lastOkAt: 1, nextDueAt: 2, lastFailure: null }]
+    const s = setup({
+      schedules: { list: (id) => (id === 'disk-report' ? mine : []), setup: (req) => (asked.push(req), new Promise((r) => (answer = r))) },
+      db: { list: () => [{ id: 'c1', label: 'db-01' }], pick: async () => null, run: async () => ({ connected: false, code: 'x' }) }
+    })
+    s.broker.setPlugins([checkPlugin()])
+    expect(await s.call('checks.schedules')).toMatchObject({ ok: true, value: mine })
+    expect(await s.call('checks.setup', { targetId: 'app-01' })).toMatchObject({ error: { code: 'needs-focus' } })
+    expect(await s.call('checks.setup', { targetId: 'app-02' }, true)).toMatchObject({ error: { code: 'host-not-granted' } })
+    expect(asked).toEqual([])
+    const open = s.call('checks.setup', { targetId: 'app-01' }, true)
+    expect(await s.call('checks.setup', { targetId: 'app-01' }, true)).toMatchObject({ error: { code: 'busy' } })
+    answer(true)
+    expect(await open).toMatchObject({ ok: true, value: true })
+    const db = s.call('checks.setup', { targetId: 'c1' }, true)
+    answer(false)
+    expect(await db).toMatchObject({ ok: true, value: false })
+    expect(asked).toEqual([
+      { pluginId: 'disk-report', pluginName: 'Disk report', target: { kind: 'host', id: 'app-01', label: 'app-01' } },
+      { pluginId: 'disk-report', pluginName: 'Disk report', target: { kind: 'db', id: 'c1', label: 'db-01' } }
+    ])
+    // Plugin không khai phép kiểm nào, hoặc app chưa nối phần lịch
+    s.broker.setPlugins([plugin()])
+    expect(await s.call('checks.setup', { targetId: 'app-01' }, true)).toMatchObject({ error: { code: 'invalid-params' } })
+    expect(await setup().call('checks.schedules')).toMatchObject({ error: { code: 'unavailable' } })
+  })
+
   test('việc của lượt kiểm và của tab tách nhau: hạn mức, huỷ, dừng', async () => {
     const t = checkSetup()
     for (let i = 0; i < EXEC_MAX_JOBS_PER_PLUGIN; i++) expect(await t.call('hosts.runScript', { hostId: 'app-01', scriptId: 'df' })).toMatchObject({ ok: true })

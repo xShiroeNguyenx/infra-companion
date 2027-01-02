@@ -52,6 +52,9 @@ async function typesCheck(): Promise<void> {
     return signals
   })
 
+  const watched = (await infra.checks.schedules()).some((s: InfraCheckSchedule) => s.enabled && s.ready && s.target.id === 'h1')
+  if (!watched) void ((await infra.checks.setup('h1')) satisfies boolean)
+
   const answer = await infra.ai.ask({ system: 'Be brief.', input: 'Explain load average.' })
   const text: string = answer.text
   void text

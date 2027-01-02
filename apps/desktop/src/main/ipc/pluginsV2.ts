@@ -55,6 +55,7 @@ import {
   type PluginV2GithubStart,
   type PluginV2InstallResult,
   type PluginV2ConsentRequestDto,
+  PLUGIN_DB_PICK_TIMEOUT_MS,
   type PluginV2FrameCheck,
   type PluginV2NotifyDto,
   type PluginV2OpenChatDto,
@@ -343,6 +344,13 @@ export function registerPluginsV2Ipc(getWin: () => BrowserWindow | null, termina
       return hooks.ownedHosts(pluginId)
     },
     db: dbAdapter,
+    schedules: {
+      list: (pluginId) => checks?.schedulesOf(pluginId) ?? [],
+      setup: async (req) => {
+        const sender = mainSender()
+        return sender !== null && (await askRenderer<boolean>(sender, IPC.PLUGIN_CHECKS_SETUP, { ...req }, PLUGIN_DB_PICK_TIMEOUT_MS)) === true
+      }
+    },
     locale: () => uiLanguage(),
     listHosts,
     pickHost: async (req) => {

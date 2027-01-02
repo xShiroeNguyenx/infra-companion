@@ -122,6 +122,24 @@ interface InfraCheckSignal {
   detail?: string | null
 }
 
+interface InfraCheckSchedule {
+  /** Id in contributes.checks. */
+  checkId: string
+  target: { kind: 'host' | 'db'; id: string }
+  everyMinutes: number
+  enabled: boolean
+  /** false: it will not run until the user acts (approve an update, pick another host…). */
+  ready: boolean
+  running: boolean
+  /** Milliseconds since 1970, like every time here. */
+  lastAttemptAt: number | null
+  /** Last run that gave a result. */
+  lastOkAt: number | null
+  nextDueAt: number | null
+  /** Set while the latest runs could not check. `reason` is a code: 'vault-locked', 'auth', 'timeout'… */
+  lastFailure: { at: number; reason: string } | null
+}
+
 interface InfraCheckRun {
   runId: string
   /** Id in contributes.checks. */
@@ -317,6 +335,14 @@ interface InfraClient {
     /** At most 50 signals with unique keys; one invalid signal rejects the whole report. */
     report(runId: string, signals: InfraCheckSignal[]): Promise<null>
     fail(runId: string, message: string): Promise<null>
+    /** Your plugin's schedules, on every target. For your tab, not for a run. Needs app 0.25.0; older apps reject with `invalid-message`. */
+    schedules(): Promise<InfraCheckSchedule[]>
+    /**
+     * Opens the app's dialog to turn your checks on, change how often they run or turn them off, for one host or
+     * connection your tab may use. Resolves to true when the user saved. Only while the user is interacting with
+     * your page (`needs-focus`). Needs app 0.25.0.
+     */
+    setup(targetId: string): Promise<boolean>
   }
   /** Permission `ai`. Uses the AI provider the user configured (it may cost them money). */
   ai: {

@@ -5,6 +5,15 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.25.0] — 2027-01-02
+
+### Added
+
+- **Plugins can offer scheduled checks from their own page.** A plugin's page can now show whether its checks are on for a server, when the next one runs and why the last one did not. Its button opens an app dialog where you choose the checks and how often they run. Until now this was only under Market → Installed → Schedule checks.
+  - Only you can turn a check on or change it: the plugin asks, and nothing is saved until you press the button in the dialog.
+  - A plugin sees only its own schedules. It never gets server addresses or error text.
+  - For plugin authors: `checks.schedules()` and `checks.setup()`, in SDK 2.3.0.
+
 ## [0.24.0] — 2027-01-01
 
 ### Added

@@ -3691,6 +3691,7 @@ export interface InfraApi {
     onPickHost(cb: (q: import('./pluginsV2').PluginV2PickHostQuestion) => void): () => void
     /** Trả lời qua `prompts.answer(requestId, id kết nối | null)`. */
     onPickDb(cb: (q: import('./pluginsV2').PluginV2PickDbQuestion) => void): () => void
+    onCheckSetup(cb: (q: import('./pluginsV2').PluginV2CheckSetupQuestion) => void): () => void
     dbList(pluginId: string): Promise<import('./pluginsV2').PluginV2DbConnectionDto[]>
     dbSave(pluginId: string, input: import('./pluginsV2').PluginV2DbConnectionInput): Promise<import('./pluginsV2').PluginV2DbSaveResult>
     dbDelete(pluginId: string, id: string): Promise<import('./pluginsV2').PluginV2DbConnectionDto[]>

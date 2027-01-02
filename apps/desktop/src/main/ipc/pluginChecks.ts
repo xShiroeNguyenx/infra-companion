@@ -6,6 +6,7 @@ import {
   CheckRunner,
   applyCheckFailure,
   applyCheckReport,
+  type BrokerCheckSchedule,
   buildWebhookRequestFor,
   checkCoverage,
   checkDangerMessage,
@@ -73,6 +74,8 @@ export interface PluginChecksDeps {
 }
 
 export interface PluginChecksHandle {
+  /** Lịch của một plugin, phần chính nó được biết. */
+  schedulesOf(pluginId: string): BrokerCheckSchedule[]
   context(pluginId: string, runId: string): CheckRunContext | null
   /** Danh sách plugin vừa đổi (cài, tắt, cần duyệt lại…): lượt đang chạy của plugin không còn chạy được thì dừng. */
   onPluginsChanged(): void
@@ -424,6 +427,26 @@ export function registerPluginChecks(deps: PluginChecksDeps): PluginChecksHandle
   const offUnlocked = onVaultUnlocked(changed)
 
   return {
+    schedulesOf: (pluginId) => {
+      const now = Date.now()
+      const open = unlocked()
+      return store()
+        .list()
+        .filter((s) => s.pluginId === pluginId)
+        .map((s) => toDto(s, now, open))
+        .map((s) => ({
+          checkId: s.checkId,
+          target: { kind: s.target.kind, id: s.target.id },
+          everyMinutes: s.everyMinutes,
+          enabled: s.enabled,
+          ready: s.readiness === 'ok',
+          running: s.running,
+          lastAttemptAt: s.lastAttemptAt,
+          lastOkAt: s.lastOkAt,
+          nextDueAt: s.nextDueAt,
+          lastFailure: s.lastFailure ? { at: s.lastFailure.at, reason: s.lastFailure.reason } : null
+        }))
+    },
     context: (pluginId, runId) => runner.context(pluginId, runId),
     onPluginsChanged() {
       runner.abort((r) => readinessOf({ pluginId: r.pluginId, checkId: r.checkId, target: r.target }, true).readiness !== 'ok', 'interrupted')

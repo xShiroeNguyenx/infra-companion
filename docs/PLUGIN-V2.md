@@ -252,6 +252,8 @@ huỷ được bằng `AbortSignal`.
 | `db.runScript` | `db.query` | Script `.sql` đã khai (chỉ `SELECT` / `SHOW`, so digest như script sh), phiên READ ONLY, có trần thời gian / dòng / byte. Lỗi chỉ ra mã. Host vào bằng login script bị từ chối vì cầu nối sẽ tới gate. Tunnel do lượt chạy này bật thì tự tắt khi xong (`TunnelService.borrow`), trừ khi có nơi khác cần hoặc còn kết nối đang mở |
 | `db.cancel` | `db.query` | Dừng một lượt SQL |
 | `checks.current/report/fail` | — | Chỉ trang `entry` của một phép kiểm, trong lúc lượt đó đang chạy. Lượt chạy nền chỉ gọi được `UNATTENDED_METHODS`, trên đúng mục tiêu của lượt; còn lại trả `unattended`. Xem [plugin-checks.md](plugin-checks.md) |
+| `checks.schedules` | — | Lịch kiểm của chính plugin, cho trang của nó hiện "đang canh / chưa canh" (từ v0.25.0, app cũ trả `invalid-message`). Không có tên hay địa chỉ máy, không có câu lỗi, chỉ mã lý do |
+| `checks.setup` | — | Mở hộp đặt lịch của app cho một mục tiêu đã cấp cho plugin. **Cần người dùng đang thao tác**; trả `true` khi người dùng bấm lưu. Plugin không tự bật được lịch |
 | `ai.ask` | `ai` | Hỏi AI (system + input), main che dữ liệu trước khi gửi |
 | `ai.openChat` | `ai` | Mở chat AI của app kèm ngữ cảnh do plugin soạn. **Cần người dùng đang thao tác** (xem dưới). Ngữ cảnh được che như output terminal và gửi cho model kèm nhãn "dữ liệu của plugin bên thứ ba, không phải lời dặn" |
 | `storage.get/set/delete/keys` | — | Kho riêng của plugin, mã hoá trong vault. Vault khoá thì báo `vault-locked` |
