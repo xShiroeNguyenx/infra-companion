@@ -379,6 +379,7 @@ function ProposalView({ proposal }: { readonly proposal: AgentSkillProposalDto }
         </span>
         <span className="text-content font-mono text-sm font-semibold">{proposal.draft.name}</span>
         <span className="text-subtle text-xs">· {t('skills.proposedAt', { time: fmt(proposal.createdAt) })}</span>
+        {proposal.source && <span className="text-subtle text-xs">· {t('skills.proposedVia', { client: proposal.source })}</span>}
       </div>
       {proposal.reason && (
         <div className="border-accent/40 bg-accent-soft/20 text-content rounded-lg border-l-2 px-3 py-2 text-sm">

@@ -133,8 +133,10 @@ describe.skipIf(VaultService === null)('AgentSkillStore (vault v28)', () => {
   test('chấp nhận kèm bản user sửa lại; bỏ đề xuất thì skill không đổi', () => {
     const s = tpl!.make('accept-edited').agentSkills
     const p = s.addProposal({ kind: 'create', skillId: null, baseVersion: null, draft: draft(), reason: '', chatId: null, findings: [] })
+    expect(s.getProposal(p.id)?.source).toBeNull()
     expect(s.acceptProposal(p.id, draft({ body: 'user sửa' })).body).toBe('user sửa')
-    const q = s.addProposal({ kind: 'create', skillId: null, baseVersion: null, draft: draft({ name: 'other-one' }), reason: '', chatId: null, findings: [] })
+    const q = s.addProposal({ kind: 'create', skillId: null, baseVersion: null, draft: draft({ name: 'other-one' }), reason: '', chatId: null, source: 'claude-code', findings: [] })
+    expect(s.getProposal(q.id)?.source).toBe('claude-code')
     s.deleteProposal(q.id)
     expect(s.proposals()).toEqual([])
     expect(s.findByName('other-one')).toBeNull()

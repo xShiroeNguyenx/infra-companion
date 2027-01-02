@@ -5,6 +5,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.24.0] — 2027-01-01
+
+### Added
+
+- **Claude Code, Codex and other AI tools connected over MCP can read your AI skills and propose new ones.** Turn it on with **Let outside AI read and propose skills** on the MCP server page. It is off by default. Three tools appear: `list_skills`, `skill_view` and `propose_skill`.
+  - Nothing is saved without you. Every proposal goes to the same review queue as the in-app assistant's, shows which AI tool sent it, and raises a notification.
+  - To change a skill, the AI must first read its current version, so it cannot overwrite an edit you just made. Locked skills cannot be changed, and a proposal you have not reviewed from the in-app assistant is not replaced.
+  - Addresses in a skill are hidden from the AI and put back when it sends an update. Skills can still name servers you have not shared.
+  - Commands in a skill get no extra rights: they go through the same read-only filter and approval prompt.
+
 ## [0.23.1] — 2027-01-01
 
 ### Fixed

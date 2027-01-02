@@ -30,7 +30,7 @@ import {
   type McpHostAccess
 } from '@infra/shared'
 import { aiRuntimeConfig } from './aiRuntime'
-import { notifySkillsChanged } from './aiSkills'
+import { notifySkillsChanged } from './skillNotify'
 import { infraMapEnabled } from './infraMap'
 import { mcpBackendWithAccess } from './mcp'
 import { queryMetricHistory } from './monitor'

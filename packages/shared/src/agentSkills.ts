@@ -103,6 +103,8 @@ export interface AgentSkillProposalDto {
   /** Lý do AI đưa ra (một hai câu). */
   reason: string
   chatId: string | null
+  /** Đề xuất gửi qua MCP: tên client tự khai. null / không có = trợ lý trong app. */
+  source?: string | null
   createdAt: number
   findings: SkillFinding[]
 }

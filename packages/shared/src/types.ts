@@ -3473,6 +3473,8 @@ export interface InfraApi {
     setPort(port: number): Promise<import('./mcp').McpStateDto>
     /** Đổi mức chia sẻ của một số host (hostId → mức); host không nhắc tới giữ nguyên. */
     setHostAccess(changes: Record<string, import('./mcp').McpHostAccess>): Promise<import('./mcp').McpStateDto>
+    /** Cho AI ngoài đọc và đề xuất Kỹ năng AI hay không. */
+    setSkills(enabled: boolean): Promise<import('./mcp').McpStateDto>
     /** Tạo token mới (token cũ hết hiệu lực ngay). Đây là lần DUY NHẤT giá trị token rời main. */
     generateToken(): Promise<{ token: string; state: import('./mcp').McpStateDto }>
     activity(): Promise<import('./mcp').McpActivityDto[]>

@@ -258,6 +258,7 @@ export class AgentSkillStore {
           draft,
           reason: typeof o.reason === 'string' ? o.reason : '',
           chatId: typeof o.chatId === 'string' ? o.chatId : null,
+          source: typeof o.source === 'string' ? o.source : null,
           createdAt: r.created_at,
           findings: Array.isArray(o.findings) ? (o.findings as SkillFinding[]) : []
         })
@@ -300,7 +301,14 @@ export class AgentSkillStore {
         input.baseVersion,
         encryptField(
           dek,
-          JSON.stringify({ kind: input.kind, draft: input.draft, reason: input.reason.slice(0, 1000), chatId: input.chatId, findings: input.findings })
+          JSON.stringify({
+            kind: input.kind,
+            draft: input.draft,
+            reason: input.reason.slice(0, 1000),
+            chatId: input.chatId,
+            source: input.source ?? null,
+            findings: input.findings
+          })
         ),
         now
       )

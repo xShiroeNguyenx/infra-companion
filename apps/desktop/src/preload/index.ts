@@ -567,6 +567,7 @@ const api: InfraApi = {
     setEnabled: (enabled) => ipcRenderer.invoke(IPC.MCP_SET_ENABLED, enabled),
     setPort: (port) => ipcRenderer.invoke(IPC.MCP_SET_PORT, port),
     setHostAccess: (changes) => ipcRenderer.invoke(IPC.MCP_SET_HOST_ACCESS, changes),
+    setSkills: (enabled) => ipcRenderer.invoke(IPC.MCP_SET_SKILLS, enabled),
     generateToken: () => ipcRenderer.invoke(IPC.MCP_GENERATE_TOKEN),
     activity: () => ipcRenderer.invoke(IPC.MCP_ACTIVITY),
     clearActivity: () => ipcRenderer.invoke(IPC.MCP_CLEAR_ACTIVITY),

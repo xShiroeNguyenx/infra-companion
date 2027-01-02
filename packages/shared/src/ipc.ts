@@ -691,6 +691,7 @@ export const IPC = {
   MCP_SET_ENABLED: 'mcp:set-enabled',
   MCP_SET_PORT: 'mcp:set-port',
   MCP_SET_HOST_ACCESS: 'mcp:set-host-access',
+  MCP_SET_SKILLS: 'mcp:set-skills',
   MCP_GENERATE_TOKEN: 'mcp:generate-token',
   MCP_ACTIVITY: 'mcp:activity',
   MCP_CLEAR_ACTIVITY: 'mcp:clear-activity',

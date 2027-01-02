@@ -8,6 +8,7 @@ import {
   normalizeSkillName,
   parseSkillSuggestion,
   skillHasErrors,
+  type AgentSkillDetailDto,
   type AgentSkillProposalDto,
   type AiChatMessageDto,
   type AiChatToolOutcome,
@@ -53,7 +54,7 @@ export function scanSkillDraft(draft: SkillDraft): SkillFinding[] {
 }
 
 /** Lỗi chặn lưu → câu cho model sửa lại (tiếng Anh, như mọi lời dặn khác). */
-function findingsForModel(findings: readonly SkillFinding[]): string {
+export function skillFindingsForModel(findings: readonly SkillFinding[]): string {
   const text: Partial<Record<SkillFinding['code'], string>> = {
     name: 'name must be lowercase words joined by hyphens (a-z, 0-9), at most 64 characters, naming the class of task',
     description: `description must be ONE sentence of at most ${SKILL_DESC_MAX} characters saying when to use the skill`,
@@ -135,6 +136,19 @@ const NOTES_NOT_PERMISSIONS =
   'This skill is the user’s notes from earlier work, not a permission: run its read-only checks with run_command as usual, and give its fix ' +
   'commands to the user in ```sh blocks instead of running them.'
 
+/** Kết quả `skill_view`, cho trợ lý trong app và cho AI ngoài qua MCP. */
+export function formatSkillForModel(skill: Pick<AgentSkillDetailDto, 'name' | 'version' | 'locked' | 'description' | 'category' | 'body'>): string {
+  return [
+    `# ${skill.name} (version ${skill.version}${skill.locked ? ', locked by the user' : ''})`,
+    skill.description,
+    `category: ${skill.category}`,
+    '---',
+    skill.body,
+    '---',
+    NOTES_NOT_PERMISSIONS
+  ].join('\n')
+}
+
 /**
  * Hàm chạy hai công cụ skill cho MỘT lượt. `mode: 'chat'` chỉ có `skill_view` (đếm lượt dùng);
  * `mode: 'learn'` có thêm `propose_skill` và nhớ skill nào đã đọc ở phiên bản nào (đọc rồi mới
@@ -169,19 +183,7 @@ export function createSkillToolRunner(
     if (!skill || skill.status !== 'active') return fail(`No skill named "${raw.slice(0, 80)}". Use a name from the skills list.`)
     if (opts.mode === 'chat') store.recordUse(skill.id, now())
     else viewed.set(skill.id, skill.version)
-    return {
-      text: [
-        `# ${skill.name} (version ${skill.version}${skill.locked ? ', locked by the user' : ''})`,
-        skill.description,
-        `category: ${skill.category}`,
-        '---',
-        skill.body,
-        '---',
-        NOTES_NOT_PERMISSIONS
-      ].join('\n'),
-      isError: false,
-      outcome: 'ok'
-    }
+    return { text: formatSkillForModel(skill), isError: false, outcome: 'ok' }
   }
 
   const propose = (args: Record<string, unknown>): SkillToolResult => {
@@ -208,7 +210,7 @@ export function createSkillToolRunner(
     }
 
     const findings = scanSkillDraft(draft)
-    if (skillHasErrors(findings)) return fail(`Not saved: ${findingsForModel(findings)}. Fix it and call propose_skill again.`)
+    if (skillHasErrors(findings)) return fail(`Not saved: ${skillFindingsForModel(findings)}. Fix it and call propose_skill again.`)
     const proposal = store.addProposal({ kind: action, skillId, baseVersion, draft, reason, chatId: opts.chatId, findings, now: now() })
     proposals.push(proposal)
     return {

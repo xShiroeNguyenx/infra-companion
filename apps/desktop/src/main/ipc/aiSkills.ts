@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import {
   AgentSkillError,
   PROPOSE_SKILL_TOOL,
@@ -31,7 +31,7 @@ import {
 } from '@infra/shared'
 import { sanitizeMessages } from './aiChat'
 import { aiRuntimeConfig } from './aiRuntime'
-import { recordEvent } from './events'
+import { notifySkillsChanged, recordSkillProposals } from './skillNotify'
 import { mcpBackendWithAccess } from './mcp'
 import { getVault, touchActivity } from './vault'
 
@@ -47,13 +47,6 @@ import { getVault, touchActivity } from './vault'
  */
 
 const LANGUAGES = ['vi', 'en', 'ja'] as const
-
-/** Báo mọi cửa sổ: danh sách skill / đề xuất vừa đổi. */
-export function notifySkillsChanged(): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(IPC.AI_SKILLS_CHANGED)
-  }
-}
 
 function draftOrThrow(raw: unknown): SkillDraft {
   const draft = cleanSkillDraft(raw)
@@ -203,15 +196,7 @@ export function registerAiSkillsIpc(): void {
 
       if (runner.proposals.length > 0) {
         notifySkillsChanged()
-        // events.db KHÔNG mã hoá: chỉ ghi số đề xuất, không ghi tên hay nội dung skill
-        recordEvent({
-          kind: 'info',
-          source: 'app',
-          severity: 'info',
-          hostId: null,
-          title: `AI soạn ${runner.proposals.length} đề xuất kỹ năng, chờ bạn duyệt`,
-          detail: 'Mở Kỹ năng AI để xem thay đổi và chấp nhận hoặc bỏ. Không có gì được áp dụng khi chưa duyệt.'
-        })
+        recordSkillProposals(runner.proposals.length)
       }
       const text = result.steps
         .map((s) => s.text.trim())

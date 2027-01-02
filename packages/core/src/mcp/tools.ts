@@ -23,6 +23,7 @@ import {
 import { classifyMcpCommand } from './commandPolicy'
 import { mcpImpactOf, projectInfraMap, type McpInfraMapData, type McpMapEdge } from './infraMapView'
 import type { McpToolDef, McpToolResult } from './protocol'
+import { MCP_SKILL_TOOL_NAMES, createMcpSkillRunner, type McpSkillStore } from './skillTools'
 
 /**
  * Bộ tool MCP của app — toàn bộ phần RA QUYẾT ĐỊNH (host nào được thấy, lệnh nào được chạy, có
@@ -74,6 +75,8 @@ export interface McpBackend {
    * `log_work` coi như không tồn tại). Chỉ ghi vào kho của app, không chạm server nào.
    */
   logWork?(note: McpWorkNote): McpWorkResult
+  /** Kho kỹ năng AI. Không có / null = người dùng chưa bật chia sẻ: ba công cụ skill coi như không tồn tại. */
+  skills?(): McpSkillStore | null
 }
 
 export interface McpWorkNote {
@@ -351,6 +354,7 @@ export function createMcpToolRunner(
   const approvalWaitMs = options.approvalWaitMs ?? MCP_APPROVAL_WAIT_MS
   const approvalTtlMs = options.approvalTtlMs ?? MCP_APPROVAL_TTL_MS
   let running = 0
+  const runSkillTool = createMcpSkillRunner()
   /** host + lệnh → câu hỏi đang treo / câu trả lời còn hạn. Khoá là CHÍNH XÁC lệnh, không chuẩn hoá. */
   const approvals = new Map<string, Approval>()
 
@@ -434,6 +438,12 @@ export function createMcpToolRunner(
     // Sơ đồ đang tắt: không để lộ là có công cụ này (cùng câu với công cụ lạ)
     if (MCP_MAP_TOOL_NAMES.has(name) && !backend.infraMap) return done(fail(`Unknown tool: ${name}`))
     if (name === 'log_work' && !backend.logWork) return done(fail(`Unknown tool: ${name}`))
+    if (MCP_SKILL_TOOL_NAMES.has(name)) {
+      const store = backend.skills?.()
+      if (!store) return done(fail(`Unknown tool: ${name}`))
+      const reply = runSkillTool(store, name, args, { client, hostnames: backend.hosts().map((host) => host.hostname), now: backend.now() })
+      return done(reply.result, { detail: reply.detail })
+    }
 
     switch (name) {
       case 'list_hosts':

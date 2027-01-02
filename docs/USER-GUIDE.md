@@ -986,6 +986,14 @@ Commands are limited to 2000 characters, 50 seconds and three at a time. Output 
 - The gear on the Daily report page has the switch (**Let AI assistants (MCP) add work items**, on by default) and the **Report language**. After changing either, reconnect MCP in the assistant.
 - This tool writes only to the report, which is encrypted in the vault. It never touches a server.
 
+**AI skills for outside AI**: tick **Let outside AI read and propose skills** in the *AI skills* card of the MCP page (off by default), then reconnect MCP in your AI tool. It gets three more tools: `list_skills`, `skill_view` and `propose_skill`.
+
+- Ask it, for example, "save what we just did as a skill" or "update the Apache skill with this step". The proposal appears on the **AI skills** page under *Awaiting review*, marked with the tool that sent it. Accept it, edit then accept, or reject it. Nothing is saved before that.
+- The AI must read the current version of a skill before proposing a change. Locked and archived skills cannot be changed.
+- At most 10 proposals from outside AI can wait at a time.
+- IP addresses and saved host addresses in a skill are shown to the AI as `[address-1]`, and put back when it sends an update. A skill can still mention the **name** of a server you have not shared, so check your skills before turning this on.
+- Embedded Codex sessions use the same switch. The in-app AI assistant does not: it always has your skills.
+
 **Good to know**: the monitoring tool only has data for hosts being monitored in the app, and the inventory tool returns what *Fleet inventory* last collected — neither connects to a server. While the vault is locked every tool answers with an error. The server only runs while the app is open.
 
 **Test**: create a token, enable, set one test host to *always ask* → add the server to Claude Code with the snippet → ask it to "list my hosts and show the uptime of *label*" → the approval prompt appears in the app → allow → the answer comes back and the call is in *Recent activity*. Then ask it to restart a service: it is refused without a prompt.

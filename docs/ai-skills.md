@@ -131,9 +131,28 @@ theo ngôn ngữ của user (`skillErrorText`).
 | IPC + lượt học | `apps/desktop/src/main/ipc/aiSkills.ts` |
 | Nối `skill_view` / `suggest_skill` vào lượt chat | `apps/desktop/src/main/ipc/aiChat.ts`, `packages/core/src/ai/chat/prompt.ts` |
 | Tab + nút trên khung chat | `apps/desktop/src/renderer/src/components/skills/` |
-| Test | `packages/core/src/agent/skills.test.ts`, `skillStore.test.ts` |
+| Ba công cụ MCP | `packages/core/src/mcp/skillTools.ts`, `apps/desktop/src/main/ipc/mcp.ts` |
+| Test | `packages/core/src/agent/skills.test.ts`, `skillStore.test.ts`, `packages/core/src/mcp/skillTools.test.ts` |
 
-## 9. Chưa làm (P2 trở đi)
+## 9. AI bên ngoài qua MCP (v0.24.0)
+
+Công tắc riêng ở tab MCP (`skills` trong `mcp-settings.json`, **mặc định tắt**). Bật thì MCP server có thêm
+`list_skills`, `skill_view`, `propose_skill` (`packages/core/src/mcp/skillTools.ts`); tắt thì như công cụ lạ.
+Trợ lý trong app không đi qua công tắc này.
+
+- **Không đường nào ghi thẳng vào kho.** `propose_skill` chỉ thêm vào hàng chờ, kèm `source` = tên client tự
+  khai (nằm trong phần mã hoá của đề xuất, không thêm migration). Trang duyệt hiện "qua MCP: …".
+- **Đọc trước khi sửa**: `update` phải gửi `base_version` đúng phiên bản hiện tại, và chính client đó phải
+  đã `skill_view` phiên bản ấy trong lần chạy app này.
+- **Địa chỉ** (IPv4 và hostname đã lưu) hiện thành `[address-N]`, trừ loopback. AI gửi lại cả thân skill khi
+  sửa nên phải trả lại giá trị thật, không thì mỗi lần sửa là hỏng skill: số N tính lại được từ chính phiên
+  bản đó, không phải nhớ gì. Số lạ thì từ chối.
+- Tên host **không** che: skill có thể nhắc host chưa chia sẻ. Chữ ở công tắc nói rõ điều này.
+- Hàng chờ: tối đa 10 đề xuất từ ngoài (để không đẩy bản khác ra khỏi trần 50), và không thay đề xuất chưa
+  duyệt của trợ lý trong app.
+- `mcp-activity.json` không mã hoá: chỉ ghi tên công cụ và `create` / `update`.
+
+## 10. Chưa làm (P2 trở đi)
 
 - **Học tự động** (kiểu nudge của hermes: tự chạy lượt học nền, không đợi user bấm). Hiện mới có
   dải gợi ý ở mục 4. Khi làm: **mặc định tắt**, và kết quả vẫn chỉ là đề xuất chờ duyệt.

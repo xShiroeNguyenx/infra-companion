@@ -666,6 +666,8 @@ export { MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, handleMcpMessage } from './mc
 export type { McpReply, McpRequestContext, McpServerDeps, McpToolDef, McpToolResult } from './mcp/protocol'
 export { MCP_INSTRUCTIONS, MCP_LOG_WORK_INSTRUCTIONS, MCP_MAP_TOOL_NAMES, MCP_NOT_SHARED, MCP_TOOLS, createMcpToolRunner, mcpLogWorkTool, mcpToolList, scrubAddresses, scrubHostnames } from './mcp/tools'
 export type { McpBackend, McpExecResult, McpHostInfo, McpWorkNote, McpWorkResult } from './mcp/tools'
+export { MCP_SKILL_INSTRUCTIONS, MCP_SKILL_MAX_PENDING, MCP_SKILL_TOOL_NAMES, MCP_SKILL_TOOLS } from './mcp/skillTools'
+export type { McpSkillStore } from './mcp/skillTools'
 export { McpHttpServer, generateMcpToken, hashMcpToken, verifyMcpToken } from './mcp/httpServer'
 export type { McpHttpServerOptions } from './mcp/httpServer'
 export { SetupManager } from './setup/SetupManager'

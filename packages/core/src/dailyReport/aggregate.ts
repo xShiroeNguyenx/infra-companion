@@ -81,7 +81,7 @@ export function mergeDailySources(journal: readonly DailyActivityEntry[], source
 }
 
 /** Công cụ MCP chỉ để dò đường (liệt kê máy, xem sơ đồ) — không phải "đã kiểm tra máy nào". */
-const MCP_LOOKUP_TOOLS = new Set(['list_hosts', 'get_infra_map', 'impact_of', 'log_work'])
+const MCP_LOOKUP_TOOLS = new Set(['list_hosts', 'get_infra_map', 'impact_of', 'log_work', 'list_skills', 'skill_view', 'propose_skill'])
 
 /** Lời gọi này có phải là "đã kiểm tra một máy" không. `log_work` đã có chỗ riêng là đầu việc. */
 export function isMcpWorkTool(tool: string): boolean {

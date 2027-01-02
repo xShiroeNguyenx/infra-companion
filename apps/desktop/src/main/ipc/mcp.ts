@@ -4,6 +4,8 @@ import { app, BrowserWindow, ipcMain, type WebContents } from 'electron'
 import {
   MCP_INSTRUCTIONS,
   MCP_LOG_WORK_INSTRUCTIONS,
+  MCP_SKILL_INSTRUCTIONS,
+  MCP_SKILL_TOOLS,
   McpHttpServer,
   createMcpToolRunner,
   execOnce,
@@ -13,7 +15,8 @@ import {
   mcpLogWorkTool,
   mcpToolList,
   verifyMcpToken,
-  type McpBackend
+  type McpBackend,
+  type McpSkillStore
 } from '@infra/core'
 import {
   IPC,
@@ -35,6 +38,7 @@ import { latestInventory } from './inventory'
 import { getLatestSample } from './monitor'
 import { askRenderer } from './prompts'
 import type { SetupMcpExtension } from './setup'
+import { notifySkillsChanged, recordSkillProposals } from './skillNotify'
 import { getVault } from './vault'
 import { dailyWorkNotesLang, recordDailyActivity, recordDailyWork, setDailyMcpActivitySource } from './dailyReport'
 import { revealWindow } from '../mainWindow'
@@ -55,6 +59,7 @@ interface StoredSettings {
   port: number
   tokenHash: string | null
   hosts: Record<string, McpHostAccess>
+  skills: boolean
 }
 
 const MAX_ACTIVITY = 300
@@ -77,10 +82,11 @@ function readSettings(): StoredSettings {
       enabled: raw.enabled === true && tokenHash !== null,
       port: normalizeMcpPort(raw.port),
       tokenHash,
-      hosts: normalizeMcpHosts(raw.hosts)
+      hosts: normalizeMcpHosts(raw.hosts),
+      skills: raw.skills === true
     }
   } catch {
-    return { enabled: false, port: normalizeMcpPort(undefined), tokenHash: null, hosts: {} }
+    return { enabled: false, port: normalizeMcpPort(undefined), tokenHash: null, hosts: {}, skills: false }
   }
 }
 
@@ -247,18 +253,37 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
 
   // Chỉ MCP server có `log_work`: trợ lý trong app dùng chung `baseBackend` nhưng câu hỏi của nó đã
   // vào báo cáo sẵn. Người dùng tắt giữa chừng thì `recordDailyWork` từ chối.
-  const runTool = createMcpToolRunner({ ...backend, logWork: recordDailyWork })
+  // Kỹ năng cũng vậy: trợ lý trong app có đường riêng (`ipc/aiChat.ts`), công tắc này không đụng tới nó.
+  const skillStore = (): McpSkillStore | null => {
+    if (!settings.skills) return null
+    const store = getVault().agentSkills
+    return {
+      listDetails: () => store.listDetails(),
+      findByName: (name) => store.findByName(name),
+      recordUse: (id, now) => store.recordUse(id, now),
+      proposals: () => store.proposals(),
+      addProposal: (input) => {
+        const added = store.addProposal(input)
+        notifySkillsChanged()
+        recordSkillProposals(1)
+        return added
+      }
+    }
+  }
+  const runTool = createMcpToolRunner({ ...backend, logWork: recordDailyWork, skills: skillStore })
   const baseTools = setup ? [...mcpToolList({ infraMap: infraMapEnabled() }), ...setup.tools] : mcpToolList({ infraMap: infraMapEnabled() })
   const baseInstructions = setup ? `${MCP_INSTRUCTIONS}\n\n${setup.instructions}` : MCP_INSTRUCTIONS
   const server = new McpHttpServer({
     serverInfo: { name: 'infra-companion', title: 'Infra Companion', version: app.getVersion() },
     // Tính lại mỗi lần client hỏi: bật / tắt đầu việc hay đổi ngôn ngữ báo cáo không phải mở lại cổng
     get instructions() {
-      return dailyWorkNotesLang() ? `${baseInstructions}\n\n${MCP_LOG_WORK_INSTRUCTIONS}` : baseInstructions
+      return [baseInstructions, dailyWorkNotesLang() ? MCP_LOG_WORK_INSTRUCTIONS : null, settings.skills ? MCP_SKILL_INSTRUCTIONS : null]
+        .filter(Boolean)
+        .join('\n\n')
     },
     get tools() {
       const lang = dailyWorkNotesLang()
-      return lang ? [...baseTools, mcpLogWorkTool(lang)] : baseTools
+      return [...baseTools, ...(lang ? [mcpLogWorkTool(lang)] : []), ...(settings.skills ? MCP_SKILL_TOOLS : [])]
     },
     callTool: async (name, args, ctx) => {
       if (!setup?.handles(name)) return runTool(name, args, ctx)
@@ -278,7 +303,8 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
     enabled: settings.enabled,
     port: settings.port,
     hasToken: settings.tokenHash !== null,
-    hosts: { ...settings.hosts }
+    hosts: { ...settings.hosts },
+    skills: settings.skills
   })
   const state = (): McpStateDto => ({ settings: settingsDto(), status })
 
@@ -313,8 +339,8 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
 
   const save = (next: StoredSettings): void => {
     settings = next
-    const { enabled, port, tokenHash, hosts } = settings
-    writeJson(settingsPath(), { enabled, port, tokenHash, hosts })
+    const { enabled, port, tokenHash, hosts, skills } = settings
+    writeJson(settingsPath(), { enabled, port, tokenHash, hosts, skills })
   }
 
   /** Đổi cấu hình MCP là mở cửa vào hạ tầng → chỉ làm được khi vault đang mở (tức người dùng đang ngồi đó). */
@@ -350,6 +376,15 @@ export function registerMcpIpc(mainWindow: () => BrowserWindow | null, setup?: S
       }
     }
     save({ ...settings, hosts })
+    const next = state()
+    broadcast(IPC.MCP_STATE_EVENT, next)
+    return next
+  })
+
+  ipcMain.handle(IPC.MCP_SET_SKILLS, (_e, enabled: unknown): McpStateDto => {
+    // Như công tắc chính: mở thì vault phải đang mở, đóng thì lúc nào cũng được
+    if (enabled === true) requireUnlocked()
+    save({ ...settings, skills: enabled === true })
     const next = state()
     broadcast(IPC.MCP_STATE_EVENT, next)
     return next

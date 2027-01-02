@@ -17,6 +17,7 @@ import { MonGlyph, type MonGlyphId } from './MonitorGlyphs'
 import { useT } from '../i18n'
 import type { I18nKey } from '../i18n/dict'
 import { useDataStore } from '../stores/data'
+import { useTabsStore } from '../stores/tabs'
 import { MCP_OUTCOME_LABEL, MCP_OUTCOME_STYLE, ipcErrorText, mcpClientName, mcpStatusView } from '../lib/mcpView'
 
 /**
@@ -538,6 +539,25 @@ export function McpPanel() {
               </div>
             </>
           )}
+        </div>
+      </Card>
+
+      <Card icon="spark" title={t('mcp.skillsTitle')}>
+        <div className="flex flex-col gap-2 p-3">
+          <label className="text-content flex cursor-pointer items-start gap-2 text-xs leading-relaxed">
+            <input
+              type="checkbox"
+              className="accent-accent mt-0.5"
+              checked={settings.skills}
+              disabled={busy}
+              onChange={(e) => void run(() => window.infra.mcp.setSkills(e.target.checked))}
+            />
+            {t('mcp.skillsAllow')}
+          </label>
+          <p className="text-subtle text-[11px] leading-relaxed">{t('mcp.skillsHint')}</p>
+          <button type="button" className="text-accent self-start text-[11px] hover:underline" onClick={() => useTabsStore.getState().openToolTab('skills')}>
+            {t('mcp.skillsOpen')}
+          </button>
         </div>
       </Card>
 

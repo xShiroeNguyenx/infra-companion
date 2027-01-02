@@ -159,6 +159,7 @@ All screenshots show the real app filled with sample servers.
 ### MCP server — your fleet as context for an external AI
 - **Claude Code, Codex and other MCP clients can ask about your servers** — the app opens a token-protected port on `127.0.0.1` and offers five tools: list hosts, latest monitoring sample, recent alerts, fleet inventory, and run a read-only command.
 - **The AI never gets an address or a credential** — hosts are a label and an ID; the SSH connection, jump hosts, login scripts and passwords stay inside the app.
+- **Your AI skills, if you allow it** — with the switch on, the AI can read the procedures saved in *AI skills* and propose new ones or corrections; nothing is saved until you accept it in the app.
 - **Hidden by default, shared per host** — *data only*, *commands — always ask*, or *commands — run automatically*.
 - **Read-only, and stricter when nobody is watching** — write commands are refused outright; only well-known read commands run on their own, while interpreters, database clients, shell expansions and files that may hold secrets wait for your approval in the app.
 - **You can see what it did** — every call is listed with its host, command and outcome; secrets in output are masked before they leave the machine.

@@ -35,6 +35,8 @@ export interface McpSettingsDto {
   hasToken: boolean
   /** hostId → mức chia sẻ. Host không có trong map = `hidden`. */
   hosts: Record<string, McpHostAccess>
+  /** AI ngoài được đọc và đề xuất Kỹ năng AI không (mặc định không: skill có thể nhắc tên host chưa chia sẻ). */
+  skills: boolean
 }
 
 export interface McpStatusDto {
